@@ -8,6 +8,8 @@ Item {
     property string text: ""
     property font font
     property color color: "white"
+    property int style: Text.Normal
+    property color styleColor: "transparent"
     property int horizontalAlignment: Text.AlignLeft
     property int elide: Text.ElideNone
     property int renderType: Text.QtRendering
@@ -104,6 +106,8 @@ Item {
                 text: slot.slotText
                 font: root.font
                 color: root.color
+                style: root.style
+                styleColor: root.styleColor
                 horizontalAlignment: root.horizontalAlignment
                 elide: root.elide
                 renderType: root.renderType

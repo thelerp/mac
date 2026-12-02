@@ -67,6 +67,9 @@ Item {
             width: parent.width
             text: body.title
             color: body.fg
+            // Dark halo keeps the label readable over see-through glass without changing the glass itself.
+            style: body.on ? Text.Normal : Text.Outline
+            styleColor: Qt.rgba(0, 0, 0, 0.6)
             font.family: body.demiFont
             font.pixelSize: 12
             font.weight: Font.DemiBold
@@ -83,6 +86,8 @@ Item {
             elide: Text.ElideRight
             text: body.subtitle
             color: body.fg2
+            style: body.on ? Text.Normal : Text.Outline
+            styleColor: Qt.rgba(0, 0, 0, 0.6)
             font.family: body.medFont
             font.weight: Font.Medium
             font.pixelSize: 11

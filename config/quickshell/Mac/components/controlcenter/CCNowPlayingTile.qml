@@ -79,6 +79,8 @@ CCTile {
             width: parent.width
             text: np.title
             color: np.fg
+            style: Text.Outline
+            styleColor: Qt.rgba(0, 0, 0, 0.6)
             font.family: np.demiFont
             font.pixelSize: 12
             font.weight: Font.DemiBold
@@ -90,6 +92,8 @@ CCTile {
             width: parent.width
             text: np.artist
             color: np.fg2
+            style: Text.Outline
+            styleColor: Qt.rgba(0, 0, 0, 0.6)
             font.family: np.medFont
             font.weight: Font.Medium
             font.pixelSize: 11
