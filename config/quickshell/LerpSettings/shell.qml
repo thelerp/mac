@@ -2,8 +2,11 @@
 //@ pragma DropExpensiveFonts
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import UI
+import LerpFiles
+import LerpSystem
 import "settings" as SettingsUI
 import LerpCore.I18n
 import LerpCore.Paths
@@ -16,6 +19,15 @@ ShellRoot {
     readonly property url glassShaderUrl: Qt.resolvedUrl("liquidglass.frag.qsb")
     readonly property real glassBlur: SettingsFacade.glass.blur === undefined ? 5 : SettingsFacade.glass.blur
     readonly property real glassBlurPx: Math.min(100, Math.max(0, 1.4 * glassBlur))
+    property bool compositorBlurOn: true
+    property int _blurProbeId: 0
+
+    function probeCompositorBlur() {
+        var sock = Hyprland.requestSocketPath;
+        if (!sock) return;
+        if (_blurProbeId > 0) HyprlandRequest.cancel(_blurProbeId);
+        _blurProbeId = HyprlandRequest.requestAsync(sock, "getoption decoration:blur:enabled");
+    }
 
     function applyLanguage() {
         var lang = SettingsFacade.bar ? SettingsFacade.bar.language : "auto";
@@ -39,9 +51,9 @@ ShellRoot {
     Binding { target: Theme; property: "highContrast"; value: SettingsFacade.bar.highContrast === true; restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "glassEnabled"; value: SettingsFacade.glassMode() !== "none"; restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "glassStyle"; value: SettingsFacade.glassMode(); restoreMode: Binding.RestoreNone }
-    Binding { target: Theme; property: "glassBlur"; value: SettingsFacade.glassBlurOn(); restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "glassBlur"; value: SettingsFacade.glassBlurOn() && root.compositorBlurOn; restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "glassBlurPx"; value: root.glassBlurPx; restoreMode: Binding.RestoreNone }
-    Binding { target: Theme; property: "glassBlurAmount"; value: SettingsFacade.glassBlurOn() ? Math.min(1, root.glassBlurPx / 64) : 0; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "glassBlurAmount"; value: (SettingsFacade.glassBlurOn() && root.compositorBlurOn) ? Math.min(1, root.glassBlurPx / 64) : 0; restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "glassShaderUrl"; value: root.glassShaderUrl; restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "glassLiquid"; value: SettingsFacade.glass.liquid !== undefined ? SettingsFacade.glass.liquid : 1.0; restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "glassRim"; value: SettingsFacade.glass.rim !== undefined ? SettingsFacade.glass.rim : 0.45; restoreMode: Binding.RestoreNone }
@@ -86,11 +98,15 @@ ShellRoot {
         id: prefsWindow
         dock: dockFacade
         store: SettingsFacade
+        compositorBlurOn: root.compositorBlurOn
         visible: true
+
+        onVisibleChanged: if (visible) root.probeCompositorBlur()
+        onActiveChanged: if (active) root.probeCompositorBlur()
 
         onUserSizeChanged: (w, h) => {
             var payload = JSON.stringify({ width: w, height: h });
-            Quickshell.execDetached(["sh", "-c", "mkdir -p \"$(dirname \"$1\")\" && printf '%s\n' \"$2\" > \"$1\"", "sh", root.windowStatePath, payload]);
+            AtomicFile.write(root.windowStatePath, payload + "\n");
         }
 
         Component.onCompleted: {
@@ -142,9 +158,41 @@ ShellRoot {
         }
     }
 
+    Timer {
+        id: blurProbeDelay
+        interval: 250
+        onTriggered: root.probeCompositorBlur()
+    }
+
+    Connections {
+        target: HyprlandRequest
+        function onFinished(requestId, reply, ok) {
+            if (requestId !== root._blurProbeId) return;
+            root._blurProbeId = 0;
+            if (!ok) return;
+            var s = String(reply || "");
+            if (s.indexOf("bool: false") >= 0 || s.indexOf("int: 0") >= 0)
+                root.compositorBlurOn = false;
+            else if (s.indexOf("bool: true") >= 0 || s.indexOf("int: 1") >= 0)
+                root.compositorBlurOn = true;
+        }
+    }
+
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            var n = event.name;
+            if (n === "configreloaded") root.probeCompositorBlur();
+            else if (n === "fullscreen") blurProbeDelay.restart();
+        }
+    }
+
     Connections {
         target: SettingsFacade
-        function onGenerationChanged() { root.applyLanguage(); }
+        function onGenerationChanged() {
+            root.applyLanguage();
+            root.probeCompositorBlur();
+        }
     }
 
     // Inert unless tools/capture.sh sets LERP_SETTINGS_CAPTURE.
@@ -167,6 +215,7 @@ ShellRoot {
     Component.onCompleted: {
         if ("watchFiles" in Quickshell && Quickshell.env("LERP_DEV_WATCH") !== "1")
             Quickshell.watchFiles = false;
+        root.probeCompositorBlur();
     }
 
     // Exit after 60s hidden to free RAM while keeping quick re-opens instant via IPC.
