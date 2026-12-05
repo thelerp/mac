@@ -1,0 +1,12 @@
+module LerpSurfaceKit
+Glass 1.0 Glass.qml
+ContourGlow 1.0 ContourGlow.qml
+MorphText 1.0 MorphText.qml
+Glyph 1.0 Glyph.qml
+SurfaceFonts 1.0 SurfaceFonts.qml
+SceneBackdrop 1.0 SceneBackdrop.qml
+GlassClock 1.0 GlassClock.qml
+UserAvatar 1.0 UserAvatar.qml
+PasswordPill 1.0 PasswordPill.qml
+StatusBattery 1.0 StatusBattery.qml
+StatusNetGlyph 1.0 StatusNetGlyph.qml

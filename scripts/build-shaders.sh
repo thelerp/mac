@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild the Quickshell shader bytecode (.qsb) used by Mac and LerpLock.
+# Rebuild the Quickshell shader bytecode (.qsb) used by Mac, LerpSurfaceKit, and LerpLock.
 #
 #   scripts/build-shaders.sh            build every .frag/.vert
 #   scripts/build-shaders.sh --check    list what would be rebuilt
@@ -48,23 +48,37 @@ fi
 
 roots=(
     "$ROOT/config/quickshell/Mac"
+    "$ROOT/config/quickshell/LerpSurfaceKit"
     "$ROOT/config/quickshell/LerpLock"
     "$ROOT/config/quickshell/LerpGreeter"
 )
+build_one() {
+    local src="$1" out="$2"
+    count=$((count + 1))
+    if ((CHECK)); then
+        printf '%s\n' "would build $src -> $out"
+        return 0
+    fi
+    printf '%s\n' "building $src -> $out"
+    "$QSB" --qt6 -o "$out" "$src"
+}
+
 count=0
 for dir in "${roots[@]}"; do
     [ -d "$dir" ] || continue
     while IFS= read -r -d '' src; do
-        out="$src.qsb"
-        count=$((count + 1))
-        if ((CHECK)); then
-            printf '%s\n' "would build $src -> $out"
-            continue
+        if [ "$src" = "$ROOT/config/quickshell/Mac/dust.frag" ]; then
+            build_one "$src" "$ROOT/config/quickshell/Mac/ui/dust.frag.qsb"
+        else
+            build_one "$src" "$src.qsb"
         fi
-        printf '%s\n' "building $src"
-        "$QSB" --qt6 -o "$out" "$src"
     done < <(find "$dir" -maxdepth 1 -type f \( -name '*.frag' -o -name '*.vert' \) -print0)
 done
+
+if [ -f "$ROOT/config/quickshell/Mac/liquidglass.frag" ] && [ -d "$ROOT/config/quickshell/LerpSettings" ]; then
+    build_one "$ROOT/config/quickshell/Mac/liquidglass.frag" \
+        "$ROOT/config/quickshell/LerpSettings/liquidglass.frag.qsb"
+fi
 
 if ((CHECK)); then
     printf '%s\n' "$count shader(s) found"

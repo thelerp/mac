@@ -1,19 +1,18 @@
-// Hover contour glow (same shader as Lerp's Spotlight): a thin light line along the rounded outline + a soft
-// halo, brightest near the cursor. Put it inside the shape it outlines.
+// Hover contour glow along a rounded outline, brightest near the pointer.
 import QtQuick
 
 ShaderEffect {
     id: cgl
     property real cornerR: 18
     property bool hovered: false
-    property real boost: 1.0                                  // > 1 while pressed
-    property point at: Qt.point(width / 2, height / 2)      // cursor, in the shape's coordinates
+    property real boost: 1.0
+    property point at: Qt.point(width / 2, height / 2)
     property real pad: 14
     property color glowColor: "white"
     anchors.fill: parent
     anchors.margins: -pad
     fragmentShader: Qt.resolvedUrl("contourglow.frag.qsb")
-    onStatusChanged: if (status === ShaderEffect.Error) console.log("[lock] contour glow shader:", log)
+    onStatusChanged: if (status === ShaderEffect.Error) console.log("[surface] contour glow shader:", log)
     property vector2d itemSize: Qt.vector2d(width, height)
     property vector2d mouse: Qt.vector2d(at.x, at.y)
     property real amount: hovered ? boost : 0

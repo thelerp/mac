@@ -1,6 +1,6 @@
 #version 440
 #extension GL_GOOGLE_include_directive : require
-#include "_sdf.glsl"
+#include "../LerpSurfaceKit/_sdf.glsl"
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;

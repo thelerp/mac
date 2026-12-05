@@ -5,6 +5,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Pam
 import Quickshell.Hyprland
+import "../LerpSurfaceKit"
 import "LockSettings.js" as LockSettings
 import "LockState.js" as LockState
 
@@ -489,8 +490,7 @@ ShellRoot {
 
     LockAppearance { id: appearance }
 
-    FontLoader { source: "fonts/OpenRunde-Regular.otf" }
-    FontLoader { source: "fonts/OpenRunde-Semibold.otf" }
+    SurfaceFonts {}
 
     // Probe available PAM service/directory so locking works on distros without
     // /etc/pam.d/hyprlock or with usr-merged /usr/lib/pam.d (e.g. openSUSE, Fedora).

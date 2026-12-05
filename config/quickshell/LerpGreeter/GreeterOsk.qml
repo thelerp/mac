@@ -1,4 +1,5 @@
 import QtQuick
+import "../LerpSurfaceKit"
 
 Item {
     id: osk

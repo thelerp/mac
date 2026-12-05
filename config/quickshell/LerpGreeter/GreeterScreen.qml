@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Effects
-import QtMultimedia
 import Quickshell
 import Quickshell.Services.UPower
+import "../LerpSurfaceKit"
 import "I18n.js" as I18n
 
 Item {
@@ -109,112 +109,31 @@ Item {
     }
 
     Connections {
-        target: wall
-        function onStatusChanged() {
-            if (wall.status === Image.Ready || wall.status === Image.Error) gs.shown = true;
+        target: backdrop
+        function onImageStatusChanged() {
+            if (backdrop.imageStatus === Image.Ready || backdrop.imageStatus === Image.Error) gs.shown = true;
         }
     }
 
     opacity: shown && !leaving ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: gs.leaving ? 280 : gs.animBase; easing.type: Easing.OutQuint } }
 
-    Rectangle {
+    SceneBackdrop {
+        id: backdrop
         anchors.fill: parent
-        color: gs.dark ? "#0b0c12" : "#cfdbe8"
-    }
-
-    Item {
-        id: scene
-        anchors.fill: parent
-
-        Rectangle {
-            anchors.fill: parent
-            visible: wall.status !== Image.Ready && !wallVideo.active
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: gs.dark ? "#161b2c" : "#648fc4" }
-                GradientStop { position: 0.5; color: gs.dark ? "#1e2033" : "#8eb1d8" }
-                GradientStop { position: 1.0; color: gs.dark ? "#0d1018" : "#4a6c96" }
-            }
-        }
-
-        Image {
-            id: wall
-            anchors.fill: parent
-            source: gs.st.wallpaper !== "" ? "file://" + gs.st.wallpaper : ""
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            cache: true
-            smooth: true
-            sourceSize.width: Math.max(1, Math.min(Math.round(gs.width * (Screen.devicePixelRatio || 1) * 1.09), 3840))
-            scale: gs.leaving ? 1.05 : (gs.shown ? 1.0 : 1.06)
-            Behavior on scale { NumberAnimation { duration: gs.animBase; easing.type: Easing.OutQuint } }
-        }
-
-        Loader {
-            id: wallVideo
-            anchors.fill: wall
-            scale: wall.scale
-            active: gs.st.wallpaperVideo !== "" && !gs.st.reduceMotion
-            sourceComponent: Item {
-                MediaPlayer {
-                    source: "file://" + gs.st.wallpaperVideo
-                    loops: MediaPlayer.Infinite
-                    videoOutput: vo
-                    Component.onCompleted: play()
-                }
-                VideoOutput {
-                    id: vo
-                    anchors.fill: parent
-                    fillMode: VideoOutput.PreserveAspectCrop
-                }
-            }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, gs.hc ? 0.52 : (gs.dark ? 0.24 : 0.14)) }
-                GradientStop { position: 0.24; color: Qt.rgba(0, 0, 0, 0.0) }
-                GradientStop { position: 0.78; color: Qt.rgba(0, 0, 0, 0.0) }
-                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, gs.hc ? 0.60 : (gs.dark ? 0.30 : 0.18)) }
-            }
-        }
-    }
-
-    ShaderEffectSource {
-        id: sceneTex
-        sourceItem: scene
-        live: !wallVideo.active
-        visible: false
-        textureSize: Qt.size(Math.max(1, Math.round(gs.width / 2)), Math.max(1, Math.round(gs.height / 2)))
-    }
-
-    // Video wallpapers skip live FBO updates to cap GPU work at ~12 fps.
-    Timer {
-        interval: 83
-        repeat: true
-        running: wallVideo.active && gs.shown && !gs.leaving
-        onTriggered: sceneTex.scheduleUpdate()
-    }
-
-    MultiEffect {
-        id: sceneBlurFx
-        source: sceneTex
-        width: sceneTex.textureSize.width
-        height: sceneTex.textureSize.height
-        blurEnabled: true
-        blurMax: 32
-        blur: 0.35
-        autoPaddingEnabled: false
-        visible: false
-    }
-
-    ShaderEffectSource {
-        id: glassTex
-        sourceItem: sceneBlurFx
-        live: !wallVideo.active
-        mipmap: true
-        visible: false
+        wallpaper: gs.st.wallpaper
+        wallpaperVideo: gs.st.wallpaperVideo
+        reduceMotion: gs.st.reduceMotion
+        dark: gs.dark
+        shown: gs.shown
+        leaving: gs.leaving
+        initialScale: 1.06
+        leavingScale: 1.05
+        scaleDuration: gs.animBase
+        topVignetteAlpha: gs.hc ? 0.52 : (gs.dark ? 0.24 : 0.14)
+        bottomVignetteAlpha: gs.hc ? 0.60 : (gs.dark ? 0.30 : 0.18)
+        topVignetteStop: 0.24
+        bottomVignetteStop: 0.78
     }
 
     Item {
@@ -392,61 +311,27 @@ Item {
             }
         }
 
-        Item {
-            id: batItem
+        StatusBattery {
             readonly property var dev: UPower.displayDevice
             readonly property bool hasBat: dev && dev.isLaptopBattery
-            readonly property int pct: hasBat ? Math.round(dev.percentage <= 1.0 ? dev.percentage * 100 : dev.percentage) : 0
-            readonly property bool charging: hasBat && (dev.state === UPowerDeviceState.Charging || dev.state === UPowerDeviceState.FullyCharged)
             visible: hasBat
-            width: 26 * gs.u
-            height: 12 * gs.u
             anchors.verticalCenter: parent.verticalCenter
-
-            Rectangle {
-                id: batBody
-                width: parent.width - 3 * gs.u
-                height: parent.height
-                radius: 3.5 * gs.u
-                color: "transparent"
-                border.width: Math.max(1, 1.2 * gs.u)
-                border.color: Qt.rgba(1, 1, 1, 0.72)
-
-                Rectangle {
-                    x: 2 * gs.u
-                    y: 2 * gs.u
-                    height: parent.height - 4 * gs.u
-                    width: Math.max(2 * gs.u, (parent.width - 4 * gs.u) * batItem.pct / 100)
-                    radius: 1.8 * gs.u
-                    color: batItem.charging ? "#34c759" : (batItem.pct <= 20 ? "#ff453a" : "white")
-                }
-            }
-            Rectangle {
-                x: batBody.width + 1 * gs.u
-                anchors.verticalCenter: batBody.verticalCenter
-                width: 1.5 * gs.u
-                height: 4 * gs.u
-                radius: Math.max(1, gs.u)
-                color: Qt.rgba(1, 1, 1, 0.72)
-            }
+            percentage: hasBat ? Math.round(dev.percentage <= 1.0 ? dev.percentage * 100 : dev.percentage) : 0
+            charging: hasBat && (dev.state === UPowerDeviceState.Charging || dev.state === UPowerDeviceState.FullyCharged)
+            showPercentage: false
+            u: gs.u
+            fontFamily: gs.fam
+            borderAlpha: 0.72
+            iconWidth: 26 * gs.u
+            iconHeight: 12 * gs.u
         }
 
-        Glyph {
-            visible: gs.st.ethernet && gs.st.wifiLevel <= 0
-            kind: "ethernet"
-            width: 16 * gs.u
-            height: width
+        StatusNetGlyph {
             anchors.verticalCenter: parent.verticalCenter
-        }
-
-        Glyph {
-            visible: gs.st.wifiLevel > 0 || (gs.st.wifiLevel === 0 && !gs.st.ethernet)
-            kind: "wifi"
-            level: Math.max(0, gs.st.wifiLevel)
-            flag: gs.st.wifiLevel === 0
-            width: 16 * gs.u
-            height: width
-            anchors.verticalCenter: parent.verticalCenter
+            ethernet: gs.st.ethernet
+            wifiLevel: gs.st.wifiLevel
+            size: 16 * gs.u
+            color: "white"
         }
 
         Item {
@@ -491,7 +376,7 @@ Item {
         anchors.rightMargin: 16 * gs.u
         z: 30
         st: gs.st
-        glassSrc: glassTex
+        glassSrc: backdrop.glassTexture
         glassFrame: gs
         u: gs.u
         fontFamily: gs.fam
@@ -509,174 +394,39 @@ Item {
         }
     }
 
-    Item {
+    GlassClock {
         id: clockBlock
         anchors.horizontalCenter: parent.horizontalCenter
         y: gs.shown && !gs.leaving ? gs.clockTopY : Math.round(gs.clockTopY * 0.56)
-        width: Math.max(dateTxt.implicitWidth, timeItem.width, bannerTxt.visible ? bannerTxt.implicitWidth : 0)
-        height: dateTxt.implicitHeight + timeItem.height + (bannerTxt.visible ? bannerTxt.implicitHeight + 8 * gs.u : 0)
         Behavior on y { NumberAnimation { duration: gs.animBase; easing.type: Easing.OutQuint } }
 
-        MorphText {
-            id: dateTxt
-            horizontalAlignment: Text.AlignHCenter
-            renderType: Text.NativeRendering
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: I18n.locale().toString(gs.st.now, gs.ckShortDate ? I18n.tr("ddd MMM d") : I18n.tr("dddd, MMMM d"))
-            color: Qt.rgba(1, 1, 1, 0.92)
-            font.family: gs.fam
-            font.pixelSize: 23 * gs.u * (gs.st.largeText ? 1.12 : 1.0)
-            font.weight: Font.DemiBold
-            layer.enabled: true
-            layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 0.6; shadowOpacity: 0.28; shadowVerticalOffset: 1 }
-        }
-
-        Item {
-            id: timeItem
-            anchors.top: dateTxt.bottom
-            anchors.topMargin: -12 * gs.u
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: timeTxt.implicitWidth + 40 * gs.u
-            height: timeTxt.implicitHeight
-            readonly property real mp: Math.max(48 * gs.u, gs.clockPx * 0.45)
-
-            MorphText {
-                id: timeTxt
-                anchors.centerIn: parent
-                horizontalAlignment: Text.AlignHCenter
-                duration: gs.animOn ? 520 : 1
-                useBlur: false
-                animateWidth: false
-                stretch: false
-                scaleIn: 1.03
-                scaleOut: 0.97
-                text: gs.clockOverride !== ""
-                    ? gs.clockOverride
-                    : (gs.st.use24h
-                        ? Qt.formatTime(gs.st.now, "H:mm")
-                        : ((gs.st.now.getHours() % 12) || 12) + Qt.formatTime(gs.st.now, ":mm"))
-                color: "white"
-                font.family: gs.fam
-                font.pixelSize: gs.clockPx
-                font.weight: Font.Bold
-                font.letterSpacing: -1.5 * gs.u
-                renderType: Text.QtRendering
-                visible: false
-            }
-
-            ShaderEffectSource {
-                id: timeMaskRaw
-                sourceItem: timeTxt
-                hideSource: true
-                visible: false
-                smooth: true
-                sourceRect: Qt.rect(-timeItem.mp, -timeItem.mp, timeTxt.width + 2 * timeItem.mp, timeTxt.height + 2 * timeItem.mp)
-            }
-
-            MultiEffect {
-                id: timeMaskFx
-                width: timeMaskRaw.sourceRect.width
-                height: timeMaskRaw.sourceRect.height
-                source: timeMaskRaw
-                blurEnabled: true
-                blurMax: 48
-                blur: timeTxt.morphBlur
-                autoPaddingEnabled: false
-                visible: false
-            }
-
-            ShaderEffectSource {
-                id: timeMask
-                sourceItem: timeMaskFx
-                visible: false
-                smooth: true
-            }
-
-            MultiEffect {
-                id: timeHeightFx
-                width: timeMaskFx.width
-                height: timeMaskFx.height
-                source: timeMask
-                blurEnabled: true
-                blurMax: 16
-                blur: Math.max(0.14, Math.min(0.55, gs.clockPx * 0.035 / 16))
-                autoPaddingEnabled: false
-                visible: false
-            }
-
-            ShaderEffectSource {
-                id: timeHeight
-                sourceItem: timeHeightFx
-                visible: false
-                smooth: true
-            }
-
-            MultiEffect {
-                x: timeTxt.x - timeItem.mp
-                y: timeTxt.y - timeItem.mp + 6 * gs.u
-                width: timeMaskFx.width
-                height: timeMaskFx.height
-                source: timeMask
-                blurEnabled: true
-                blurMax: 64
-                blur: 1.0
-                colorization: 1.0
-                colorizationColor: "black"
-                brightness: -1.0
-                opacity: gs.ckGlass ? 0.20 : 0.12
-            }
-
-            ShaderEffect {
-                id: timeGlass
-                x: timeTxt.x - timeItem.mp
-                y: timeTxt.y - timeItem.mp
-                width: timeMaskFx.width
-                height: timeMaskFx.height
-                fragmentShader: Qt.resolvedUrl("glasstext.frag.qsb")
-                readonly property point fp: {
-                    gs.clockPx; clockBlock.y; clockBlock.x; timeItem.x; timeTxt.x; timeTxt.width;
-                    return timeGlass.mapToItem(gs, 0, 0);
-                }
-                property variant src: glassTex
-                property variant mask: timeMask
-                property variant hmap: timeHeight
-                property vector2d itemSize: Qt.vector2d(width, height)
-                property vector2d srcSize: Qt.vector2d(gs.width, gs.height)
-                property vector2d srcOffset: Qt.vector2d(fp.x, fp.y)
-                property real mode: gs.ckGlass ? 1 : 0
-                property real intensity: gs.ckGlass ? gs.ckIntensity : 0.55 + 0.4 * gs.ckIntensity
-                property real refract: (6 + 4 * (1 - gs.ckIntensity)) * gs.u
-                property real bevel: 4.5
-                property color tint: "#ffffff"
-                property vector2d lightDir: Qt.vector2d(-0.6, -0.8)
-            }
-
-            Text {
-                visible: timeGlass.status === ShaderEffect.Error
-                anchors.fill: timeTxt
-                text: timeTxt.text
-                font: timeTxt.font
-                horizontalAlignment: Text.AlignHCenter
-                color: Qt.rgba(1, 1, 1, 0.9)
-            }
-        }
-
-        Text {
-            id: bannerTxt
-            visible: gs.st.config.bannerMessage !== ""
-            anchors.top: timeItem.bottom
-            anchors.topMargin: 6 * gs.u
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(implicitWidth, 480 * gs.u)
-            wrapMode: Text.WordWrap
-            horizontalAlignment: Text.AlignHCenter
-            text: gs.st.config.bannerMessage
-            color: Qt.rgba(1, 1, 1, 0.86)
-            font.family: gs.fam
-            font.pixelSize: 12.5 * gs.u * gs.ts
-            layer.enabled: true
-            layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 0.45; shadowOpacity: 0.35; shadowVerticalOffset: 1 }
-        }
+        dateText: I18n.locale().toString(gs.st.now, gs.ckShortDate ? I18n.tr("ddd MMM d") : I18n.tr("dddd, MMMM d"))
+        timeText: gs.clockOverride !== ""
+            ? gs.clockOverride
+            : (gs.st.use24h
+                ? Qt.formatTime(gs.st.now, "H:mm")
+                : ((gs.st.now.getHours() % 12) || 12) + Qt.formatTime(gs.st.now, ":mm"))
+        bannerText: gs.st.config.bannerMessage
+        dateFontFamily: gs.fam
+        timeFontFamily: gs.fam
+        bannerFontFamily: gs.fam
+        datePixelSize: 23 * gs.u * (gs.st.largeText ? 1.12 : 1.0)
+        clockPx: gs.clockPx
+        bannerPixelSize: 12.5 * gs.u * gs.ts
+        timeLetterSpacing: -1.5 * gs.u
+        timeTopMargin: -12 * gs.u
+        u: gs.u
+        glassSrc: backdrop.glassTexture
+        frame: gs
+        glassMode: gs.ckGlass
+        glassIntensity: gs.ckIntensity
+        heightBlurFactor: 0.035
+        morphDuration: gs.animOn ? 520 : 1
+        dateShadowOpacity: 0.28
+        glassShadowOpacity: 0.20
+        shadowOffsetY: 6 * gs.u
+        animateMaterial: false
+        maskPadFactor: 0.45
     }
 
     Column {
@@ -720,52 +470,14 @@ Item {
                     Behavior on width { NumberAnimation { duration: gs.animFast; easing.type: Easing.OutCubic } }
                     Behavior on opacity { NumberAnimation { duration: gs.animFast } }
 
-                    Rectangle {
+                    UserAvatar {
                         anchors.fill: parent
-                        radius: width / 2
-                        color: Qt.rgba(1, 1, 1, 0.16)
-                        border.width: gs.hc && uTile.selected ? 2 : 1
-                        border.color: Qt.rgba(1, 1, 1, uTile.selected ? (gs.hc ? 0.95 : 0.34) : 0.18)
-                        clip: true
-
-                        Image {
-                            id: avImg
-                            anchors.fill: parent
-                            source: uTile.modelData.avatar !== "" ? "file://" + uTile.modelData.avatar : ""
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                            smooth: true
-                            mipmap: true
-                            sourceSize: Qt.size(256, 256)
-                            visible: status === Image.Ready
-                            layer.enabled: true
-                            layer.smooth: true
-                            layer.effect: MultiEffect {
-                                maskEnabled: true
-                                maskSource: avMask
-                                maskThresholdMin: 0.5
-                                maskSpreadAtMin: 1.0
-                            }
-                        }
-
-                        Item {
-                            id: avMask
-                            anchors.fill: avImg
-                            layer.enabled: true
-                            layer.smooth: true
-                            visible: false
-                            Rectangle { anchors.fill: parent; radius: width / 2; color: "black" }
-                        }
-
-                        Text {
-                            visible: avImg.status !== Image.Ready
-                            anchors.centerIn: parent
-                            text: uTile.modelData.initials
-                            color: "white"
-                            font.family: gs.fam
-                            font.pixelSize: (uTile.selected ? 19 : 16) * gs.u
-                            font.weight: Font.DemiBold
-                        }
+                        avatarPath: uTile.modelData.avatar
+                        initials: uTile.modelData.initials
+                        fontFamily: gs.fam
+                        initialsPixelSize: (uTile.selected ? 19 : 16) * gs.u
+                        borderWidth: gs.hc && uTile.selected ? 2 : 1
+                        borderColor: Qt.rgba(1, 1, 1, uTile.selected ? (gs.hc ? 0.95 : 0.34) : 0.18)
                     }
 
                     MouseArea {
@@ -804,7 +516,7 @@ Item {
             Glass {
                 visible: !gs.hc
                 anchors.fill: parent
-                src: glassTex
+                src: backdrop.glassTexture
                 frame: gs
                 cornerR: height / 2
                 thickness: 18
@@ -845,329 +557,50 @@ Item {
             }
         }
 
-        Item {
+        PasswordPill {
             id: pwBox
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.round((gs.st.input.length > 0 || gs.st.engaged ? 256 : 228) * gs.u * (gs.st.largeText ? 1.12 : 1.0))
             height: Math.round(36 * gs.u * gs.ts)
             Behavior on width { NumberAnimation { duration: gs.animOn ? 420 : 1; easing.type: Easing.OutQuint } }
 
-            readonly property bool pressed: pwMa.pressed || gs.enterHeld
-            readonly property bool showEye: !gs.st.echoInput && (gs.st.input.length > 0 || gs.showPassword || pwMa.containsMouse || eyeMa.containsMouse)
+            text: gs.st.input
+            placeholder: gs.st.promptMessage !== "" ? gs.st.promptMessage : I18n.tr("Enter Password")
+            busy: gs.st.busy
+            capsLock: gs.st.capsLock
+            enterHeld: gs.enterHeld
+            revealText: gs.revealPassword
+            allowRevealToggle: !gs.st.echoInput
+            showPassword: gs.showPassword
+            showCaret: gs.activeField === "password"
+            dark: gs.dark
+            highContrast: gs.hc
+            reduceMotion: gs.st.reduceMotion
+            u: gs.u
+            textScale: gs.ts
+            fontFamily: gs.fam
+            placeholderPixelSize: 13 * gs.u * gs.ts
+            glassSrc: backdrop.glassTexture
+            glassFrame: gs
+            squishX: 1.03
+            squishY: 0.90
+            glowBoost: 1.5
+            capsBadge: true
+            inkColor: gs.pillInk
+            mutedColor: gs.pillMuted
+            capsColor: gs.capsTint
 
-            transform: Scale {
-                origin.x: pwBox.width / 2
-                origin.y: pwBox.height / 2
-                xScale: pwBox.pressed ? 1.03 : 1.0
-                yScale: pwBox.pressed ? 0.90 : 1.0
-                Behavior on xScale { NumberAnimation { duration: gs.animOn ? (pwBox.pressed ? 130 : 380) : 1; easing.type: Easing.OutQuint } }
-                Behavior on yScale { NumberAnimation { duration: gs.animOn ? (pwBox.pressed ? 130 : 380) : 1; easing.type: Easing.OutQuint } }
+            onFieldPressed: {
+                gs.activeField = "password";
+                gs.forceActiveFocus();
+                gs.st.poke();
             }
-
-            Glass {
-                visible: !gs.hc
-                anchors.fill: parent
-                src: glassTex
-                frame: gs
-                cornerR: height / 2
-                thickness: 18
-                uiScale: gs.u
-                tint: gs.dark ? 0.50 : 0.72
-                rim: 0.45
-                shadowAmt: 0.38
-                dark: gs.dark
+            onRevealToggled: {
+                gs.showPassword = !gs.showPassword;
+                gs.st.poke();
+                gs.forceActiveFocus();
             }
-
-            Rectangle {
-                visible: gs.hc
-                anchors.fill: parent
-                radius: height / 2
-                color: gs.dark ? "#0d0f14" : "#ffffff"
-                border.width: 2
-                border.color: gs.dark ? "#ffffff" : "#111318"
-            }
-
-            MouseArea {
-                id: pwMa
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.IBeamCursor
-                onPressed: {
-                    gs.activeField = "password";
-                    gs.forceActiveFocus();
-                    gs.st.poke();
-                }
-            }
-
-            ContourGlow {
-                visible: !gs.hc
-                cornerR: pwBox.height / 2
-                pad: 14 * gs.u
-                hovered: pwMa.containsMouse || pwBox.pressed
-                boost: pwBox.pressed ? 1.5 : 1.0
-                at: pwMa.containsMouse ? Qt.point(pwMa.mouseX, pwMa.mouseY) : Qt.point(pwBox.width / 2, 0)
-                glowColor: "white"
-            }
-
-            Rectangle {
-                id: caret
-                visible: gs.st.input.length === 0 && gs.activeField === "password" && !gs.st.busy
-                x: 14 * gs.u
-                anchors.verticalCenter: parent.verticalCenter
-                width: 1.5 * gs.u
-                height: 15 * gs.u * gs.ts
-                radius: 1
-                color: gs.pillInk
-
-                SequentialAnimation on opacity {
-                    loops: Animation.Infinite
-                    running: caret.visible && gs.animOn
-                    NumberAnimation { to: 0.88; duration: 500 }
-                    NumberAnimation { to: 0.18; duration: 500 }
-                }
-            }
-
-            Row {
-                id: pwControls
-                anchors.right: parent.right
-                anchors.rightMargin: 5 * gs.u
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 4 * gs.u
-                z: 4
-
-                Item {
-                    id: capsIcon
-                    visible: gs.st.capsLock
-                    width: 22 * gs.u * gs.ts
-                    height: width
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: width / 2
-                        color: gs.dark ? Qt.rgba(1.0, 0.84, 0.04, 0.22) : Qt.rgba(0.70, 0.31, 0.0, 0.15)
-                    }
-
-                    Glyph {
-                        anchors.centerIn: parent
-                        kind: "capslock"
-                        color: gs.capsTint
-                        width: 13.5 * gs.u * gs.ts
-                        height: width
-                    }
-                }
-
-                Item {
-                    id: eyeBtn
-                    visible: pwBox.showEye
-                    width: 24 * gs.u * gs.ts
-                    height: width
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: width / 2
-                        color: eyeMa.containsMouse
-                            ? (gs.dark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(0, 0, 0, 0.10))
-                            : "transparent"
-                    }
-
-                    Glyph {
-                        anchors.centerIn: parent
-                        kind: gs.showPassword ? "eye-off" : "eye"
-                        color: gs.pillInk
-                        opacity: eyeMa.containsMouse || gs.showPassword ? 0.96 : 0.72
-                        width: 15 * gs.u * gs.ts
-                        height: width
-                    }
-
-                    MouseArea {
-                        id: eyeMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            gs.showPassword = !gs.showPassword;
-                            gs.st.poke();
-                            gs.forceActiveFocus();
-                        }
-                    }
-                }
-
-                Item {
-                    id: goBtn
-                    readonly property bool on: gs.st.input.length > 0 || gs.st.busy
-                    visible: on
-                    width: 25 * gs.u * gs.ts
-                    height: width
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: width / 2
-                        color: gs.dark
-                            ? Qt.rgba(1, 1, 1, goMa.pressed ? 0.42 : 0.26)
-                            : Qt.rgba(0, 0, 0, goMa.pressed ? 0.24 : 0.14)
-                        visible: !gs.st.busy
-                    }
-
-                    Glyph {
-                        anchors.centerIn: parent
-                        visible: !gs.st.busy
-                        kind: "arrow"
-                        color: gs.pillInk
-                        width: 16 * gs.u * gs.ts
-                        height: width
-                    }
-
-                    Canvas {
-                        anchors.fill: parent
-                        visible: gs.st.busy
-                        onWidthChanged: requestPaint()
-                        onPaint: {
-                            var c = getContext("2d");
-                            c.reset();
-                            var w = width;
-                            c.strokeStyle = gs.pillInk;
-                            c.lineWidth = Math.max(1.6, w * 0.09);
-                            c.lineCap = "round";
-                            c.beginPath();
-                            c.arc(w / 2, w / 2, w * 0.36, 0, Math.PI * 1.4);
-                            c.stroke();
-                        }
-                        RotationAnimator on rotation {
-                            from: 0
-                            to: 360
-                            duration: 800
-                            loops: Animation.Infinite
-                            running: gs.st.busy
-                        }
-                    }
-
-                    MouseArea {
-                        id: goMa
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: gs.submitAuth()
-                    }
-                }
-            }
-
-            Text {
-                anchors.left: parent.left
-                anchors.leftMargin: 16 * gs.u
-                anchors.right: pwControls.left
-                anchors.rightMargin: 6 * gs.u
-                anchors.verticalCenter: parent.verticalCenter
-                elide: Text.ElideRight
-                text: gs.st.promptMessage !== "" ? gs.st.promptMessage : I18n.tr("Enter Password")
-                color: gs.pillMuted
-                font.family: gs.fam
-                font.pixelSize: 13 * gs.u * gs.ts
-                opacity: gs.st.input.length === 0 ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 140 } }
-            }
-
-            Text {
-                visible: gs.revealPassword && gs.st.input.length > 0
-                anchors.left: parent.left
-                anchors.leftMargin: 15 * gs.u
-                anchors.right: pwControls.left
-                anchors.rightMargin: 6 * gs.u
-                anchors.verticalCenter: parent.verticalCenter
-                elide: Text.ElideLeft
-                text: gs.st.input
-                color: gs.pillInk
-                font.family: gs.fam
-                font.pixelSize: 13 * gs.u * gs.ts
-            }
-
-            ListModel { id: dotModel }
-
-            function syncDots() {
-                var want = gs.revealPassword ? 0 : gs.st.input.length;
-                var alive = 0;
-                for (var i = 0; i < dotModel.count; i++) {
-                    if (!dotModel.get(i).dying) alive++;
-                }
-                while (alive < want) {
-                    dotModel.append({ dying: false });
-                    alive++;
-                }
-                for (var k = dotModel.count - 1; k >= 0 && alive > want; k--) {
-                    if (!dotModel.get(k).dying) {
-                        dotModel.setProperty(k, "dying", true);
-                        alive--;
-                    }
-                }
-            }
-
-            Connections {
-                target: gs.st
-                function onInputChanged() { pwBox.syncDots(); }
-                function onEchoInputChanged() { pwBox.syncDots(); }
-            }
-
-            Connections {
-                target: gs
-                function onShowPasswordChanged() { pwBox.syncDots(); }
-            }
-
-            Item {
-                visible: !gs.revealPassword
-                anchors.left: parent.left
-                anchors.leftMargin: 15 * gs.u
-                anchors.right: pwControls.left
-                anchors.rightMargin: 6 * gs.u
-                anchors.verticalCenter: parent.verticalCenter
-                height: 14 * gs.u * gs.ts
-                clip: true
-
-                Row {
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: Math.min(0, parent.width - width)
-                    Behavior on x { NumberAnimation { duration: gs.animFast; easing.type: Easing.OutCubic } }
-
-                    Repeater {
-                        model: dotModel
-                        delegate: Item {
-                            id: dotCell
-                            required property bool dying
-                            property real grow: 0
-                            width: 11 * gs.u * gs.ts * grow
-                            height: 14 * gs.u * gs.ts
-                            Component.onCompleted: grow = 1
-                            onDyingChanged: if (dying) { grow = 0; dotGone.start(); }
-                            Behavior on grow { NumberAnimation { duration: gs.animOn ? (dotCell.dying ? 180 : 220) : 1; easing.type: Easing.OutCubic } }
-
-                            Rectangle {
-                                x: 2 * gs.u
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 6.5 * gs.u * gs.ts
-                                height: width
-                                radius: width / 2
-                                color: gs.pillInk
-                                opacity: dotCell.grow
-                                scale: 0.35 + 0.65 * dotCell.grow
-                            }
-
-                            Timer {
-                                id: dotGone
-                                interval: 230
-                                running: false
-                                onTriggered: {
-                                    for (var j = dotModel.count - 1; j >= 0; j--) {
-                                        if (dotModel.get(j).dying) {
-                                            dotModel.remove(j);
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            onSubmitted: gs.submitAuth()
         }
 
         MorphText {
@@ -1207,7 +640,7 @@ Item {
         Glass {
             visible: !gs.hc
             anchors.fill: parent
-            src: glassTex
+            src: backdrop.glassTexture
             frame: gs
             cornerR: height / 2
             thickness: 16
@@ -1278,7 +711,7 @@ Item {
         anchors.bottomMargin: 8 * gs.u
         z: 30
         st: gs.st
-        glassSrc: glassTex
+        glassSrc: backdrop.glassTexture
         glassFrame: gs
         u: gs.u
         fontFamily: gs.fam
@@ -1293,7 +726,7 @@ Item {
         anchors.bottomMargin: 16 * gs.u
         z: 25
         st: gs.st
-        glassSrc: glassTex
+        glassSrc: backdrop.glassTexture
         glassFrame: gs
         u: gs.u
         fontFamily: gs.fam

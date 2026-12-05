@@ -2,11 +2,11 @@
 // avatar and password); secondary monitors show the wallpaper and clock and forward typing.
 import QtQuick
 import QtQuick.Effects
-import QtMultimedia
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import Quickshell.Services.UPower
+import "../LerpSurfaceKit"
 import "I18n.js" as I18n
 import "LockLayout.js" as LockLayout
 
@@ -23,7 +23,7 @@ Item {
     readonly property real mediaGapTop: LockLayout.mediaGapTop(height, u)
     readonly property real mediaGapBottom: LockLayout.mediaGapBottom(height, u)
     readonly property real artGap: LockLayout.artGap(height, u)
-    // UI font: the active variant pack's family (Classic: Open Runde, bundled in fonts/)
+    // UI font: the active variant pack's family (Classic: Open Runde, bundled in LerpSurfaceKit/fonts/)
     readonly property string fam: ls.appearance && ls.appearance.fontFamily ? ls.appearance.fontFamily : "Open Runde"
     readonly property var lockChrome: ls.appearance ? ls.appearance.chrome : ({})
     readonly property bool leaving: st.unlocking
@@ -54,62 +54,31 @@ Item {
     // entrance: start once the wallpaper is decoded (or after a short timeout), so it never fades in from black
     Timer { id: showTimer; interval: 450; running: true; onTriggered: ls.shown = true }
     Connections {
-        target: wall
-        function onStatusChanged() { if (wall.status === Image.Ready || wall.status === Image.Error) ls.shown = true; }
+        target: backdrop
+        function onImageStatusChanged() { if (backdrop.imageStatus === Image.Ready || backdrop.imageStatus === Image.Error) ls.shown = true; }
     }
 
     // whole screen fades in over the (xray) desktop and back out on unlock
     opacity: shown && !leaving ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: ls.leaving ? 420 : 650; easing.type: Easing.OutQuint } }
 
-    Rectangle { anchors.fill: parent; color: "#0b0b10" }
-
-    Item {
-        id: scene
+    SceneBackdrop {
+        id: backdrop
         anchors.fill: parent
-        Image {
-            id: wall
-            anchors.fill: parent
-            source: ls.st.wallpaper !== "" ? "file://" + ls.st.wallpaper : ""
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            cache: true
-            smooth: true
-            // Decode at physical display width (capped at 4K) so HiDPI wallpapers stay sharp.
-            sourceSize.width: Math.max(1, Math.min(Math.round(ls.width * (Screen.devicePixelRatio || 1) * 1.09), 3840))
-            // slow settle-in zoom, and a gentle zoom-out as the lock lifts
-            scale: ls.leaving ? 1.06 : (ls.shown ? 1.0 : 1.09)
-            Behavior on scale { NumberAnimation { duration: ls.leaving ? 520 : 650; easing.type: Easing.OutQuint } }
-        }
-        // animated wallpaper: the same video Lerp plays on the desktop, muted and looping
-        Loader {
-            id: wallVideo
-            anchors.fill: wall
-            scale: wall.scale
-            active: ls.st.wallpaperVideo !== ""
-            sourceComponent: Item {
-                MediaPlayer {
-                    source: "file://" + ls.st.wallpaperVideo
-                    loops: MediaPlayer.Infinite
-                    videoOutput: vo
-                    Component.onCompleted: play()
-                }
-                VideoOutput { id: vo; anchors.fill: parent; fillMode: VideoOutput.PreserveAspectCrop }
-            }
-        }
-        // the wallpaper softens (no darkening) while you are entering the password
-        MultiEffect {
-            source: wallVideo.active ? wallVideo : wall
-            anchors.fill: wall
-            scale: wall.scale
-            blurEnabled: true
-            blurMax: 48
-            blur: ls.st.engaged ? 0.55 : 0.0
-            opacity: ls.st.engaged ? 1 : 0
-            visible: opacity > 0.002
-            Behavior on blur { NumberAnimation { duration: 650; easing.type: Easing.OutQuint } }
-            Behavior on opacity { NumberAnimation { duration: 650; easing.type: Easing.OutQuint } }
-        }
+        wallpaper: ls.st.wallpaper
+        wallpaperVideo: ls.st.wallpaperVideo
+        baseColor: "#0b0b10"
+        showFallbackGradient: false
+        shown: ls.shown
+        leaving: ls.leaving
+        initialScale: 1.09
+        leavingScale: 1.06
+        scaleDuration: ls.leaving ? 520 : 650
+        engageBlur: ls.st.engaged ? 0.55 : 0.0
+        engageOpacity: ls.st.engaged ? 1 : 0
+        topVignetteAlpha: 0.22
+        bottomVignetteAlpha: 0.30
+
         // Blurred, slightly darkened album backdrop in expanded artwork mode (part of scene so glass refracts it).
         Item {
             id: artBg
@@ -125,66 +94,18 @@ Item {
                     required property int index
                     readonly property Item img: index === 0 ? ls.coverOld : ls.coverNew
                     anchors.fill: parent
-                    scale: 1.25                            // pushes the blur's soft edges off-screen
+                    scale: 1.25
                     source: img
                     autoPaddingEnabled: false
                     blurEnabled: true; blurMax: 64; blur: 1.0
                     saturation: 0.25
                     brightness: -0.16
-                    // new: fades in with the hand-over; old: only there while it's being covered
                     opacity: index === 1 ? ls.bgProg : (ls.bgProg < 1 ? 1 : 0)
                     visible: img.status === Image.Ready && opacity > 0.003
                     z: index
                 }
             }
         }
-        // top/bottom vignette for contrast behind white text
-        Rectangle {
-            anchors.fill: parent
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.22) }
-                GradientStop { position: 0.35; color: Qt.rgba(0, 0, 0, 0.0) }
-                GradientStop { position: 0.72; color: Qt.rgba(0, 0, 0, 0.0) }
-                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.30) }
-            }
-        }
-    }
-
-    // shared, pre-blurred copy of the scene that every glass slab (and the clock) refracts
-    ShaderEffectSource {
-        id: sceneTex
-        sourceItem: scene
-        // with a video wallpaper the scene changes every frame: refresh the glass copy at 12 fps instead
-        live: !wallVideo.active
-        visible: false
-        textureSize: Qt.size(Math.max(1, Math.round(ls.width / 2)), Math.max(1, Math.round(ls.height / 2)))
-    }
-    Timer {
-        interval: 83; repeat: true
-        running: wallVideo.active && ls.shown && !ls.leaving
-        onTriggered: {
-            sceneTex.scheduleUpdate();
-            glassTex.scheduleUpdate();
-        }
-    }
-    MultiEffect {
-        id: sceneBlurFx
-        source: sceneTex
-        width: sceneTex.textureSize.width; height: sceneTex.textureSize.height
-        blurEnabled: true
-        blurMax: 32
-        blur: 0.35
-        autoPaddingEnabled: false
-        visible: false
-    }
-    ShaderEffectSource {
-        id: glassTex
-        sourceItem: sceneBlurFx
-        live: !wallVideo.active
-        mipmap: true
-        visible: false
-        onLiveChanged: if (!live) scheduleUpdate()
-        Component.onCompleted: if (!live) scheduleUpdate()
     }
 
     // Status row (top right)
@@ -196,59 +117,26 @@ Item {
         opacity: ls.shown && !ls.leaving ? 0.95 : 0
         Behavior on opacity { NumberAnimation { duration: 650; easing.type: Easing.OutQuint } }
 
-        Glyph {
+        StatusNetGlyph {
             anchors.verticalCenter: parent.verticalCenter
-            visible: ls.st.ethernet && ls.st.wifiLevel <= 0
-            width: 18 * ls.u; height: 18 * ls.u
-            kind: "ethernet"
+            ethernet: ls.st.ethernet
+            wifiLevel: ls.st.wifiLevel
+            size: 18 * ls.u
             color: "white"
         }
-        Glyph {
+
+        StatusBattery {
+            readonly property var dev: UPower.displayDevice
+            visible: dev && dev.isPresent
             anchors.verticalCenter: parent.verticalCenter
-            visible: ls.st.wifiLevel > 0 || (ls.st.wifiLevel === 0 && !ls.st.ethernet)
-            width: 18 * ls.u; height: 18 * ls.u
-            kind: "wifi"; level: Math.max(0, ls.st.wifiLevel); flag: ls.st.wifiLevel === 0
-            color: "white"
-        }
-        Row {
-            visible: UPower.displayDevice && UPower.displayDevice.isPresent
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 6 * ls.u
-            readonly property real pct: {
-                var d = UPower.displayDevice;
-                if (!d) return 0;
-                return Math.round(d.percentage <= 1.0 ? d.percentage * 100 : d.percentage);
-            }
-            readonly property bool charging: UPower.displayDevice
-                && (UPower.displayDevice.state === UPowerDeviceState.Charging || UPower.displayDevice.state === UPowerDeviceState.FullyCharged)
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: parent.pct + "%"
-                color: "white"; font.family: ls.fam; font.pixelSize: 13 * ls.u; font.weight: Font.Medium
-            }
-            Item {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 27 * ls.u; height: 13 * ls.u
-                Rectangle {
-                    id: batBody
-                    width: parent.width - 3 * ls.u; height: parent.height
-                    radius: 4 * ls.u
-                    color: "transparent"
-                    border.width: Math.max(1, 1.2 * ls.u); border.color: Qt.rgba(1, 1, 1, 0.55)
-                    Rectangle {
-                        x: 2 * ls.u; y: 2 * ls.u
-                        height: parent.height - 4 * ls.u
-                        width: Math.max(2 * ls.u, (parent.width - 4 * ls.u) * parent.parent.parent.pct / 100)
-                        radius: 2 * ls.u
-                        color: parent.parent.parent.charging ? "#34c759" : (parent.parent.parent.pct <= 20 ? "#ff453a" : "white")
-                    }
-                }
-                Rectangle {
-                    x: batBody.width + 1 * ls.u; anchors.verticalCenter: batBody.verticalCenter
-                    width: 1.6 * ls.u; height: 4.5 * ls.u; radius: Math.max(1, ls.u)
-                    color: Qt.rgba(1, 1, 1, 0.55)
-                }
-            }
+            percentage: dev ? Math.round(dev.percentage <= 1.0 ? dev.percentage * 100 : dev.percentage) : 0
+            charging: dev && (dev.state === UPowerDeviceState.Charging || dev.state === UPowerDeviceState.FullyCharged)
+            showPercentage: true
+            u: ls.u
+            fontFamily: ls.fam
+            borderAlpha: 0.55
+            iconWidth: 27 * ls.u
+            iconHeight: 13 * ls.u
         }
     }
 
@@ -301,7 +189,7 @@ Item {
     }
     property real nowMs2: Date.now()
     Timer { interval: 30000; repeat: true; running: ls.lockNotifs.length > 0; onTriggered: ls.nowMs2 = Date.now() }
-    function askPassword() { ls.forceActiveFocus(); ls.st.poke(); pwPulse.restart(); }
+    function askPassword() { ls.forceActiveFocus(); ls.st.poke(); pwBox.pulse(); }
 
     Column {
         id: rightCol
@@ -331,7 +219,7 @@ Item {
             Behavior on height { NumberAnimation { duration: 420; easing.type: Easing.OutQuint } }
             Behavior on opacity { NumberAnimation { duration: 320 } }
             clip: true
-            Glass { anchors.fill: parent; src: glassTex; frame: ls; cornerR: 22 * ls.u; thickness: 20; uiScale: ls.u; tint: 0.42; shadowAmt: 0.35 }
+            Glass { anchors.fill: parent; src: backdrop.glassTexture; frame: ls; cornerR: 22 * ls.u; thickness: 20; uiScale: ls.u; tint: 0.42; shadowAmt: 0.35 }
             readonly property var tm: ls.clockSt ? ls.clockSt.timer : null
             readonly property real remain: !tm ? 0 : (tm.state === "running" ? Math.max(0, tm.endAt - ls.nowMs) : tm.left)
             readonly property real swMs: (ls.clockSt && ls.clockSt.sw) ? ls.clockSt.sw.acc + (ls.clockSt.sw.running ? ls.nowMs - ls.clockSt.sw.startAt : 0) : 0
@@ -416,7 +304,7 @@ Item {
                     ScriptAction { script: { nc.gone = true; Quickshell.execDetached(["qs", "-c", "Lerp", "ipc", "call", "notifications", "dismiss", String(nc.nid)]); } }
                 }
 
-                Glass { anchors.fill: parent; src: glassTex; frame: ls; cornerR: 20 * ls.u; thickness: 20; uiScale: ls.u; tint: 0.40; shadowAmt: 0.3 }
+                Glass { anchors.fill: parent; src: backdrop.glassTexture; frame: ls; cornerR: 20 * ls.u; thickness: 20; uiScale: ls.u; tint: 0.40; shadowAmt: 0.3 }
                 Rectangle { anchors.fill: parent; radius: 20 * ls.u; color: "white"; opacity: ncMa.pressed ? 0.12 : (ncMa.containsMouse ? 0.06 : 0); Behavior on opacity { NumberAnimation { duration: 140 } } }
                 Image {
                     x: 14 * ls.u; anchors.verticalCenter: parent.verticalCenter
@@ -490,135 +378,41 @@ Item {
     }
 
     // Clock
-    Item {
+    GlassClock {
         id: clock
         anchors.horizontalCenter: parent.horizontalCenter
         y: ls.shown && !ls.leaving ? ls.clockTopY : Math.round(ls.clockTopY * 0.48)
-        width: Math.max(dateTxt.implicitWidth, timeItem.width)
         // repel: the bubble pressing up into the clock pushes it up and squashes it against the top
         transform: [
             RepelTranslate { offset: -ls.pressTop * 0.45 },
             RepelScale { origin.x: clock.width / 2; origin.y: 0; press: ls.pressTop }
         ]
-        height: dateTxt.implicitHeight + timeItem.y - dateTxt.height + timeItem.height
         opacity: ls.shown && !ls.leaving ? 1 : 0
         Behavior on y { NumberAnimation { duration: ls.leaving ? 420 : 650; easing.type: Easing.OutQuint } }
         Behavior on opacity { NumberAnimation { duration: ls.leaving ? 300 : 650; easing.type: Easing.OutQuint } }
 
-        MorphText {
-            id: dateTxt
-            horizontalAlignment: Text.AlignHCenter
-            renderType: Text.NativeRendering
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: I18n.locale().toString(ls.st.now, ls.ckShortDate ? I18n.tr("ddd MMM d") : I18n.tr("dddd, MMMM d"))
-            color: Qt.rgba(1, 1, 1, 0.92)
-            font.family: ls.ckFont === "serif" && ls.ckFontOk ? "Noto Serif Display" : ls.fam
-            font.pixelSize: (ls.ckShortDate ? 23 : 25) * ls.u; font.weight: Font.DemiBold
-            layer.enabled: true
-            layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 0.6; shadowOpacity: 0.25; shadowVerticalOffset: 1 }
-        }
-
-        // big translucent glass clock: the text is a mask, glasstext.frag refracts the wallpaper through it
-        Item {
-            id: timeItem
-            anchors.top: dateTxt.bottom
-            anchors.topMargin: -14 * ls.u
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: timeTxt.implicitWidth + 40 * ls.u
-            height: timeTxt.implicitHeight
-            // room captured around the digits: the morph scales / realigns a little past the text box, and the glass
-            // refracts past its edges — without it the clock got cropped mid-animation
-            readonly property real mp: Math.max(48 * ls.u, ls.clockPx * 0.5)
-            // the digits morph into each new minute (fade + slight scale) …
-            MorphText {
-                id: timeTxt
-                anchors.centerIn: parent
-                horizontalAlignment: Text.AlignHCenter
-                duration: 560
-                useBlur: false              // no effect INSIDE the glass's hidden source (that made the clock vanish)
-                animateWidth: false         // box snaps to the new width; the digits stay centred through the morph
-                stretch: false
-                scaleIn: 1.03; scaleOut: 0.97
-                // 12- or 24-hour without AM/PM (Qt's "h" requires AP for 12-hour, so compute the hour here)
-                text: ls.st.use24h ? Qt.formatTime(ls.st.now, I18n.tr("H:mm")) : ((ls.st.now.getHours() % 12) || 12) + Qt.formatTime(ls.st.now, ":mm")
-                color: "white"
-                font.family: ls.ckFamily; font.pixelSize: ls.clockPx; font.weight: Font.Bold
-                font.variableAxes: ({ "wght": ls.clockWght })
-                font.letterSpacing: (ls.ckWeight < 330 ? 0 : -1.5) * ls.u
-                renderType: Text.QtRendering
-                visible: false
-            }
-            ShaderEffectSource {
-                id: timeMaskRaw
-                sourceItem: timeTxt; hideSource: true; visible: false; smooth: true
-                sourceRect: Qt.rect(-timeItem.mp, -timeItem.mp, timeTxt.width + 2 * timeItem.mp, timeTxt.height + 2 * timeItem.mp)
-            }
-            // … and the glass digits go soft and come back into focus while that happens (blur + morph)
-            MultiEffect {
-                id: timeMaskFx
-                width: timeMaskRaw.sourceRect.width; height: timeMaskRaw.sourceRect.height
-                source: timeMaskRaw
-                blurEnabled: true; blurMax: 48; blur: timeTxt.morphBlur
-                autoPaddingEnabled: false
-                visible: false
-            }
-            ShaderEffectSource { id: timeMask; sourceItem: timeMaskFx; visible: false; smooth: true }
-            // a LIGHTLY blurred copy of the digits: only used to find the thin glass rim along the edges
-            MultiEffect {
-                id: timeHeightFx
-                width: timeMaskFx.width; height: timeMaskFx.height
-                source: timeMask
-                // the rim is a fixed share of the digit size (thin weights get a finer one)
-                blurEnabled: true; blurMax: 16
-                blur: Math.max(0.12, Math.min(0.6, ls.clockPx * (ls.ckWeight < 330 ? 0.02 : 0.04) / 16))
-                autoPaddingEnabled: false
-                visible: false
-            }
-            ShaderEffectSource { id: timeHeight; sourceItem: timeHeightFx; visible: false; smooth: true }
-            // soft shadow under the glass digits so they lift off light wallpapers too
-            MultiEffect {
-                x: timeTxt.x - timeItem.mp; y: timeTxt.y - timeItem.mp + 8 * ls.u
-                width: timeMaskFx.width; height: timeMaskFx.height
-                source: timeMask
-                blurEnabled: true; blurMax: 64; blur: 1.0
-                colorization: 1.0; colorizationColor: "black"; brightness: -1.0
-                opacity: ls.ckGlass ? 0.22 : 0.12
-                Behavior on opacity { NumberAnimation { duration: 500 } }
-            }
-            ShaderEffect {
-                id: timeGlass
-                x: timeTxt.x - timeItem.mp; y: timeTxt.y - timeItem.mp
-                width: timeMaskFx.width; height: timeMaskFx.height
-                fragmentShader: Qt.resolvedUrl("glasstext.frag.qsb")
-                // where the glass really is on screen (follows the clock's animations)
-                readonly property point fp: { ls.clockPx; clock.y; clock.x; timeItem.x; timeTxt.x; timeTxt.width; return timeGlass.mapToItem(ls, 0, 0); }
-                property variant src: glassTex
-                property variant mask: timeMask
-                property variant hmap: timeHeight
-                property vector2d itemSize: Qt.vector2d(width, height)
-                property vector2d srcSize: Qt.vector2d(ls.width, ls.height)
-                property vector2d srcOffset: Qt.vector2d(fp.x, fp.y)
-                // Clock materials (Settings -> Lock Screen -> Clock): Solid = vibrancy, Glass = Liquid Glass
-                property real mode: ls.ckGlass ? 1 : 0
-                property real intensity: ls.ckGlass ? ls.ckIntensity : 0.55 + 0.4 * ls.ckIntensity
-                property real refract: (6 + 4 * (1 - ls.ckIntensity)) * ls.u
-                property real bevel: 4.5
-                property color tint: ls.ckTint
-                property vector2d lightDir: Qt.vector2d(ls.lightX, ls.lightY)
-                Behavior on mode { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
-                Behavior on intensity { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
-                Behavior on tint { ColorAnimation { duration: 500 } }
-                onStatusChanged: if (status === ShaderEffect.Error) console.log("[lock] clock shader:", log)
-            }
-            // fallback when the shader is missing
-            Text {
-                visible: timeGlass.status === ShaderEffect.Error
-                anchors.fill: timeTxt
-                text: timeTxt.text; font: timeTxt.font
-                horizontalAlignment: Text.AlignHCenter
-                color: Qt.rgba(1, 1, 1, 0.85)
-            }
-        }
+        dateText: I18n.locale().toString(ls.st.now, ls.ckShortDate ? I18n.tr("ddd MMM d") : I18n.tr("dddd, MMMM d"))
+        timeText: ls.st.use24h ? Qt.formatTime(ls.st.now, I18n.tr("H:mm")) : ((ls.st.now.getHours() % 12) || 12) + Qt.formatTime(ls.st.now, ":mm")
+        dateFontFamily: ls.ckFont === "serif" && ls.ckFontOk ? "Noto Serif Display" : ls.fam
+        timeFontFamily: ls.ckFamily
+        datePixelSize: (ls.ckShortDate ? 23 : 25) * ls.u
+        clockPx: ls.clockPx
+        timeWeight: ls.clockWght
+        timeLetterSpacing: (ls.ckWeight < 330 ? 0 : -1.5) * ls.u
+        timeTopMargin: -14 * ls.u
+        u: ls.u
+        glassSrc: backdrop.glassTexture
+        frame: ls
+        glassMode: ls.ckGlass
+        glassIntensity: ls.ckIntensity
+        tint: ls.ckTint
+        lightX: ls.lightX
+        lightY: ls.lightY
+        heightBlurFactor: ls.ckWeight < 330 ? 0.02 : 0.04
+        morphDuration: 560
+        dateShadowOpacity: 0.25
+        glassShadowOpacity: 0.22
+        shadowOffsetY: 8 * ls.u
     }
 
     // Cover hand-over: two picture slots; a new cover loads into the back slot and burns over to it (burn.frag).
@@ -737,7 +531,7 @@ Item {
         visible: ls.isPrimary && opacity > 0.002
         readonly property bool expanded: ls.artMode
         readonly property real bigArt: LockLayout.bigArtSize(
-            ls.height, ls.u, width, ls.clockTopY, dateTxt.implicitHeight,
+            ls.height, ls.u, width, ls.clockTopY, clock.dateImplicitHeight,
             ls.ckBasePx * 0.54, login.height, ls.loginBottomMargin, 138 * ls.u)
         width: LockLayout.mediaWidth(ls.width, ls.u)
         height: (150 * ls.u) + ((138 * ls.u) - (150 * ls.u)) * ls.artT
@@ -812,7 +606,7 @@ Item {
 
         Glass {
             anchors.fill: parent
-            src: glassTex; frame: ls
+            src: backdrop.glassTexture; frame: ls
             cornerR: 28 * ls.u; thickness: 26; uiScale: ls.u; tint: 0.48; shadowAmt: 0.55
         }
         HoverHandler { id: mediaHover }
@@ -1032,41 +826,17 @@ Item {
         Behavior on opacity { NumberAnimation { duration: ls.leaving ? 260 : 650; easing.type: Easing.OutQuint } }
 
         // avatar
-        Item {
+        UserAvatar {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 70 * ls.u; height: width
+            width: 70 * ls.u
+            height: width
             scale: ls.st.engaged ? 1.0 : 0.94
             Behavior on scale { NumberAnimation { duration: 650; easing.type: Easing.OutQuint } }
-            Rectangle {
-                anchors.fill: parent; radius: width / 2
-                color: Qt.rgba(1, 1, 1, 0.16)
-                Text {
-                    anchors.centerIn: parent
-                    visible: avatarImg.status !== Image.Ready
-                    text: (ls.st.userName || "?").charAt(0).toUpperCase()
-                    color: "white"; font.family: ls.fam; font.pixelSize: 30 * ls.u; font.weight: Font.DemiBold
-                }
-            }
-            Item {
-                id: avMask
-                anchors.fill: parent; visible: false
-                layer.enabled: true; layer.smooth: true
-                Rectangle { anchors.fill: parent; radius: width / 2; color: "black" }
-            }
-            Image {
-                id: avatarImg
-                anchors.fill: parent
-                source: ls.st.avatar !== "" ? "file://" + ls.st.avatar : ""
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true; smooth: true; mipmap: true
-                sourceSize: Qt.size(256, 256)
-                layer.enabled: true; layer.smooth: true
-                layer.effect: MultiEffect { maskEnabled: true; maskSource: avMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
-            }
-            Rectangle {
-                anchors.fill: parent; radius: width / 2; color: "transparent"
-                border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.22)
-            }
+            avatarPath: ls.st.avatar
+            initials: (ls.st.userName || "?").charAt(0).toUpperCase()
+            fontFamily: ls.fam
+            initialsPixelSize: 30 * ls.u
+            borderColor: Qt.rgba(1, 1, 1, 0.22)
         }
 
         Text {
@@ -1078,210 +848,32 @@ Item {
         }
 
         // password pill
-        Item {
+        PasswordPill {
             id: pwBox
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.min((ls.st.pass.length > 0 || ls.st.engaged ? 236 : 210) * ls.u, Math.max(160 * ls.u, ls.width - 32 * ls.u))
             height: 36 * ls.u
             Behavior on width { NumberAnimation { duration: 450; easing.type: Easing.OutQuint } }
-            // pressed: Liquid Glass "squish" (a bit wider, a bit flatter); it stays squished while you hold
-            readonly property bool pressed: pwMa.pressed || ls.enterHeld
-            transform: [
-                Translate { id: shakeT; x: 0 },
-                Scale {
-                    origin.x: pwBox.width / 2; origin.y: pwBox.height / 2
-                    xScale: pwBox.pressed ? 1.045 : 1.0
-                    yScale: pwBox.pressed ? 0.86 : 1.0
-                    Behavior on xScale { NumberAnimation { duration: pwBox.pressed ? 140 : 420; easing.type: Easing.OutQuint } }
-                    Behavior on yScale { NumberAnimation { duration: pwBox.pressed ? 140 : 420; easing.type: Easing.OutQuint } }
-                }
-            ]
 
-            SequentialAnimation {
-                id: shake
-                NumberAnimation { target: shakeT; property: "x"; to: -16 * ls.u; duration: 55; easing.type: Easing.OutQuint }
-                NumberAnimation { target: shakeT; property: "x"; to: 14 * ls.u; duration: 80; easing.type: Easing.InOutQuad }
-                NumberAnimation { target: shakeT; property: "x"; to: -10 * ls.u; duration: 75; easing.type: Easing.InOutQuad }
-                NumberAnimation { target: shakeT; property: "x"; to: 7 * ls.u; duration: 70; easing.type: Easing.InOutQuad }
-                NumberAnimation { target: shakeT; property: "x"; to: -3 * ls.u; duration: 65; easing.type: Easing.InOutQuad }
-                NumberAnimation { target: shakeT; property: "x"; to: 0; duration: 90; easing.type: Easing.OutQuint }
-            }
-            Connections { target: ls.st; function onFailsChanged() { if (ls.st.fails > 0) shake.restart(); } }
+            text: ls.st.pass
+            placeholder: I18n.tr("Enter Password")
+            busy: ls.st.busy
+            capsLock: ls.st.capsLock
+            enterHeld: ls.enterHeld
+            u: ls.u
+            fontFamily: ls.fam
+            placeholderPixelSize: 14 * ls.u
+            glassSrc: backdrop.glassTexture
+            glassFrame: ls
+            squishX: 1.045
+            squishY: 0.86
+            glowBoost: 1.6
+            onFieldPressed: { ls.forceActiveFocus(); ls.st.poke(); }
+            onSubmitted: ls.st.submit()
 
-            Item {
-                id: pwGlow
-                anchors.fill: parent
-                opacity: 0
-                RectangularShadow { anchors.fill: parent; radius: height / 2; blur: 26 * ls.u; spread: 2 * ls.u; color: Qt.rgba(1, 1, 1, 0.55) }
-            }
-            SequentialAnimation {
-                id: pwPulse
-                NumberAnimation { target: pwGlow; property: "opacity"; to: 1; duration: 280; easing.type: Easing.OutCubic }
-                PauseAnimation { duration: 220 }
-                NumberAnimation { target: pwGlow; property: "opacity"; to: 0; duration: 500; easing.type: Easing.InOutCubic }
-            }
-            Glass {
-                anchors.fill: parent
-                src: glassTex; frame: ls
-                cornerR: height / 2; thickness: 18; uiScale: ls.u; tint: 0.50; shadowAmt: 0.4
-            }
-            Rectangle {
-                anchors.fill: parent; radius: height / 2; color: "transparent"
-                border.width: 1.5; border.color: "white"
-                opacity: pwGlow.opacity * 0.9
-            }
-            // hover / press: contour glow along the pill, brighter while held
-            MouseArea {
-                id: pwMa
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.IBeamCursor
-                onPressed: { ls.forceActiveFocus(); ls.st.poke(); }
-            }
-            ContourGlow {
-                cornerR: pwBox.height / 2
-                pad: 14 * ls.u
-                hovered: pwMa.containsMouse || pwBox.pressed
-                boost: pwBox.pressed ? 1.6 : 1.0
-                at: pwMa.containsMouse ? Qt.point(pwMa.mouseX, pwMa.mouseY) : Qt.point(pwBox.width / 2, 0)
-                glowColor: "white"
-            }
-
-            Text {
-                anchors.left: parent.left; anchors.leftMargin: 16 * ls.u
-                anchors.verticalCenter: parent.verticalCenter
-                text: I18n.tr("Enter Password")
-                color: Qt.rgba(1, 1, 1, 0.62)
-                font.family: ls.fam; font.pixelSize: 14 * ls.u
-                opacity: ls.st.pass.length === 0 ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 140 } }
-            }
-
-            // password dots: one entry per character, so only the dot you just typed animates in (and only the one you
-            // deleted animates out) — the row slides over smoothly as it grows / shrinks; the rest never move or blink
-            ListModel { id: dotModel }
-            function syncDots() {
-                var want = ls.st.pass.length, alive = 0, i;
-                for (i = 0; i < dotModel.count; i++) if (!dotModel.get(i).dying) alive++;
-                while (alive < want) { dotModel.append({ dying: false }); alive++; }
-                for (i = dotModel.count - 1; i >= 0 && alive > want; i--)
-                    if (!dotModel.get(i).dying) { dotModel.setProperty(i, "dying", true); alive--; }
-            }
-            Connections { target: ls.st; function onPassChanged() { pwBox.syncDots(); } }
-            Item {
-                anchors.left: parent.left; anchors.leftMargin: 16 * ls.u
-                anchors.right: ls.st.capsLock ? capsIcon.left : goBtn.left; anchors.rightMargin: 8 * ls.u
-                anchors.verticalCenter: parent.verticalCenter
-                height: 12 * ls.u
-                clip: true
-                Row {
-                    id: dotRow
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: Math.min(0, parent.width - width)          // long passwords: the newest dots stay in view
-                    Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                    Repeater {
-                        model: dotModel
-                        delegate: Item {
-                            id: dotCell
-                            required property bool dying
-                            readonly property real step: 12 * ls.u
-                            property real grow: 0
-                            width: step * grow; height: 12 * ls.u
-                            Component.onCompleted: grow = 1
-                            onDyingChanged: if (dying) { grow = 0; dotGone.start(); }
-                            Behavior on grow { NumberAnimation { duration: dotCell.dying ? 200 : 240; easing.type: Easing.OutCubic } }
-                            Rectangle {
-                                x: 2.5 * ls.u; anchors.verticalCenter: parent.verticalCenter
-                                width: 7 * ls.u; height: width; radius: width / 2
-                                color: "white"
-                                opacity: dotCell.grow
-                                scale: 0.35 + 0.65 * dotCell.grow
-                            }
-                            Timer { id: dotGone; interval: 230; onTriggered: { for (var i = dotModel.count - 1; i >= 0; i--) if (dotModel.get(i).dying) { dotModel.remove(i); break; } } }
-                        }
-                    }
-                }
-            }
-
-            // Caps Lock indicator inside the password field, left of the submit button
-            Item {
-                id: capsIcon
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.right: goBtn.on ? goBtn.left : parent.right
-                anchors.rightMargin: goBtn.on ? 6 * ls.u : 12 * ls.u
-                width: 18 * ls.u; height: width
-                opacity: ls.st.capsLock ? 0.9 : 0
-                scale: ls.st.capsLock ? 1 : 0.5
-                Behavior on opacity { NumberAnimation { duration: 180 } }
-                Behavior on scale { NumberAnimation { duration: 300; easing.type: Easing.OutQuint } }
-                Canvas {
-                    anchors.fill: parent
-                    onWidthChanged: requestPaint()
-                    onPaint: {
-                        var c = getContext("2d"); c.reset();
-                        var s = width / 18;
-                        c.scale(s, s);
-                        c.strokeStyle = "white"; c.fillStyle = "white";
-                        c.lineWidth = 1.5; c.lineJoin = "round"; c.lineCap = "round";
-                        // arrow outline: point at the top, shoulders, stem
-                        c.beginPath();
-                        c.moveTo(9, 2.2); c.lineTo(15.6, 9.2); c.lineTo(12, 9.2); c.lineTo(12, 12.4);
-                        c.lineTo(6, 12.4); c.lineTo(6, 9.2); c.lineTo(2.4, 9.2); c.closePath();
-                        c.stroke();
-                        // bar under it
-                        c.beginPath(); c.moveTo(6, 15.4); c.lineTo(12, 15.4); c.stroke();
-                    }
-                }
-            }
-
-            // arrow / spinner on the right
-            Item {
-                id: goBtn
-                anchors.right: parent.right; anchors.rightMargin: 6 * ls.u
-                anchors.verticalCenter: parent.verticalCenter
-                width: 24 * ls.u; height: width
-                readonly property bool on: ls.st.pass.length > 0 || ls.st.busy
-                opacity: on ? 1 : 0
-                scale: on ? 1 : 0.4
-                Behavior on opacity { NumberAnimation { duration: 200 } }
-                Behavior on scale { NumberAnimation { duration: 340; easing.type: Easing.OutQuint } }
-                Rectangle {
-                    anchors.fill: parent; radius: width / 2
-                    color: Qt.rgba(1, 1, 1, goMa.pressed ? 0.42 : 0.26)
-                    visible: !ls.st.busy
-                }
-                Canvas {
-                    id: arrow
-                    anchors.fill: parent
-                    visible: !ls.st.busy
-                    onPaint: {
-                        var c = getContext("2d"); c.reset();
-                        var w = width;
-                        c.strokeStyle = "white"; c.lineWidth = Math.max(1.6, w * 0.085); c.lineCap = "round"; c.lineJoin = "round";
-                        c.beginPath(); c.moveTo(w * 0.28, w * 0.5); c.lineTo(w * 0.72, w * 0.5); c.stroke();
-                        c.beginPath(); c.moveTo(w * 0.53, w * 0.31); c.lineTo(w * 0.72, w * 0.5); c.lineTo(w * 0.53, w * 0.69); c.stroke();
-                    }
-                    onWidthChanged: requestPaint()
-                }
-                // spinner while PAM is checking
-                Canvas {
-                    anchors.fill: parent
-                    visible: ls.st.busy
-                    onPaint: {
-                        var c = getContext("2d"); c.reset();
-                        var w = width;
-                        c.strokeStyle = "white"; c.lineWidth = Math.max(1.6, w * 0.09); c.lineCap = "round";
-                        c.beginPath(); c.arc(w / 2, w / 2, w * 0.36, 0, Math.PI * 1.4); c.stroke();
-                    }
-                    onWidthChanged: requestPaint()
-                    RotationAnimator on rotation { from: 0; to: 360; duration: 800; loops: Animation.Infinite; running: ls.st.busy }
-                }
-                MouseArea {
-                    id: goMa
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: ls.st.submit()
-                }
+            Connections {
+                target: ls.st
+                function onFailsChanged() { if (ls.st.fails > 0) pwBox.shake(); }
             }
         }
 

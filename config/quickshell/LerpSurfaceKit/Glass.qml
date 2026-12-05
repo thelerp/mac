@@ -3,8 +3,8 @@ import QtQuick
 
 Item {
     id: gg
-    property var src: null              // ShaderEffectSource with mipmaps: the blurred scene
-    property Item frame: null           // coordinate space the backdrop texture covers (the whole screen)
+    property var src: null
+    property Item frame: null
     property url shaderUrl: Qt.resolvedUrl("liquidglass.frag.qsb")
     property real cornerR: 22
     property real thickness: 24
@@ -18,11 +18,8 @@ Item {
     readonly property real pad: Math.max(4, Math.round(10 * uiScale))
     readonly property bool failed: fx.status === ShaderEffect.Error
 
-    // Where this slab's top-left lands inside `frame`, including the Translate/Scale
-    // transforms on animated ancestors (login column, password pill, dragged bubble).
+    // Maps the slab into `frame`, including Translate/Scale transforms on animated ancestors.
     readonly property point fp: frame ? gg.mapToItem(frame, 0, 0) : Qt.point(0, 0)
-    // Ancestor scale from the same mapping. The shader works in unscaled slab pixels,
-    // so the backdrop offset and texture size are divided by it to sample the right texels.
     readonly property point fs: {
         if (!frame) return Qt.point(1, 1);
         var o = gg.mapToItem(frame, 0, 0);
@@ -32,7 +29,6 @@ Item {
                         Math.abs(ey.y - o.y) > 0.0001 ? ey.y - o.y : 1);
     }
 
-    // flat fallback if the shader can't load
     Rectangle {
         visible: gg.failed || !gg.src
         anchors.fill: parent
@@ -45,16 +41,15 @@ Item {
     ShaderEffect {
         id: fx
         visible: gg.src !== null && gg.frame !== null
-        x: -gg.pad; y: -gg.pad
+        x: -gg.pad
+        y: -gg.pad
         width: gg.width + 2 * gg.pad
         height: gg.height + 2 * gg.pad
         fragmentShader: gg.shaderUrl
-        onStatusChanged: if (status === ShaderEffect.Error) console.log("[lock] glass shader:", log)
+        onStatusChanged: if (status === ShaderEffect.Error) console.log("[surface] glass shader:", log)
         property variant src: gg.src
         property vector2d itemSize: Qt.vector2d(width, height)
         property vector2d glassSize: Qt.vector2d(gg.width, gg.height)
-        // Both are pre-divided by the ancestor scale: uv = (itemPx + srcOffset) / srcSize
-        // still lands on the slab's real position in the backdrop texture.
         property vector2d srcSize: Qt.vector2d(gg.frame ? gg.frame.width / gg.fs.x : 1,
                                               gg.frame ? gg.frame.height / gg.fs.y : 1)
         property vector2d srcOffset: Qt.vector2d(gg.fp.x / gg.fs.x - gg.pad, gg.fp.y / gg.fs.y - gg.pad)
