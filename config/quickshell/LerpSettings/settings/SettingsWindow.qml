@@ -276,8 +276,14 @@ Window {
         saveSizeTimer.restart();
     }
     function maybeRecordSize() {
-        if (visible && isFloating && !applyingSize && !windowSyncTimer.running && width >= minimumWidth && height >= minimumHeight)
+        if (visible && isFloating && visibility === Window.Windowed && !applyingSize && !windowSyncTimer.running && width >= minimumWidth && height >= minimumHeight)
             recordUserSize(width, height);
+    }
+    function toggleMaximize() {
+        if (prefsWindow.visibility === Window.Maximized || prefsWindow.visibility === Window.FullScreen)
+            prefsWindow.showNormal();
+        else
+            prefsWindow.showMaximized();
     }
     Timer {
         id: saveSizeTimer
@@ -447,7 +453,7 @@ Window {
         WindowResizeHandles {
             anchors.fill: parent
             z: 1000
-            visible: prefsWindow.isFloating
+            visible: prefsWindow.isFloating && prefsWindow.visibility === Window.Windowed
             onResizeStarted: (edges, p) => prefsWindow.rsBegin(edges, p)
             onResizeFinished: p => prefsWindow.rsEnd(p)
         }
@@ -476,6 +482,10 @@ Window {
                 DragHandler {
                     target: null
                     onActiveChanged: if (active) prefsWindow.startSystemMove()
+                }
+                TapHandler {
+                    acceptedButtons: Qt.LeftButton
+                    onDoubleTapped: prefsWindow.toggleMaximize()
                 }
             }
 
@@ -578,9 +588,16 @@ Window {
             readonly property var route: navRouter.route
             readonly property bool hub: route ? Registry.isHub(route.id) : false
 
-            DragHandler {
-                target: null
-                onActiveChanged: if (active) prefsWindow.startSystemMove()
+            Item {
+                anchors.fill: parent
+                DragHandler {
+                    target: null
+                    onActiveChanged: if (active) prefsWindow.startSystemMove()
+                }
+                TapHandler {
+                    acceptedButtons: Qt.LeftButton
+                    onDoubleTapped: prefsWindow.toggleMaximize()
+                }
             }
             NavCapsule {
                 id: navCapsule
