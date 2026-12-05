@@ -1,9 +1,9 @@
 import QtQuick
 import UI
+import LerpFiles
 import Quickshell
 import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
 import LerpCore.I18n
 
 PageBase {
@@ -26,35 +26,29 @@ PageBase {
     property var selectedApp: null
     property string appActionError: ""
 
-    readonly property string appScanScript:
-        "perms=\"\"; "
-        + "if command -v flatpak >/dev/null 2>&1; then "
-        + "  perms=$(timeout 3 flatpak permissions notifications 2>/dev/null || true); "
-        + "fi; "
-        + Helpers.desktopScanCommand({ includeFlatpak: true, limit: 36 })
-        + " | while IFS='\t' read -r _p id nm _ex ic fp; do "
-        + "  st=\"default\"; "
-        + "  if [ -n \"$fp\" ] && [ -n \"$perms\" ]; then "
-        + "    p=$(printf '%s\\n' \"$perms\" | awk -F'\\t' -v a=\"$fp\" '$3==a{print $4; exit}'); "
-        + "    case \"$p\" in *no*) st=\"off\" ;; *yes*) st=\"on\" ;; esac; "
-        + "  fi; "
-        + "  printf '%s\\t%s\\t%s\\t%s\\t%s\\n' \"$nm\" \"$id\" \"$ic\" \"$fp\" \"$st\"; "
-        + "done"
-
-    function parseApps(raw) {
-        var lines = String(raw || "").split("\n");
-        var out = [];
+    function parseApps(rawPerms) {
+        var permByApp = {};
+        var lines = String(rawPerms || "").split("\n");
         for (var i = 0; i < lines.length; i++) {
-            var line = lines[i];
-            if (!line) continue;
-            var parts = line.split("\t");
-            if (parts.length < 5) continue;
+            var cols = lines[i].split("\t");
+            if (cols.length >= 4 && cols[2]) {
+                var val = String(cols[3] || "");
+                if (val.indexOf("no") >= 0) permByApp[cols[2]] = "off";
+                else if (val.indexOf("yes") >= 0) permByApp[cols[2]] = "on";
+            }
+        }
+        var entries = PathInfo.scanDesktopEntries([], { includeFlatpak: true, limit: 36 });
+        var out = [];
+        for (var j = 0; j < entries.length; j++) {
+            var e = entries[j];
+            if (!e) continue;
+            var fp = String(e.flatpak || "");
             out.push({
-                name: parts[0],
-                desktopId: parts[1],
-                icon: parts[2],
-                flatpakId: parts[3],
-                portalState: parts[4]
+                name: String(e.name || ""),
+                desktopId: String(e.id || ""),
+                icon: String(e.icon || ""),
+                flatpakId: fp,
+                portalState: (fp !== "" && permByApp[fp]) ? permByApp[fp] : "default"
             });
         }
         page.apps = out;
@@ -87,8 +81,9 @@ PageBase {
 
     Process {
         id: appScanProc
-        command: ["sh", "-c", page.appScanScript]
-        stdout: StdioCollector { onStreamFinished: page.parseApps(text) }
+        command: ["timeout", "3", "flatpak", "permissions", "notifications"]
+        stdout: StdioCollector { id: appPermOut }
+        onExited: page.parseApps(appPermOut.text)
     }
 
     Process {

@@ -66,9 +66,7 @@ PageBase {
         if (!profile || page.busyId !== "" || actionProc.running) return;
         page.actionError = "";
         page.busyId = profile.name;
-        actionProc.command = ["sh", "-c",
-            up ? "nmcli connection up id \"$1\"" : "nmcli connection down id \"$1\"",
-            "vpn-action", profile.name];
+        actionProc.command = ["nmcli", "connection", up ? "up" : "down", "id", profile.name];
         actionProc.running = true;
     }
     function importVpn(kind) {

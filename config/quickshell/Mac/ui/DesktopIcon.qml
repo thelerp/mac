@@ -99,24 +99,17 @@ Item {
         }
     }
 
-    Image {
+    TintedIconImage {
         id: img
         anchors.horizontalCenter: parent.horizontalCenter
         y: 3 + ic.pad + (ic.isPicture ? 2 : 0)
         width: ic.iconSize - (ic.isPicture ? 4 : 0)
         height: ic.iconH - (ic.isPicture ? 4 : 0)
-        cache: true; smooth: true; mipmap: true
+        cache: true; mipmap: true
         fillMode: ic.isPicture ? Image.PreserveAspectCrop : Image.PreserveAspectFit
         sourceSize: Qt.size(ic.sourcePx, ic.sourcePx)
         source: ic.source
-        layer.enabled: ic.item !== null && ic.item.isApp === true && Theme.iconStyle === "tinted" && String(Theme.iconTintShaderUrl) !== ""
-        layer.smooth: true
-        layer.effect: ShaderEffect {
-            property color tintColor: Theme.accent
-            property real darkTheme: Theme.dark ? 1.0 : 0.0
-            property real pressed: 0.0
-            fragmentShader: Theme.iconTintShaderUrl
-        }
+        tintEnabled: ic.item !== null && ic.item.isApp === true
     }
 
     Text {

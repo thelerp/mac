@@ -70,3 +70,4 @@ ShortcutRecorder 1.0 ShortcutRecorder.qml
 GlassKnob 1.0 GlassKnob.qml
 PopupChrome 1.0 PopupChrome.qml
 SettingRowChrome 1.0 SettingRowChrome.qml
+TintedIconImage 1.0 TintedIconImage.qml

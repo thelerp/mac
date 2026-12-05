@@ -107,38 +107,6 @@ function terminalCommand(preferredTerm, cmd) {
         "_", String(preferredTerm || ""), String(cmd || "")];
 }
 
-// Shared .desktop entry scanner across standard XDG application directories.
-// opts: { includeFlatpak, mimeRegex, requireExec, limit }
-function desktopScanCommand(opts) {
-    var o = opts || {};
-    var dirs = '"${XDG_DATA_HOME:-$HOME/.local/share}/applications" /usr/local/share/applications /usr/share/applications';
-    if (o.includeFlatpak)
-        dirs += ' /var/lib/flatpak/exports/share/applications "${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/exports/share/applications"';
-    var mimeCond = o.mimeRegex ? '&& m ~ /' + o.mimeRegex + '/' : '';
-    var execCond = o.requireExec ? '&& ex != ""' : '';
-    var awkProg =
-        'BEGIN{in_e=0;nd=0;hd=0;nm="";ex="";ic="";tp="";fp="";m=""} '
-        + '/^\\[Desktop Entry\\]/{in_e=1;next} /^\\[/{in_e=0} !in_e{next} '
-        + '/^NoDisplay=true/{nd=1} /^Hidden=true/{hd=1} '
-        + '/^Type=/{tp=substr($0,6)} '
-        + '/^Name=/ && nm==""{nm=substr($0,6)} '
-        + '/^Exec=/ && ex==""{ex=substr($0,6)} '
-        + '/^Icon=/ && ic==""{ic=substr($0,6)} '
-        + '/^X-Flatpak=/{fp=substr($0,11)} '
-        + '/^MimeType=/{m=substr($0,10)} '
-        + 'END{if(!nd && !hd && tp=="Application" && nm!="" ' + mimeCond + ' ' + execCond + ') '
-        + 'printf "%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n", f, id, nm, ex, ic, fp}';
-    var pipe = ' | sort -f -u -t"\t" -k3,3';
-    if (o.limit > 0) pipe += ' | head -n ' + o.limit;
-    return 'for d in ' + dirs + '; do '
-        + '[ -d "$d" ] || continue; '
-        + 'for f in "$d"/*.desktop; do '
-        + '[ -f "$f" ] || continue; '
-        + 'awk -v f="$f" -v id="$(basename "$f" .desktop)" \'' + awkProg + '\' "$f"; '
-        + 'done; '
-        + 'done' + pipe;
-}
-
 // Parse JSON from `qs ipc` stdout, tolerating leading Qt/Quickshell log lines.
 function parseIpcJson(raw) {
     var s = String(raw || "").trim();

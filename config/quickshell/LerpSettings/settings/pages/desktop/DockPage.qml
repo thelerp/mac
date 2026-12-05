@@ -1,9 +1,9 @@
 import QtQuick
 import UI
+import LerpFiles
 import Quickshell.Io
 import "../../panes"
 import "../.."
-import "../../PageHelpers.js" as Helpers
 import LerpCore.I18n
 
 PageBase {
@@ -285,26 +285,21 @@ PageBase {
 
     Process {
         id: browserProbe
-        command: ["sh", "-c",
-            "command -v xdg-settings >/dev/null 2>&1 || exit 2\n"
-            + "printf 'CURRENT\\t%s\\n' \"$(xdg-settings get default-web-browser 2>/dev/null || true)\"\n"
-            + Helpers.desktopScanCommand({ mimeRegex: "x-scheme-handler/https?;" })]
+        command: ["xdg-settings", "get", "default-web-browser"]
         stdout: StdioCollector {
             onStreamFinished: {
-                var lines = text.split("\n");
-                var ids = [], names = [], seen = {}, cur = "";
-                for (var i = 0; i < lines.length; i++) {
-                    var parts = lines[i].split("\t");
-                    if (parts[0] === "CURRENT") {
-                        cur = (parts[1] || "").trim();
-                    } else if (parts.length >= 3 && parts[1]) {
-                        var id = parts[1].trim() + ".desktop";
-                        var nm = parts[2].trim();
-                        if (!seen[id]) {
-                            seen[id] = true;
-                            ids.push(id);
-                            names.push(nm);
-                        }
+                var cur = String(text || "").trim();
+                var entries = PathInfo.scanDesktopEntries([], { mimeRegex: "x-scheme-handler/https?;" });
+                var ids = [], names = [], seen = {};
+                for (var i = 0; i < entries.length; i++) {
+                    var e = entries[i];
+                    if (!e || !e.id) continue;
+                    var id = String(e.id).trim() + ".desktop";
+                    var nm = String(e.name || "").trim();
+                    if (!seen[id]) {
+                        seen[id] = true;
+                        ids.push(id);
+                        names.push(nm);
                     }
                 }
                 if (cur !== "" && !seen[cur]) {

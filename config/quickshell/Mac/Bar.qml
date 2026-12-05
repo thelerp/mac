@@ -202,23 +202,6 @@ Scope {
     function ccDrop(id, px, py, cw, ch, gridH) { var next = CCLayout.drop(ccControls, ccPlan, ccGap, ccSliderGap, id, px, py, cw, ch, gridH); if (next) Settings.patch("bar", { ccControls: next }); }
     function ccReset() { Settings.patch("bar", { ccControls: ccDefault.slice() }); }
 
-    function resetSettings() {
-        AppearanceService.setAppearance("dark");
-        Settings.patch("bar", {
-            barEnabled: true, notificationsEnabled: true, profile: "full",
-            accent: "#0A84FF", fontFamily: "Inter",
-            use24h: true, showDate: true, showSeconds: false, showBatteryPercent: true,
-            showTray: true, showSearch: true,
-            spotlightEnabled: true, spotlightApps: true, spotlightFiles: true, spotlightCalc: true,
-            spotlightActions: true, spotlightWindows: true, spotlightWeb: true,
-            ccEnabled: true, clockAppEnabled: true, ccStyle: "tiles",
-            barLogoMode: "arch", barCustomLogoPath: "",
-            barWidgets: defaultBarWidgets.slice(),
-            ccControls: ccDefault.slice(),
-            uiScaleAuto: true, uiScaleManual: 1.0
-        });
-    }
-
     readonly property string configDir: Paths.config("lerp/bar")
     readonly property int popRoom: 900
     function sh(cmd) { AppHelpers.sh(cmd); }

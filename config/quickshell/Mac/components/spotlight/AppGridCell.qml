@@ -40,23 +40,13 @@ Item {
         width: 56
         height: 56
 
-        Image {
+        TintedIconImage {
             id: cellImg
             anchors.fill: parent
             source: cell.iconSource
             sourceSize: Qt.size(128, 128)
-            fillMode: Image.PreserveAspectFit
             asynchronous: true
-            smooth: true
             visible: source !== "" && status !== Image.Error
-            layer.enabled: Theme.iconStyle === "tinted" && String(Theme.iconTintShaderUrl) !== ""
-            layer.smooth: true
-            layer.effect: ShaderEffect {
-                property color tintColor: Theme.accent
-                property real darkTheme: Theme.dark ? 1.0 : 0.0
-                property real pressed: 0.0
-                fragmentShader: Theme.iconTintShaderUrl
-            }
         }
 
         Rectangle {

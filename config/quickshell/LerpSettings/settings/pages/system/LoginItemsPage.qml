@@ -1,8 +1,8 @@
 import QtQuick
 import UI
+import LerpFiles
 import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
 import LerpCore.I18n
 
 PageBase {
@@ -75,13 +75,16 @@ PageBase {
                 "_", page.selectedAppPath];
             autostartMutate.running = true;
         } else if (page.customName.trim() !== "" && page.customExec.trim() !== "") {
+            var cleanName = page.customName.replace(/[\r\n\0]+/g, " ").trim();
+            var cleanExec = page.customExec.replace(/[\r\n\0]+/g, " ").trim();
+            if (cleanName === "" || cleanExec === "") return;
             autostartMutate.command = ["sh", "-c",
                 "dir=\"${XDG_CONFIG_HOME:-$HOME/.config}/autostart\"; mkdir -p \"$dir\"; "
                 + "slug=$(printf '%s' \"$1\" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-//; s/-$//'); "
                 + "[ -n \"$slug\" ] || slug=\"login-item\"; "
                 + "dst=\"$dir/lerp-$slug.desktop\"; "
                 + "printf '[Desktop Entry]\\nType=Application\\nName=%s\\nExec=%s\\nHidden=false\\n' \"$1\" \"$2\" > \"$dst\"",
-                "_", page.customName.trim(), page.customExec.trim()];
+                "_", cleanName, cleanExec];
             autostartMutate.running = true;
         }
     }
@@ -143,21 +146,14 @@ PageBase {
         }
     }
 
-    Process {
-        id: appCatalogScan
-        command: ["sh", "-c", Helpers.desktopScanCommand({ requireExec: true })]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var lines = String(text || "").trim().split("\n");
-                var out = [];
-                for (var i = 0; i < lines.length; i++) {
-                    if (lines[i] === "") continue;
-                    var p = lines[i].split("\t");
-                    if (p.length >= 4) out.push({ path: p[0], name: p[2], exec: p[3] });
-                }
-                page.installedApps = out;
-            }
+    function loadInstalledApps() {
+        var entries = PathInfo.scanDesktopEntries([], { requireExec: true });
+        var out = [];
+        for (var i = 0; i < entries.length; i++) {
+            var e = entries[i];
+            if (e) out.push({ path: String(e.path || ""), name: String(e.name || ""), exec: String(e.exec || "") });
         }
+        page.installedApps = out;
     }
 
     Process {
@@ -182,7 +178,7 @@ PageBase {
                 page.selectedAppPath = "";
                 page.customName = "";
                 page.customExec = "";
-                if (page.installedApps.length === 0) appCatalogScan.running = true;
+                if (page.installedApps.length === 0) page.loadInstalledApps();
                 addSheet.open();
             }
         }

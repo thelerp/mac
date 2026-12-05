@@ -57,7 +57,7 @@ Column {
         manager.shellRows = [];
         manager.shellRowsValid = false;
         manager.reloading = true;
-        verifyProc.running = true;
+        verifyDelay.restart();
     }
     function verifyFailed(message) {
         manager.reloading = false;
@@ -189,11 +189,18 @@ Column {
         }
     }
 
+    Timer {
+        id: verifyDelay
+        interval: 400
+        repeat: false
+        onTriggered: verifyProc.running = true
+    }
+
     // Bounded verification loop until the shell registry reflects the change.
     Process {
         id: verifyProc
         running: false
-        command: ["timeout", "3", "sh", "-c", "sleep 0.4; exec qs -c Lerp ipc call plugins list"]
+        command: ["timeout", "3", "qs", "-c", "Lerp", "ipc", "call", "plugins", "list"]
         stdout: StdioCollector {
             onStreamFinished: {
                 var parsed = PluginCli.parseList(text);
@@ -223,7 +230,7 @@ Column {
                 manager.verifyFailed(I18n.tr("The shell still reports an old plugin registry. Restart Lerp to finish the reload."));
                 return;
             }
-            verifyProc.running = true;
+            verifyDelay.restart();
         }
     }
 

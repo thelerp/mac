@@ -48,8 +48,8 @@ PageBase {
         if (st === "" && pr === "") return;
         page.shareError = "";
         hostProc.command = ["pkexec", "sh", "-c",
-            "if [ -n \"$1\" ]; then hostnamectl set-hostname --static \"$1\" || exit 1; fi; "
-            + "if [ -n \"$2\" ]; then hostnamectl set-hostname --pretty \"$2\" || exit 1; fi",
+            "if [ -n \"$1\" ]; then hostnamectl set-hostname --static -- \"$1\" || exit 1; fi; "
+            + "if [ -n \"$2\" ]; then hostnamectl set-hostname --pretty -- \"$2\" || exit 1; fi",
             "_", st, pr];
         hostProc.running = true;
     }

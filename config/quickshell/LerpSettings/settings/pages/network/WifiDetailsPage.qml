@@ -168,7 +168,7 @@ PageBase {
     function disconnect() {
         if (page.ssid === "" || actionProc.running) return;
         page.actionError = "";
-        actionProc.command = ["sh", "-c", "nmcli connection down id \"$1\"", "wifi-details", page.ssid];
+        actionProc.command = ["nmcli", "connection", "down", "id", page.ssid];
         actionProc.running = true;
     }
     function renewDhcp() {
@@ -181,7 +181,7 @@ PageBase {
         if (page.ssid === "" || actionProc.running) return;
         if (!page.confirmForget) { page.confirmForget = true; return; }
         page.actionError = "";
-        actionProc.command = ["sh", "-c", "nmcli connection delete id \"$1\"", "wifi-details", page.ssid];
+        actionProc.command = ["nmcli", "connection", "delete", "id", page.ssid];
         page.forgetting = true;
         actionProc.running = true;
     }

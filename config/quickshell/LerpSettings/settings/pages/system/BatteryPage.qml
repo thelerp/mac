@@ -219,7 +219,9 @@ PageBase {
             page.chargeLimit = Number(kv.limit);
             page.chargeLimitDraft = Math.max(80, Math.min(100, Number(kv.limit)));
         }
-        if ("limitpath" in kv) page.chargeLimitPath = kv.limitpath;
+        if ("limitpath" in kv) {
+            page.chargeLimitPath = page.isValidChargeLimitPath(kv.limitpath) ? kv.limitpath : "";
+        }
         var samples = [];
         for (var i = 0; i < kv.h.length; i++) {
             var parts = kv.h[i].split(" ");
@@ -532,17 +534,24 @@ PageBase {
         }
     }
 
+    function isValidChargeLimitPath(p) {
+        return /^\/sys\/class\/power_supply\/[A-Za-z0-9._-]+\/charge_(?:control_end|stop)_threshold$/.test(String(p || ""));
+    }
+
     Sheet {
         id: chargingSheet
         primaryText: I18n.tr("Done")
         leftText: I18n.tr("Learn More\u2026")
         onLeftClicked: Qt.openUrlExternally("https://wiki.archlinux.org/title/Laptop#Battery_charge_thresholds")
         onAccepted: {
-            if (page.chargeLimitPath !== "" && page.chargeLimitDraft !== page.chargeLimit) {
+            var limitVal = Math.round(Number(page.chargeLimitDraft));
+            if (page.isValidChargeLimitPath(page.chargeLimitPath)
+                    && isFinite(limitVal) && limitVal >= 50 && limitVal <= 100
+                    && limitVal !== page.chargeLimit) {
                 page.chargeLimitError = "";
-                limitSet.wanted = page.chargeLimitDraft;
+                limitSet.wanted = limitVal;
                 limitSet.command = ["pkexec", "sh", "-c", "printf '%s\\n' \"$1\" > \"$2\"", "_",
-                                    String(page.chargeLimitDraft), page.chargeLimitPath];
+                                    String(limitVal), page.chargeLimitPath];
                 limitSet.running = true;
             }
         }

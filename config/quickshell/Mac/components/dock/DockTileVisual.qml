@@ -56,9 +56,9 @@ Item {
 
     readonly property bool isAppTile: !vis.isSep && !!vis.cellData && vis.cellData.kind === "app" && vis.cellData.special !== "trash"
     readonly property bool useTintShader: vis.isAppTile && !vis.iconTint && Theme.iconStyle === "tinted" && String(Theme.iconTintShaderUrl) !== ""
-    readonly property bool useBadgeTintShader: !vis.isSep && !!vis.cellData && vis.cellData.kind === "win" && !vis.iconTint && Theme.iconStyle === "tinted" && String(Theme.iconTintShaderUrl) !== ""
+    readonly property bool useBadgeTintShader: !vis.isSep && !!vis.cellData && vis.cellData.kind === "win" && !vis.iconTint
 
-    Image {
+    TintedIconImage {
         id: img
         // Drawn directly unless the explicit tint/press MultiEffect is active.
         visible: !vis.isSep && !vis.thumbReady && !(vis.iconTint || (vis.pressed && !vis.useTintShader))
@@ -93,17 +93,9 @@ Item {
                                               : 1
         readonly property int texPx: Math.max(1, Math.round(magPhysPx / providerScale))
         sourceSize: Qt.size(texPx, texPx)
-        fillMode: Image.PreserveAspectFit
-        smooth: true
         mipmap: magPhysPx > restPhysPx * 1.85
-        layer.enabled: vis.useTintShader
-        layer.smooth: true
-        layer.effect: ShaderEffect {
-            property color tintColor: Theme.accent
-            property real darkTheme: Theme.dark ? 1.0 : 0.0
-            property real pressed: vis.pressed ? 1.0 : 0.0
-            fragmentShader: Theme.iconTintShaderUrl
-        }
+        tintEnabled: vis.isAppTile && !vis.iconTint
+        tintPressed: vis.pressed ? 1.0 : 0.0
     }
 
     MultiEffect {
@@ -154,7 +146,7 @@ Item {
         }
     }
 
-    Image {
+    TintedIconImage {
         id: badge
         visible: vis.thumbReady
         width: vis.thumbReady ? img.width * 0.46 : 0
@@ -164,17 +156,8 @@ Item {
         source: vis.thumbReady ? img.source : ""
         sourceSize: Qt.size(Math.ceil(vis.iconSize * vis.magnification * 0.6),
                             Math.ceil(vis.iconSize * vis.magnification * 0.6))
-        fillMode: Image.PreserveAspectFit
-        smooth: true
         mipmap: true
-        layer.enabled: vis.useBadgeTintShader
-        layer.smooth: true
-        layer.effect: ShaderEffect {
-            property color tintColor: Theme.accent
-            property real darkTheme: Theme.dark ? 1.0 : 0.0
-            property real pressed: 0.0
-            fragmentShader: Theme.iconTintShaderUrl
-        }
+        tintEnabled: vis.useBadgeTintShader
     }
 
     Rectangle {
