@@ -79,7 +79,7 @@ LOCK_DIR="$ROOT/config/quickshell/LerpLock"
 if [ ! -f "$LOCK_DIR/I18n.js" ]; then
     err "LerpLock/I18n.js missing (LerpLock must remain self-contained)"
 fi
-lock_offenders=$(grep -rnE '^[[:space:]]*\.?import[[:space:]]+(LerpCore|UI|SettingsCore|LerpSystem|LerpMedia|LerpFiles|LerpPlugins|LerpSurface)\b|^[[:space:]]*\.?import[[:space:]]+["'\'']\.\./' "$LOCK_DIR" --include='*.qml' --include='*.js' | grep -vE '^[[:space:]]*[^:]+:[0-9]+:[[:space:]]*import[[:space:]]+["'\'']\.\./LerpSurfaceKit["'\''][[:space:]]*$' || true)
+lock_offenders=$(grep -rnE '^[[:space:]]*\.?import[[:space:]]+(LerpCore|UI|SettingsCore|LerpSystem|LerpMedia|LerpFiles|LerpPlugins|LerpSurface)\b|^[[:space:]]*\.?import[[:space:]]+["'\'']\.\./' "$LOCK_DIR" --include='*.qml' --include='*.js' || true)
 if [ -n "$lock_offenders" ]; then
     err "LerpLock imports outside itself/LerpSurfaceKit (violates lock isolation):\n$lock_offenders"
 fi

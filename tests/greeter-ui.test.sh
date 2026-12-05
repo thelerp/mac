@@ -13,7 +13,7 @@ err() {
     fail=1
 }
 
-offenders=$(grep -rnE '^[[:space:]]*\.?import[[:space:]]+(LerpCore|UI|SettingsCore|LerpSystem|LerpMedia|LerpFiles|LerpPlugins|LerpSurface|Quickshell\.Services\.Greetd)\b|^[[:space:]]*\.?import[[:space:]]+["'\'']\.\./' "$GREETER_UI" --include='*.qml' --include='*.js' | grep -vE '^[[:space:]]*[^:]+:[0-9]+:[[:space:]]*import[[:space:]]+["'\'']\.\./LerpSurfaceKit["'\''][[:space:]]*$' || true)
+offenders=$(grep -rnE '^[[:space:]]*\.?import[[:space:]]+(LerpCore|UI|SettingsCore|LerpSystem|LerpMedia|LerpFiles|LerpPlugins|LerpSurface|Quickshell\.Services\.Greetd)\b|^[[:space:]]*\.?import[[:space:]]+["'\'']\.\./' "$GREETER_UI" --include='*.qml' --include='*.js' || true)
 if [ -n "$offenders" ]; then
     err "LerpGreeter frontend imports forbidden desktop or backend-internal modules:\n$offenders"
 fi

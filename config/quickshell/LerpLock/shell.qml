@@ -5,7 +5,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Pam
 import Quickshell.Hyprland
-import "../LerpSurfaceKit"
+import LerpSurfaceKit
 import "LockSettings.js" as LockSettings
 import "LockState.js" as LockState
 

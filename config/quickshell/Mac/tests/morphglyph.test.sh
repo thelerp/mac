@@ -18,7 +18,7 @@ Window {
     Timer { interval: 150; running: true; repeat: true; onTriggered: { n++; g.kind = ["pause", "next", "prev", "play"][n % 4]; if (n >= 6) Qt.quit(); } }
 }
 Q
-out=$(cd "$work/app" && env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGING=1 timeout 30 qml6 t.qml 2>&1); rc=$?
+out=$(cd "$work/app" && env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY QML_IMPORT_PATH="$work" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGING=1 timeout 30 qml6 -I "$work" t.qml 2>&1); rc=$?
 echo "$out" | grep -qiE 'undefined|unable to assign|error' && { echo "FAIL: MorphGlyph warnings:"; echo "$out"; exit 1; }
 [ $rc -eq 0 ] || { echo "FAIL: qml6 exit $rc"; echo "$out"; exit 1; }
 echo "morphglyph ok"

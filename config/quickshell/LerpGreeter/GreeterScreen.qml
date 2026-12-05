@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Services.UPower
-import "../LerpSurfaceKit"
+import LerpSurfaceKit
 import "I18n.js" as I18n
 
 Item {

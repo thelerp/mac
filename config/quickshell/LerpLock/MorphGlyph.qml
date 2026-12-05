@@ -1,7 +1,7 @@
 // Blur + morph for icons: changing `kind` blurs the old glyph out while the new one sharpens in.
 import QtQuick
 import QtQuick.Effects
-import "../LerpSurfaceKit"
+import LerpSurfaceKit
 
 Item {
     id: mg

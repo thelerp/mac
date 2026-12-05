@@ -1,5 +1,5 @@
 import QtQuick
-import "../LerpSurfaceKit"
+import LerpSurfaceKit
 import "I18n.js" as I18n
 
 Item {

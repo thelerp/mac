@@ -16,16 +16,14 @@ export MALLOC_CONF
 QSG_NO_DEPTH_BUFFER=${QSG_NO_DEPTH_BUFFER-1}
 export QSG_NO_DEPTH_BUFFER
 _qml_root=${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml
-case ":${QML_IMPORT_PATH:-}:" in
-    *":$_qml_root:"*) ;;
-    *) QML_IMPORT_PATH="$_qml_root${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" ;;
-esac
-if [ -d /opt/lerp/current/qml ]; then
-    case ":$QML_IMPORT_PATH:" in
-        *":/opt/lerp/current/qml:"*) ;;
-        *) QML_IMPORT_PATH="$QML_IMPORT_PATH:/opt/lerp/current/qml" ;;
+_qs_parent=$(dirname -- "$script_dir")
+for _qml_dir in "$_qml_root" "$_qs_parent" /opt/lerp/current/qml; do
+    [ -d "$_qml_dir" ] || continue
+    case ":${QML_IMPORT_PATH:-}:" in
+        *":$_qml_dir:"*) ;;
+        *) QML_IMPORT_PATH="${QML_IMPORT_PATH:+$QML_IMPORT_PATH:}$_qml_dir" ;;
     esac
-fi
+done
 export QML_IMPORT_PATH
 # shellcheck source=_common.sh
 . "$script_dir/_common.sh"

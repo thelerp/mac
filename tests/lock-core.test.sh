@@ -36,7 +36,7 @@ uid=$(id -u)
 
 app=$tmp/app
 mkdir -p "$app/testlib"
-ln -s "$root/config/quickshell/LerpSurfaceKit" "$tmp/LerpSurfaceKit"
+ln -s "$root/config/quickshell/LerpSurfaceKit" "$app/LerpSurfaceKit"
 cp "$lock/shell.qml" "$lock/LockState.js" "$lock/LockSettings.js" "$lock/LockVariant.js" "$lock/LockAppearance.qml" "$app/"
 cp -R "$stubs/." "$app/"
 cp "$driver" "$app/lock-core-driver.qml"

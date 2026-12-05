@@ -5,7 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import LerpGreeterBackend
-import "../LerpSurfaceKit"
+import LerpSurfaceKit
 
 ShellRoot {
     id: shell

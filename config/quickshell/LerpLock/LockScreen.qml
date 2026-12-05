@@ -6,7 +6,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import Quickshell.Services.UPower
-import "../LerpSurfaceKit"
+import LerpSurfaceKit
 import "I18n.js" as I18n
 import "LockLayout.js" as LockLayout
 
