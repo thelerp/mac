@@ -438,7 +438,8 @@ for (const entry of audited) {
   }
 
   // UI contract.
-  if (!['DockAppearancePage.qml', 'DockBehaviorPage.qml'].includes(file) && !/import UI/.test(src)) {
+  const isNonVisualBackend = /^\s*QtObject\s*\{/m.test(code);
+  if (!['DockAppearancePage.qml', 'DockBehaviorPage.qml'].includes(file) && !isNonVisualBackend && !/import UI/.test(src)) {
     fail(`${entry.label}: does not import UI`);
   }
   if (/^\s*import\s+QtQuick\.Controls/m.test(src)) fail(`${entry.label}: imports QtQuick.Controls`);

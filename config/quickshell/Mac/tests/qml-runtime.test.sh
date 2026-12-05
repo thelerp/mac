@@ -78,6 +78,28 @@ module LerpCore
 singleton Paths 1.0 Paths.qml
 singleton BatteryService 1.0 BatteryService.qml
 EOF2
+mkdir -p "$tmp/pages-stubs/LerpFiles"
+cat > "$tmp/pages-stubs/LerpFiles/PathInfo.qml" <<'EOF2'
+pragma Singleton
+import QtQuick
+QtObject {
+    function stat(p) { return ({ size: 0, birth: 0, mod: 0, perms: "", owner: "", extra: "", link: "", ready: false }); }
+    function listStack(d, limit) { return []; }
+    function scanDesktopEntries(dirs, opts) { return []; }
+}
+EOF2
+cat > "$tmp/pages-stubs/LerpFiles/AtomicFile.qml" <<'EOF2'
+pragma Singleton
+import QtQuick
+QtObject {
+    function write(p, t) { return true; }
+}
+EOF2
+cat > "$tmp/pages-stubs/LerpFiles/qmldir" <<'EOF2'
+module LerpFiles
+singleton PathInfo 1.0 PathInfo.qml
+singleton AtomicFile 1.0 AtomicFile.qml
+EOF2
 if QT_ASSUME_STDERR_HAS_CONSOLE=1 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
      QML_IMPORT_PATH="$tmp:$tmp/pages-stubs:$stubs" \
      timeout 60 "$qml" -I "$tmp" -I "$tmp/pages-stubs" -I "$stubs" \

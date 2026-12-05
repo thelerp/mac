@@ -169,9 +169,7 @@ for (const r of routes) {
   ok(fs.existsSync(path.join(settings, source)), `route ${r.id} source does not exist: ${source}`);
 }
 
-// Reverse coverage: every native page on disk is reachable from the registry.
-// The offscreen runtime smoke loads the registry, so an unregistered page would
-// otherwise never be instantiated by any test.
+// Every page under pages/ is in the registry, and helper QML files are referenced by a sibling.
 function qmlFiles(dir) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -181,12 +179,22 @@ function qmlFiles(dir) {
   }
   return out;
 }
-const nativePages = qmlFiles(path.join(settings, 'pages'))
+const allPageDirFiles = qmlFiles(path.join(settings, 'pages'))
   .map(f => path.relative(settings, f).split(path.sep).join('/')).sort();
+const nativePages = allPageDirFiles.filter(f => f.endsWith('Page.qml'));
+const pageHelpers = allPageDirFiles.filter(f => !f.endsWith('Page.qml'));
 const registeredPages = [...new Set(routes.filter(r => r.component !== '').map(r => r.component))].sort();
 ok(nativePages.length >= 29, 'expected at least 29 native Settings pages, found ' + nativePages.length);
 for (const file of nativePages) ok(registeredPages.includes(file), 'page file is not in the registry: ' + file);
 for (const file of registeredPages) ok(nativePages.includes(file), 'registry page has no file: ' + file);
+for (const helper of pageHelpers) {
+  const dir = path.dirname(helper);
+  const typeName = path.basename(helper, '.qml');
+  const typeRe = new RegExp('\\b' + typeName + '\\s*\\{');
+  const siblings = allPageDirFiles.filter(f => path.dirname(f) === dir && f !== helper);
+  ok(siblings.some(s => typeRe.test(read(path.join(settings, s)))),
+    'page helper is not referenced by a sibling in ' + dir + ': ' + helper);
+}
 
 for (const id of ['wifi', 'bluetooth', 'network', 'general', 'appearance', 'wallpaper',
   'displays', 'battery', 'printers', 'dock', 'menubar', 'controlcenter',

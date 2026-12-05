@@ -22,13 +22,15 @@ core_dir=${LERP_CORE_DIR:-${repo_root:+$repo_root/../core}}
 if [ -n "$core_dir" ] && [ -d "$core_dir/qml/LerpCore" ]; then
     ln -s "$core_dir/qml/LerpCore" "$tmp/LerpCore"
 fi
-# Link SettingsCore when built or installed so qmllint resolves it without warnings.
+# Link SettingsCore and LerpFiles when built or installed so qmllint resolves them without warnings.
 mods="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml"
-if [ -n "$core_dir" ] && [ -d "$core_dir/settings-core/build/qml/SettingsCore" ]; then
-    ln -s "$core_dir/settings-core/build/qml/SettingsCore" "$tmp/SettingsCore"
-elif [ -d "$mods/SettingsCore" ]; then
-    ln -s "$mods/SettingsCore" "$tmp/SettingsCore"
-fi
+for mod in SettingsCore LerpFiles; do
+    if [ -n "$core_dir" ] && [ -d "$core_dir/settings-core/build/qml/$mod" ]; then
+        ln -s "$core_dir/settings-core/build/qml/$mod" "$tmp/$mod"
+    elif [ -d "$mods/$mod" ]; then
+        ln -s "$mods/$mod" "$tmp/$mod"
+    fi
+done
 
 count=$(find ../LerpSettings -name '*.qml' -type f -printf . | wc -c)
 [ "$count" -gt 0 ] || { echo "qmllint: no Settings QML files found" >&2; exit 1; }

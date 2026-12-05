@@ -1,0 +1,14 @@
+DesktopColorDot 1.0 DesktopColorDot.qml
+DesktopContextMenu 1.0 DesktopContextMenu.qml
+DesktopContextOverlay 1.0 DesktopContextOverlay.qml
+DesktopCustomizeSheet 1.0 DesktopCustomizeSheet.qml
+DesktopFileOps 1.0 DesktopFileOps.qml
+DesktopFolderBadge 1.0 DesktopFolderBadge.qml
+DesktopFolderTheme 1.0 DesktopFolderTheme.qml
+DesktopInlineRename 1.0 DesktopInlineRename.qml
+DesktopLinkSheet 1.0 DesktopLinkSheet.qml
+DesktopPlaceStore 1.0 DesktopPlaceStore.qml
+DesktopPreviewSheet 1.0 DesktopPreviewSheet.qml
+DesktopSelection 1.0 DesktopSelection.qml
+DesktopSheetInput 1.0 DesktopSheetInput.qml
+DesktopSurface 1.0 DesktopSurface.qml

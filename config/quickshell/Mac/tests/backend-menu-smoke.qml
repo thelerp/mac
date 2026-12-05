@@ -444,7 +444,7 @@ Scope {
            "Lock Screen did not launch the lock helper");
         MenuService.actionItems("")[1].run();
         eq(last(Quickshell.calls),
-           ["sh", "-c", "sh \"$1\"; sleep 0.5; systemctl suspend", "sh", MenuService.lockHelper],
+           ["sh", "-c", "sh \"$1\" --wait && systemctl suspend", "sh", MenuService.lockHelper],
            "Sleep did not lock then suspend");
         MenuService.actionItems("")[2].run();
         eq(signalNamed("settings"), [["settings", ""]],
@@ -486,7 +486,7 @@ Scope {
         eq(km.sub, "Unit conversion", "conversion sub text changed");
         eq(km.glyph, "link", "conversion glyph changed");
         km.run();
-        eq(last(Quickshell.calls), ["wl-copy", String(1000 / 1609.344)],
+        eq(last(Quickshell.calls), ["wl-copy", "--", String(1000 / 1609.344)],
            "the conversion row did not copy the full result");
 
         eq(MenuService.conversion("3 l in gal").title,
@@ -721,7 +721,7 @@ Scope {
         eq(MenuService.homeItems("2+2")[0].sub, "Calculator · Return to copy",
            "the calculator row sub changed");
         MenuService.homeItems("2+2")[0].run();
-        eq(last(Quickshell.calls), ["wl-copy", "4"],
+        eq(last(Quickshell.calls), ["wl-copy", "--", "4"],
            "the calculator row did not copy its value");
 
         I18nProbe.calls = [];
@@ -998,30 +998,31 @@ Scope {
         };
         MenuService.runEntry(terminalEntry);
         var call = last(Quickshell.calls);
-        eq(call.slice(0, 6),
-           ["env", "LERP_WD=/tmp/lerp-wd", "sh", "-c", call[4], "sh"],
-           "the terminal argv preamble changed");
-        eq(call.slice(6), ["htop", "--flag"],
-           "the terminal argv lost command arguments");
-        check(String(call[4]).indexOf('cd "$LERP_WD" 2>/dev/null; ') === 0,
+        eq(call.slice(0, 2), ["sh", "-c"], "the terminal argv preamble changed");
+        eq(call[3], "sh", "the terminal $0 changed");
+        eq(call[4], "/tmp/lerp-wd", "the terminal working directory arg changed");
+        eq(call[5], "1", "the terminal argv token count changed");
+        eq(call.slice(6), ["foot", "-e", "htop", "--flag"],
+           "the terminal argv lost terminal or command arguments");
+        check(String(call[2]).indexOf('cd -- "$wd" 2>/dev/null') >= 0,
               "the terminal script did not cd into the working directory first");
-        check(String(call[4]).indexOf('exec foot -e "$@";') >= 0,
+        check(String(call[2]).indexOf('exec "$@"') >= 0,
               "the terminal script did not exec the configured terminal");
-        check(String(call[4]).indexOf("for tm in kitty alacritty foot wezterm ghostty konsole xterm") >= 0,
+        check(String(call[2]).indexOf("for tm in kitty alacritty foot wezterm ghostty konsole xterm") >= 0,
               "the terminal script lost the fallback terminal list");
         eq(executed, ["plain"], "a terminal entry called execute()");
 
         Settings.bar = ({});
         Quickshell.calls = [];
         MenuService.runEntry(terminalEntry);
-        check(String(last(Quickshell.calls)[4]).indexOf("exec kitty -e \"$@\";") >= 0,
-              "an empty terminal setting did not fall back to kitty");
+        eq(last(Quickshell.calls).slice(5), ["1", "kitty", "-e", "htop", "--flag"],
+           "an empty terminal setting did not fall back to kitty");
 
         Settings.bar = ({ terminal: "   " });
         Quickshell.calls = [];
         MenuService.runEntry(terminalEntry);
-        check(String(last(Quickshell.calls)[4]).indexOf("exec kitty -e \"$@\";") >= 0,
-              "a whitespace terminal did not fall back to kitty");
+        eq(last(Quickshell.calls).slice(5), ["1", "kitty", "-e", "htop", "--flag"],
+           "a whitespace terminal did not fall back to kitty");
 
         Settings.bar = ({ terminal: "foot" });
         executed = [];

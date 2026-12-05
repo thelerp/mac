@@ -528,8 +528,12 @@ QtObject {
         eq(call.slice(0, 2), ["sh", "-c"], "clipOpen did not use a shell adapter");
         eq(call.slice(3), ["sh", "5", "webp"],
            "clipOpen used the wrong id/extension or $0");
-        has(call[2], '${XDG_RUNTIME_DIR:-/tmp}/lerp-clip',
-            "clipOpen lost the runtime clip directory");
+        has(call[2], 'base="${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}}"',
+            "clipOpen lost the private runtime/cache base directory");
+        has(call[2], 'd="$base/lerp-clip"',
+            "clipOpen lost the lerp-clip subdirectory");
+        has(call[2], 'umask 077',
+            "clipOpen lost umask 077");
         has(call[2], 'cliphist decode "$1" > "$f" && exec xdg-open "$f"',
             "clipOpen does not only open after a successful decode");
 

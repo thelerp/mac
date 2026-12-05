@@ -28,7 +28,7 @@ QtObject {
     property var shellCleanup: []
     property var shellMulti: []
     property var shellMultiCleanup: []
-    property string shellOrphan: ""
+    property var shellOrphan: []
 
     readonly property var micColor: "#FF9F0A"
     readonly property var camColor: "#30D158"
@@ -69,20 +69,22 @@ QtObject {
     }
 
     function recorderStarts() {
-        return FakeIo.countStarted("lerp-recorder.log");
+        return FakeIo.countStarted("lerp-recorder.sh record");
     }
     function recorderProc() {
-        return FakeIo.lastStarted("lerp-recorder.log");
+        return FakeIo.lastStarted("lerp-recorder.sh record");
     }
     function lastCleanup() {
         var calls = Quickshell.calls;
         for (var i = calls.length - 1; i >= 0; i--)
-            if (calls[i].length >= 9) return calls[i];
+            if (calls[i].length >= 8 && calls[i][2] === "cleanup") return calls[i];
         return [];
     }
     function lastStopCall() {
         var calls = Quickshell.calls;
-        return calls.length > 0 ? calls[calls.length - 1] : [];
+        for (var i = calls.length - 1; i >= 0; i--)
+            if (calls[i].length >= 4 && calls[i][2] === "stop") return calls[i];
+        return [];
     }
 
     function base() {
@@ -127,11 +129,13 @@ QtObject {
     }
 
     function checkStartup() {
-        check(FakeIo.countStarted("pgrep -x wf-recorder") >= 1,
+        check(FakeIo.countStarted("lerp-recorder.sh orphans") >= 1,
               "service creation did not scan for orphaned recorders");
-        var scan = FakeIo.lastStarted("pgrep -x wf-recorder");
-        check(scan !== null && scan.command[2] === PrivacyService.orphanScript,
-              "the startup scan does not run the service's orphan script");
+        var scan = FakeIo.lastStarted("lerp-recorder.sh orphans");
+        check(scan !== null && scan.command[1] === PrivacyService.recorderScript
+              && scan.command[2] === "orphans",
+              "the startup scan does not run the service's orphan helper");
+        if (scan !== null) shellOrphan = scan.command.slice();
         eq(NotificationService.posts.length, 0,
            "the startup orphan cleanup posted a notification");
         eq(PrivacyService.recording, false, "recording does not start false");
@@ -405,14 +409,12 @@ QtObject {
         eq(recorderStarts(), 1, "the recorder did not start after 900 ms");
         var p = recorderProc();
         check(p !== null, "the recorder Process is missing");
-        eq(p.command[5], file, "the recorder target argument is wrong");
-        eq(p.command[6], "DP-1", "the recorder output argument is wrong");
-        eq(p.command[7], "0", "the audio flag is wrong for recordAudio=false");
-        eq(p.command[8], "0", "the multi flag is wrong for a single-output run");
-        check(String(p.command[2]).indexOf("setpriv --pdeathsig INT") >= 0,
-              "the recorder wrapper does not use setpriv --pdeathsig INT");
-        check(String(p.command[4]).indexOf("${XDG_RUNTIME_DIR:-/tmp}") >= 0,
-              "the recorder script does not use the XDG runtime fallback");
+        eq(p.command[1], PrivacyService.recorderScript, "the recorder helper path is wrong");
+        eq(p.command[2], "record", "the recorder subcommand is wrong");
+        eq(p.command[4], file, "the recorder target argument is wrong");
+        eq(p.command[5], "DP-1", "the recorder output argument is wrong");
+        eq(p.command[6], "0", "the audio flag is wrong for recordAudio=false");
+        eq(p.command[7], "0", "the multi flag is wrong for a single-output run");
 
         TestClock.advance(1000);
         eq(PrivacyService.recSecs, 1, "the one-second counter did not run");
@@ -421,12 +423,14 @@ QtObject {
         eq(PrivacyService.recRun, false, "a natural exit left the run allowance");
         eq(PrivacyService.recSecs, 1, "an exit reset recSecs");
         var cleanup = lastCleanup();
-        check(cleanup.length >= 9, "an exit did not dispatch the notification shell");
-        if (cleanup.length >= 9) {
-            eq(cleanup[5], "0", "the cleanup multi flag is wrong");
-            eq(cleanup[6], file, "the cleanup target is wrong");
-            eq(cleanup[7], "0", "the cleanup exit code is wrong");
-            eq(cleanup[8], "1", "the cleanup expected-file count is wrong");
+        check(cleanup.length >= 8, "an exit did not dispatch the notification shell");
+        if (cleanup.length >= 8) {
+            eq(cleanup[1], PrivacyService.recorderScript, "the cleanup helper path is wrong");
+            eq(cleanup[2], "cleanup", "the cleanup subcommand is wrong");
+            eq(cleanup[4], "0", "the cleanup multi flag is wrong");
+            eq(cleanup[5], file, "the cleanup target is wrong");
+            eq(cleanup[6], "0", "the cleanup exit code is wrong");
+            eq(cleanup[7], "1", "the cleanup expected-file count is wrong");
             shellRecorder = p.command.slice();
             shellCleanup = cleanup.slice();
         }
@@ -447,15 +451,15 @@ QtObject {
         check(p !== null, "the multi-output recorder did not start");
         if (p !== null) {
             shellMulti = p.command.slice();
-            eq(p.command[6], "DP-1\nDP-2", "multi-output names are not newline-joined");
-            eq(p.command[7], "1", "the audio flag is wrong for recordAudio=true");
-            eq(p.command[8], "1", "the multi flag is wrong");
+            eq(p.command[5], "DP-1\nDP-2", "multi-output names are not newline-joined");
+            eq(p.command[6], "1", "the audio flag is wrong for recordAudio=true");
+            eq(p.command[7], "1", "the multi flag is wrong");
         }
         if (p !== null) p.finish(0);
         var cleanup = lastCleanup();
-        if (cleanup.length >= 9) {
-            eq(cleanup[5], "1", "the multi cleanup flag is wrong");
-            eq(cleanup[8], "2", "the multi expected count is wrong");
+        if (cleanup.length >= 8) {
+            eq(cleanup[4], "1", "the multi cleanup flag is wrong");
+            eq(cleanup[7], "2", "the multi expected count is wrong");
             shellMultiCleanup = cleanup.slice();
         } else {
             check(false, "a multi-output exit did not dispatch the notification shell");
@@ -469,8 +473,8 @@ QtObject {
               "one display with all-outputs lost its .mp4 extension");
         TestClock.advance(900);
         p = recorderProc();
-        eq(p.command[6], "DP-1", "single-display output argument is wrong");
-        eq(p.command[8], "0", "single-display multi flag is wrong");
+        eq(p.command[5], "DP-1", "single-display output argument is wrong");
+        eq(p.command[7], "0", "single-display multi flag is wrong");
         p.finish(0);
     }
 
@@ -515,12 +519,10 @@ QtObject {
         eq(PrivacyService.recording, false, "stop did not clear recording immediately");
         eq(PrivacyService.recRun, true, "stop cleared the allowance before the recorder exited");
         var call = lastStopCall();
-        check(call.length >= 3, "stop did not dispatch the kill shell");
-        if (call.length >= 3) {
-            check(String(call[2]).indexOf("lerp-recorder.pid") >= 0,
-                  "stop did not use the PID file");
-            check(String(call[2]).indexOf("pkill -INT -x wf-recorder") >= 0,
-                  "stop has no pkill fallback");
+        check(call.length >= 4, "stop did not dispatch the kill shell");
+        if (call.length >= 4) {
+            eq(call[1], PrivacyService.recorderScript, "stop helper path is wrong");
+            eq(call[2], "stop", "stop subcommand is wrong");
         }
         TestClock.advance(10000);
         eq(PrivacyService.recRun, false, "the 10 s force timer did not clear the allowance");
@@ -564,8 +566,7 @@ QtObject {
     }
 
     function run() {
-        var s = PrivacyService;
-        shellOrphan = s.orphanScript;
+        void PrivacyService.recorderScript;
         checkStartup();
         base();
         checkGraph();

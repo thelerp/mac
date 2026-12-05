@@ -239,101 +239,98 @@ Item {
 
     function keysHelpers() {
         var base = AppHelpers.keysCommand(["ctrl"], "v", "");
-        eq(base.length, 3, "keysCommand must return exactly three argv elements");
         eq(base[0], "sh", "keysCommand argv[0]");
         eq(base[1], "-c", "keysCommand argv[1]");
-        eq(base[2],
-           "sleep 0.03; if command -v wtype >/dev/null 2>&1; then wtype -M ctrl -k v -m ctrl; elif command -v ydotool >/dev/null 2>&1; then ydotool key ctrl+v; else hyprctl dispatch sendshortcut \"CTRL, v, activewindow\" 2>/dev/null || hyprctl dispatch sendshortcut \"CTRL, v, activewindow\" 2>/dev/null || true; fi",
-           "the active-window ctrl+v script changed");
+        eq(base[3], "sh", "keysCommand $0");
+        eq(base[4], "", "active-window addr must be empty");
+        eq(base[5], "ctrl+v", "ydotool key arg");
+        eq(base[6], "CTRL, v, activewindow", "targeted sendshortcut arg");
+        eq(base[7], "CTRL, v, activewindow", "active sendshortcut arg");
+        jeq(base.slice(8), ["-M", "ctrl", "-k", "v", "-m", "ctrl"], "wtype args");
         check(base[2].indexOf("command -v wtype") < base[2].indexOf("command -v ydotool")
               && base[2].indexOf("command -v ydotool") < base[2].indexOf("sendshortcut"),
               "the wtype -> ydotool -> sendshortcut branch order changed");
         check(base[2].indexOf("|| true") >= 0, "the final || true is missing");
 
-        var target = AppHelpers.keysCommand(["ctrl", "shift"], "v", "0xabc")[2];
-        eq(target,
-           "hyprctl dispatch focuswindow address:0xabc >/dev/null 2>&1; sleep 0.04; if command -v wtype >/dev/null 2>&1; then wtype -M ctrl -M shift -k v -m shift -m ctrl; elif command -v ydotool >/dev/null 2>&1; then ydotool key ctrl+shift+v; else hyprctl dispatch sendshortcut \"CTRL SHIFT, v, address:0xabc\" 2>/dev/null || hyprctl dispatch sendshortcut \"CTRL SHIFT, v, activewindow\" 2>/dev/null || true; fi",
-           "the targeted ctrl+shift+v script changed");
+        var target = AppHelpers.keysCommand(["ctrl", "shift"], "v", "0xabc");
+        eq(target[4], "0xabc", "targeted addr arg");
+        eq(target[5], "ctrl+shift+v", "targeted ydotool arg");
+        eq(target[6], "CTRL SHIFT, v, address:0xabc", "targeted sendshortcut arg");
+        eq(target[7], "CTRL SHIFT, v, activewindow", "fallback active sendshortcut arg");
+        jeq(target.slice(8), ["-M", "ctrl", "-M", "shift", "-k", "v", "-m", "shift", "-m", "ctrl"],
+            "targeted wtype args");
 
-        var mapScript = AppHelpers.keysCommand(
-            ["control", "super", "win", "cmd", "meta", "SHIFT"], "comma", "0x1")[2];
-        check(mapScript.indexOf("wtype -M ctrl -M logo -M logo -M logo -M meta -M shift -k comma -m shift -m meta -m logo -m logo -m logo -m ctrl;") >= 0,
-              "the wtype modifier mapping/order or reverse release order changed");
-        check(mapScript.indexOf("ydotool key control+super+win+cmd+meta+SHIFT+comma;") >= 0,
-              "ydotool must receive the original modifier spelling and case");
-        check(mapScript.indexOf('sendshortcut "CONTROL SUPER WIN CMD META SHIFT, comma, address:0x1"') >= 0,
-              "the targeted Hyprland modifier spelling changed");
-        check(mapScript.indexOf('sendshortcut "CONTROL SUPER WIN CMD META SHIFT, comma, activewindow"') >= 0,
-              "the active-window fallback modifier spelling changed");
+        var mapped = AppHelpers.keysCommand(
+            ["control", "super", "win", "cmd", "meta", "SHIFT"], "comma", "0x1");
+        jeq(mapped.slice(8),
+            ["-M", "ctrl", "-M", "logo", "-M", "logo", "-M", "logo", "-M", "meta", "-M", "shift",
+             "-k", "comma",
+             "-m", "shift", "-m", "meta", "-m", "logo", "-m", "logo", "-m", "logo", "-m", "ctrl"],
+            "the wtype modifier mapping/order or reverse release order changed");
+        eq(mapped[5], "control+super+win+cmd+meta+SHIFT+comma",
+           "ydotool must receive the original modifier spelling and case");
+        eq(mapped[6], "CONTROL SUPER WIN CMD META SHIFT, comma, address:0x1",
+           "the targeted Hyprland modifier spelling changed");
+        eq(mapped[7], "CONTROL SUPER WIN CMD META SHIFT, comma, activewindow",
+           "the active-window fallback modifier spelling changed");
 
-        var empty = AppHelpers.keysCommand([], "v", "")[2];
-        eq(empty,
-           "sleep 0.03; if command -v wtype >/dev/null 2>&1; then wtype -k v; elif command -v ydotool >/dev/null 2>&1; then ydotool key v; else hyprctl dispatch sendshortcut \"v, activewindow\" 2>/dev/null || hyprctl dispatch sendshortcut \"v, activewindow\" 2>/dev/null || true; fi",
-           "the empty-modifier script changed");
+        var empty = AppHelpers.keysCommand([], "v", "");
+        eq(empty[4], "", "empty-modifier addr");
+        eq(empty[5], "v", "empty-modifier ydotool key");
+        eq(empty[6], "v, activewindow", "empty-modifier sendshortcut");
+        jeq(empty.slice(8), ["-k", "v"], "empty-modifier wtype args");
 
-        var duplicates = AppHelpers.keysCommand(["ctrl", "ctrl"], "v", "")[2];
-        check(duplicates.indexOf("wtype -M ctrl -M ctrl -k v -m ctrl -m ctrl;") >= 0,
-              "duplicate modifiers were not preserved");
-        check(duplicates.indexOf("ydotool key ctrl+ctrl+v;") >= 0,
-              "duplicate ydotool modifiers were not preserved");
-        check(duplicates.indexOf('sendshortcut "CTRL CTRL, v, activewindow"') >= 0,
-              "duplicate Hyprland modifiers were not preserved");
+        var duplicates = AppHelpers.keysCommand(["ctrl", "ctrl"], "v", "");
+        jeq(duplicates.slice(8), ["-M", "ctrl", "-M", "ctrl", "-k", "v", "-m", "ctrl", "-m", "ctrl"],
+            "duplicate modifiers were not preserved");
+        eq(duplicates[5], "ctrl+ctrl+v", "duplicate ydotool modifiers were not preserved");
+        eq(duplicates[6], "CTRL CTRL, v, activewindow", "duplicate Hyprland modifiers were not preserved");
 
-        var altMap = AppHelpers.keysCommand(["alt"], "v", "")[2];
-        check(altMap.indexOf("wtype -M alt -k v -m alt;") >= 0, "alt must map to wtype alt");
-        check(altMap.indexOf("ydotool key alt+v;") >= 0, "alt must map to ydotool alt");
-        check(altMap.indexOf('sendshortcut "ALT, v, activewindow"') >= 0,
-              "alt must map to Hyprland ALT");
+        var altMap = AppHelpers.keysCommand(["alt"], "v", "");
+        jeq(altMap.slice(8), ["-M", "alt", "-k", "v", "-m", "alt"], "alt must map to wtype alt");
+        eq(altMap[5], "alt+v", "alt must map to ydotool alt");
+        eq(altMap[6], "ALT, v, activewindow", "alt must map to Hyprland ALT");
 
-        var unknownMap = AppHelpers.keysCommand(["MeTa"], "x", "")[2];
-        check(unknownMap.indexOf("wtype -M meta -k x -m meta;") >= 0,
-              "an unknown modifier must be lowercased for wtype");
-        check(unknownMap.indexOf("ydotool key MeTa+x;") >= 0,
-              "an unknown modifier must keep its original case for ydotool");
-        check(unknownMap.indexOf('sendshortcut "META, x, activewindow"') >= 0,
-              "an unknown modifier must be uppercased for Hyprland");
+        var unknownMap = AppHelpers.keysCommand(["MeTa"], "x", "");
+        jeq(unknownMap.slice(8), ["-M", "meta", "-k", "x", "-m", "meta"],
+            "an unknown modifier must be lowercased for wtype");
+        eq(unknownMap[5], "MeTa+x", "an unknown modifier must keep its original case for ydotool");
+        eq(unknownMap[6], "META, x, activewindow",
+           "an unknown modifier must be uppercased for Hyprland");
 
         var tokens = ["comma", "equal", "minus", "period"];
         for (var i = 0; i < tokens.length; i++) {
-            var s = AppHelpers.keysCommand(["ctrl"], tokens[i], "")[2];
-            check(s.indexOf("wtype -M ctrl -k " + tokens[i] + " -m ctrl;") >= 0,
-                  "key token " + tokens[i] + " was normalised for wtype");
-            check(s.indexOf("ydotool key ctrl+" + tokens[i] + ";") >= 0,
-                  "key token " + tokens[i] + " was normalised for ydotool");
-            check(s.indexOf('sendshortcut "CTRL, ' + tokens[i] + ', activewindow"') >= 0,
-                  "key token " + tokens[i] + " was normalised for Hyprland");
+            var s = AppHelpers.keysCommand(["ctrl"], tokens[i], "");
+            jeq(s.slice(8), ["-M", "ctrl", "-k", tokens[i], "-m", "ctrl"],
+                "key token " + tokens[i] + " was normalised for wtype");
+            eq(s[5], "ctrl+" + tokens[i], "key token " + tokens[i] + " was normalised for ydotool");
+            eq(s[6], "CTRL, " + tokens[i] + ", activewindow",
+               "key token " + tokens[i] + " was normalised for Hyprland");
         }
 
-        var undefinedTarget = AppHelpers.keysCommand(["ctrl"], "v", undefined)[2];
-        check(undefinedTarget.indexOf("hyprctl dispatch focuswindow address:undefined") === 0,
-              "an undefined target must take the address branch verbatim: " + undefinedTarget);
+        var undefinedTarget = AppHelpers.keysCommand(["ctrl"], "v", undefined);
+        eq(undefinedTarget[4], "", "undefined target must be ignored");
+        eq(undefinedTarget[6], "CTRL, v, activewindow", "undefined target must fall back to activewindow");
 
-        var raw = AppHelpers.keysCommand(["ctrl"], "a b", "0x1; echo pwn")[2];
-        check(raw.indexOf("wtype -M ctrl -k a b -m ctrl;") >= 0,
-              "the key must be interpolated without quoting");
-        check(raw.indexOf('sendshortcut "CTRL, a b, address:0x1; echo pwn"') >= 0,
-              "the key and target must be interpolated raw (current escaping decision)");
+        jeq(AppHelpers.keysCommand(["ctrl"], "a b", "0x1; echo pwn"), ["true"],
+            "invalid key with spaces must be rejected");
+        var badTarget = AppHelpers.keysCommand(["ctrl"], "v", "0x1; echo pwn");
+        eq(badTarget[4], "", "shell metacharacters in targetAddr must be rejected");
+        eq(badTarget[6], "CTRL, v, activewindow", "rejected targetAddr must fall back to activewindow");
 
-        var numericKey = AppHelpers.keysCommand(["ctrl"], 5, "")[2];
-        check(numericKey.indexOf("wtype -M ctrl -k 5 -m ctrl;") >= 0,
-              "a non-string key must be stringified, not rejected");
+        var numericKey = AppHelpers.keysCommand(["ctrl"], 5, "");
+        jeq(numericKey.slice(8), ["-M", "ctrl", "-k", "5", "-m", "ctrl"],
+            "a non-string key must be stringified, not rejected");
 
-        // HEAD maps the empty modifier to "" and joins an empty hyprMods, so
-        // no ", " modifier prefix is added. The wtype flag keeps its empty
-        // argument ("-M  -k") and ydotool receives a leading "+".
-        var emptyMod = AppHelpers.keysCommand([""], "v", "")[2];
-        eq(emptyMod,
-           "sleep 0.03; if command -v wtype >/dev/null 2>&1; then wtype -M  -k v -m ; elif command -v ydotool >/dev/null 2>&1; then ydotool key +v; else hyprctl dispatch sendshortcut \"v, activewindow\" 2>/dev/null || hyprctl dispatch sendshortcut \"v, activewindow\" 2>/dev/null || true; fi",
-           "the empty-modifier active-window script changed");
-        check(emptyMod.indexOf('sendshortcut ", v, activewindow"') < 0,
-              "an empty modifier must not add a \", \" Hyprland prefix");
+        var emptyMod = AppHelpers.keysCommand([""], "v", "");
+        eq(emptyMod[5], "v", "an empty modifier must be skipped for ydotool");
+        eq(emptyMod[6], "v, activewindow", "an empty modifier must not add a \", \" Hyprland prefix");
+        jeq(emptyMod.slice(8), ["-k", "v"], "an empty modifier must be skipped for wtype");
 
-        var emptyModTarget = AppHelpers.keysCommand([""], "v", "0x1")[2];
-        eq(emptyModTarget,
-           "hyprctl dispatch focuswindow address:0x1 >/dev/null 2>&1; sleep 0.04; if command -v wtype >/dev/null 2>&1; then wtype -M  -k v -m ; elif command -v ydotool >/dev/null 2>&1; then ydotool key +v; else hyprctl dispatch sendshortcut \"v, address:0x1\" 2>/dev/null || hyprctl dispatch sendshortcut \"v, activewindow\" 2>/dev/null || true; fi",
-           "the empty-modifier targeted script changed");
-        check(emptyModTarget.indexOf('sendshortcut ", v, address:0x1"') < 0,
-              "an empty modifier must not add a targeted \", \" Hyprland prefix");
+        var emptyModTarget = AppHelpers.keysCommand([""], "v", "0x1");
+        eq(emptyModTarget[4], "0x1", "valid target preserved when empty modifier skipped");
+        eq(emptyModTarget[6], "v, address:0x1",
+           "an empty modifier must not add a targeted \", \" Hyprland prefix");
     }
 
     function run() {

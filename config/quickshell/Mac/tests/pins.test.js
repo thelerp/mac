@@ -6,8 +6,11 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.join(__dirname, '..');
-const src = fs.readFileSync(path.join(root, 'Dock.qml'), 'utf8');
-const dockUi = fs.readFileSync(path.join(root, 'components/DockWindow.qml'), 'utf8');
+const src = fs.readFileSync(path.join(root, 'components/dock/DockPinStore.qml'), 'utf8')
+  + '\n' + fs.readFileSync(path.join(root, 'Dock.qml'), 'utf8');
+const dockUi = fs.readFileSync(path.join(root, 'components/DockWindow.qml'), 'utf8')
+  + '\n' + fs.readFileSync(path.join(root, 'components/dock/DockListModel.qml'), 'utf8')
+  + '\n' + fs.readFileSync(path.join(root, 'components/dock/DockCell.qml'), 'utf8');
 let bad = 0;
 function fail(msg) { console.error('pins: ' + msg); bad++; }
 function eq(actual, expected, msg) {
@@ -229,15 +232,15 @@ ok(/setDockDropRect\(screenInfo\.name, dockDropRect\)/.test(dockUi),
 ok(/property real pinGap: pinGapTarget\s*\n\s*Behavior on pinGap \{/.test(dockUi) &&
    /width: row\.width \+ host\.hPad \* 2 \+ win\.dDockPluginsRoom \+ win\.pinGap\b/.test(dockUi) &&
    /horizontalCenterOffset: -win\.dDockPluginsRoom \/ 2 - win\.pinGap \/ 2/.test(dockUi) &&
-   /readonly property real pinShift: pinSide \* win\.pinGap/.test(dockUi) &&
+   /readonly property real pinShift: pinSide \* dockWindow\.pinGap/.test(dockUi) &&
    /Translate \{ x: cell\.dx \+ cell\.pinShift \}/.test(dockUi) &&
    /onPinGapChanged: if \(pinGap <= 0 && !gapWanted\) pinGapIndex = -1/.test(dockUi) &&
    !/pinGapW|pinSettle|Behavior on width|__pinGap/.test(dockUi),
    'drag-to-pin: one animated pinGap drives glass width, row centre and cell shift (no sideways drift), index latched while closing');
-ok(/onDropped:[\s\S]{0,260}drop\.accept\(Qt\.CopyAction\)[\s\S]{0,400}if \(!win\.gapWanted\) \{[^}]*host\.openDroppedFiles\(cell\.cellData, drop\.urls\)/.test(dockUi),
+ok(/onDropped:[\s\S]{0,260}drop\.accept\(Qt\.CopyAction\)[\s\S]{0,400}if \(!dockWindow\.gapWanted\) \{[^}]*host\.openDroppedFiles\(cell\.cellData, drop\.urls\)/.test(dockUi),
    'the Dock drops files onto the app cell that accepted them');
 ok(/onEntered:[\s\S]{0,400}dropSpring\.restart\(\)/.test(dockUi) &&
-   /onTriggered: if \(!win\.gapWanted\) host\.springApp\(cell\.cellData/.test(dockUi),
+   /onTriggered: if \(!dockWindow\.gapWanted\) host\.springApp\(cell\.cellData/.test(dockUi),
    'a file held over an app spring-loads it (but not over the pinned-paths gap)');
 ok(/var tail = \[\];\s*for \(var pf = 0; pf < pinnedFolders\.length; pf\+\+\)/.test(src) &&
    !/prefix\.push\(\{ kind: isFile/.test(src),

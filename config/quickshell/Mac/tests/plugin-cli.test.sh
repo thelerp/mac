@@ -34,6 +34,7 @@ export XDG_CONFIG_HOME="$tmp/config"
 export XDG_CACHE_HOME="$tmp/cache"
 export LERP_DIR="$tmp/shell"
 export USER=tester
+export LERP_PLUGIN_ALLOW_LOCAL=1
 
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$tmp/bin" \
          "$LERP_DIR/plugins/builtin"

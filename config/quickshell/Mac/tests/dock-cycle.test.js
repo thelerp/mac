@@ -88,7 +88,7 @@ eq(r.steps, 0, 'reverse scroll cancels a partial notch');
 
 // ── static wiring ─────────────────────────────────────────────────────────
 const dock = read('Dock.qml');
-const win = read('components/DockWindow.qml');
+const win = read('components/DockWindow.qml') + '\n' + read('components/dock/DockCell.qml');
 const js = read('components/DockCycle.js');
 if (!/function\s+cycleTarget\s*\(/.test(js)) fail('DockCycle.js has no cycleTarget function');
 if (!/import\s+"components\/DockCycle\.js"\s+as\s+DockCycle/.test(dock)) fail('Dock does not import DockCycle.js');

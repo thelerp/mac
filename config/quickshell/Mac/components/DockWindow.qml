@@ -52,6 +52,7 @@ PanelWindow {
     readonly property int dBgHeight: dIconSize + host.topPad + host.bottomPad
     readonly property real dMagRadius: (dIconSize + dSpacing) * 2.6
     readonly property int dWindowHeight: Math.min(metrics.windowHeight, screenInfo && screenInfo.height > 0 ? screenInfo.height : metrics.windowHeight)
+
     // Single animated gap value drives glass width (+pinGap), row center (-pinGap/2), and right-side cell shift (+pinGap).
     readonly property bool pinHere: host.pinDragActive && host.pinDragScreen === screenInfo.name
     property bool gapWanted: false
@@ -67,6 +68,7 @@ PanelWindow {
     property real fileDragX: -1
     property int fileDropAt: -1
     onFileDragXChanged: recomputePinGap()
+
     function recomputePinGap() {
         var mode = pinHere ? "app" : (ui.fileDrag ? "path" : "");
         if (mode !== "app") host.setPinDropIndex(screenInfo.name, -1);
@@ -119,6 +121,7 @@ PanelWindow {
         fileDropAt = before;
         gapWanted = true;
     }
+
     readonly property rect dockDropRect: Qt.rect(screenInfo.x, screenInfo.y + screenInfo.height - dWindowHeight,
                                                   screenInfo.width, dWindowHeight)
     visible: host.monitor === "" || screenInfo.name === host.monitor
@@ -126,16 +129,22 @@ PanelWindow {
     onScreenInfoChanged: { win.syncList(); host.setDockDropRect(screenInfo.name, dockDropRect); }
     onDockDropRectChanged: host.setDockDropRect(screenInfo.name, dockDropRect)
 
-    // ScriptModel preserves delegate identity by key across rebuilds while visible data reads localMap.
-    property var dockValues: []
-    ScriptModel { id: dockModel; values: win.dockValues; objectProp: "key" }
-    property var localItems: []
-    property var localMap: ({})
-    property var localKnown: ({})
-    property var localLeaving: ({})
-    property int localAppCount: 0
-    property int localSepCount: 0
-    property string localSig: ""
+    DockListModel {
+        id: listModel
+        dockWindow: win
+        host: win.host
+    }
+    property alias dockValues: listModel.dockValues
+    property alias localItems: listModel.localItems
+    property alias localMap: listModel.localMap
+    property alias localKnown: listModel.localKnown
+    property alias localLeaving: listModel.localLeaving
+    property alias localAppCount: listModel.localAppCount
+    property alias localSepCount: listModel.localSepCount
+    property alias localSig: listModel.localSig
+    function cloneCells(src) { return listModel.cloneCells(src); }
+    function syncList() { listModel.syncList(); }
+
     readonly property real localTotalW0: Math.max(0, localAppCount * (win.dIconSize + win.dSpacing)
                                                      + localSepCount * (host.sepWidth + win.dSpacing) - win.dSpacing)
     readonly property real dDockPluginSpacing: Math.max(2, Math.round(win.dSpacing / 2))
@@ -143,83 +152,6 @@ PanelWindow {
         ? host.dockPluginItems.length * win.dIconSize + (host.dockPluginItems.length - 1) * win.dDockPluginSpacing : 0
     readonly property real dDockPluginsRoom: host.hasDockPlugins ? win.dDockPluginsWidth + win.dSpacing : 0
 
-    function cloneCells(src) {
-        var out = [];
-        for (var i = 0; i < src.length; i++) {
-            var cp = {};
-            for (var f in src[i]) cp[f] = src[i][f];
-            out.push(cp);
-        }
-        return out;
-    }
-    function syncList() {
-        var now = Date.now();
-        var scrName = win.mon && win.mon.name ? win.mon.name : "";
-        var list = win.cloneCells(host.dockAppPrefix);
-        list.push({ kind: "sep", key: "sep:win" });
-        var wins = (win.visible && scrName !== "") ? (host.dockWins[scrName] || []) : [];
-        for (var wj = 0; wj < wins.length; wj++) list.push(win.cloneCells([wins[wj]])[0]);
-        if (wins.length > 0) list.push({ kind: "sep", key: "sep:trash" });
-        var tail = win.cloneCells(host.dockAppTail);
-        for (var tj = 0; tj < tail.length; tj++) list.push(tail[tj]);
-
-        var firstBuild = (win.localSig === "");
-        var liveKeys = {};
-        for (var lq = 0; lq < list.length; lq++) if (list[lq].key) liveKeys[list[lq].key] = true;
-        var LV = {};
-        for (var lk2 in win.localLeaving) if (!liveKeys[lk2] && now - win.localLeaving[lk2] < host.leaveMs) LV[lk2] = win.localLeaving[lk2];
-        if (!firstBuild) {
-            var prev = win.localItems || [];
-            for (var pv = 0; pv < prev.length; pv++) {
-                var po = prev[pv];
-                if (!po.key || liveKeys[po.key]) continue;
-                if (LV[po.key] === undefined) { if (po.leaving) continue; LV[po.key] = now; }
-                var at = 0;
-                for (var pb = pv - 1; pb >= 0; pb--) {
-                    var ix = -1;
-                    for (var q = 0; q < list.length; q++) if (list[q].key === prev[pb].key) { ix = q; break; }
-                    if (ix >= 0) { at = ix + 1; break; }
-                }
-                var cp = {};
-                for (var f in po) cp[f] = po[f];
-                cp.leaving = true; cp.leaveAt = LV[po.key]; cp.fresh = false;
-                cp.tl = null; // Never capture a destroyed toplevel while its cell animates out.
-                list.splice(at, 0, cp);
-            }
-        }
-        win.localLeaving = LV;
-        var anyLeaving = false;
-        for (var lk3 in LV) { anyLeaving = true; break; }
-        if (anyLeaving) leaveTimer.restart();
-
-        var nowKeys = {}, nA = 0, nS = 0, sig = [];
-        for (var n = 0; n < list.length; n++) {
-            var it = list[n];
-            it.nA = nA; it.nS = nS;
-            if (it.kind === "sep") nS++; else nA++;
-            if (it.key && !it.leaving) {
-                it.fresh = !firstBuild && !win.localKnown[it.key];
-                nowKeys[it.key] = true;
-            }
-            sig.push(it.kind + ":" + (it.key || "") + ":" + it.running + ":" + (it.pinned ? "P" : "") + ":" + (it.icon || "") + (it.leaving ? ":L" : ""));
-        }
-        win.localAppCount = nA;
-        win.localSepCount = nS;
-        win.localKnown = nowKeys;
-        if (host.pinDropCommit || host.pinDropFull)
-            for (var fq = 0; fq < list.length; fq++) list[fq].fresh = false;
-
-        var s = sig.join("|");
-        if (s !== win.localSig) {
-            win.localSig = s;
-            var map = {};
-            for (var mi = 0; mi < list.length; mi++) map[list[mi].key] = list[mi];
-            win.localMap = map;
-            win.localItems = list;
-            win.dockValues = list.map(function (it) { return { key: it.key }; });
-        }
-    }
-    Timer { id: leaveTimer; interval: host.leaveMs + 30; onTriggered: win.syncList() }
     Connections {
         target: win.host
         function onRebuildTickChanged() { win.syncList(); }
@@ -304,182 +236,78 @@ PanelWindow {
         id: ui
         anchors.fill: parent
 
-        // Throttle raw pointer x into mx once per frame without per-event QML signals.
-        property real mx: 0
-        readonly property var ptr: ({ x: 0, y: 0 })
-        property bool ptrDirty: false
-        property int tipSettle: 0
-        property bool pointerInBand: false
-        property Item pendingTipCell: null
-        property Item tipCell: null
-        property var tipCellData: ({ kind: "sep", name: "" })
-        property real tipAnchorX: 0
-        property real tipAnchorY: 0
-        readonly property bool tipOn: win.dShowLabels && tipCell !== null && !ui.menuOpen && !ui.dragging && !ui.tucked
-        onTipOnChanged: if (tipOn) tipSettle = 2
-        function clearTip(c) {
-            if (pendingTipCell === c) { pendingTipCell = null; tipDwell.stop(); }
-            if (tipCell === c) tipCell = null;
+        DockPointerState {
+            id: ptrState
+            dockWindow: win
+            dockUi: ui
+            dockRow: row
+            hoverHandler: hh
+            menuOverlay: menuWin
         }
-        function syncTipAnchor() {
-            var c = ui.tipCell;
-            if (!c || !c.iconImg) return;
-            ui.tipAnchorX = row.x + c.x + c.width / 2;
-            ui.tipAnchorY = row.y + c.height - c.iconImg.height - c.iconImg.lift;
-        }
-        Timer {
-            id: tipDwell
-            interval: 90
-            onTriggered: {
-                if (ui.pendingTipCell && !ui.pendingTipCell.isSep) {
-                    ui.tipCell = ui.pendingTipCell;
-                    ui.tipCellData = ui.pendingTipCell.cellData;
-                    ui.tipSettle = 2;
-                    ui.syncTipAnchor();
-                }
-            }
-        }
-        readonly property bool strengthMoving: ui.strength > 0.001 && ui.strength < 0.999
-        FrameAnimation {
-            running: (hh.hovered && !ui.dragging && ui.ptrDirty) || (ui.tipOn && (ui.tipSettle > 0 || ui.strengthMoving))
-            onTriggered: {
-                if (ui.ptrDirty) {
-                    ui.ptrDirty = false;
-                    if (hh.hovered && !ui.dragging && ui.mx !== ui.ptr.x && (!ui.menuOpen || ui.ptr.y > ui.activeTop))
-                        ui.mx = ui.ptr.x;
-                    if (ui.tipOn) ui.tipSettle = 2;
-                }
-                if (ui.tipOn) {
-                    ui.syncTipAnchor();
-                    if (!ui.strengthMoving && ui.tipSettle > 0)
-                        ui.tipSettle--;
-                }
-            }
-        }
+        property alias mx: ptrState.mx
+        readonly property alias ptr: ptrState.ptr
+        property alias ptrDirty: ptrState.ptrDirty
+        property alias tipSettle: ptrState.tipSettle
+        property alias pointerInBand: ptrState.pointerInBand
+        property alias pendingTipCell: ptrState.pendingTipCell
+        property alias tipCell: ptrState.tipCell
+        property alias tipCellData: ptrState.tipCellData
+        property alias tipAnchorX: ptrState.tipAnchorX
+        property alias tipAnchorY: ptrState.tipAnchorY
+        readonly property alias tipOn: ptrState.tipOn
+        property alias menuItem: ptrState.menuItem
+        property alias menuModel: ptrState.menuModel
+        property alias menuCell: ptrState.menuCell
+        property alias menuIconTop: ptrState.menuIconTop
+        property alias menuSyncActive: ptrState.menuSyncActive
+        property alias menuSettle: ptrState.menuSettle
+        property alias menuCx: ptrState.menuCx
+        readonly property alias menuOpen: ptrState.menuOpen
+        function scheduleTip(c) { ptrState.scheduleTip(c); }
+        function clearTip(c) { ptrState.clearTip(c); }
+        function syncTipAnchor() { ptrState.syncTipAnchor(); }
+        function wakeMenuSync() { ptrState.wakeMenuSync(); }
+        function syncMenu() { ptrState.syncMenu(); }
+
         property bool revealed: false
         property var stackItem: null
         property real stackCx: 0
-        property var menuItem: null
-        property var menuModel: []
-        onMenuItemChanged: {
-            if (menuItem === null) {
-                menuCell = null;
-                menuIconTop = -1;
-                menuSyncActive = false;
-            }
-        }
-        property Item menuCell: null
-        property real menuIconTop: -1
-        property bool menuSyncActive: false
-        property int menuSettle: 0
-        onMenuCellChanged: {
-            if (menuCell !== null) {
-                menuSettle = 3;
-                menuSyncActive = true;
-            } else {
-                menuSyncActive = false;
-            }
-        }
-        function wakeMenuSync() {
-            if (ui.menuOpen && ui.menuCell !== null) {
-                ui.menuSettle = 3;
-                ui.menuSyncActive = true;
-            }
-        }
-        function syncMenu() {
-            var c = menuCell;
-            if (!c || !c.iconImg) { menuSyncActive = false; return; }
-            var moved = false;
-            var p = c.mapToItem(ui, c.width / 2, 0);
-            if (Math.abs(p.x - menuCx) > 0.05) { menuCx = p.x; moved = true; }
-            var t = c.iconImg.mapToItem(ui, 0, 0).y;
-            if (Math.abs(t - menuIconTop) > 0.05) { menuIconTop = t; moved = true; }
-            if (menu.menuTailX < 0) { menu.updateMenuTail(); moved = true; }
-            if (moved || ui.strengthMoving) {
-                menuSettle = 2;
-            } else if (--menuSettle <= 0) {
-                menuSyncActive = false;
-            }
-        }
-        FrameAnimation { running: ui.menuOpen && ui.menuCell !== null && ui.menuSyncActive; onTriggered: ui.syncMenu() }
-        property real menuCx: 0
-        readonly property bool menuOpen: menuItem !== null
         readonly property bool wantsHide: win.dHideMode === "always"
             || (win.dHideMode === "smart" && host.busyMonitors[win.mon.name] === true)
-        property bool dragging: false
-        property int dragIndex: -1
-        property int dragTarget: -1
-        property string dragKey: ""
-        property bool dragTail: false
-        property real dragPressX: 0
-        property real dragDelta: 0
-        property real dragShiftW: 0
-        property bool justDragged: false
-        readonly property bool tearing: tearWin.tearing
-        function startTear(item, src, homeX, homeY, startX, startY) {
-            if (dragging) { dragTarget = dragIndex; endDrag(); }
-            menuItem = null;
-            tearWin.beginTear(item, src, homeX, homeY, startX, startY);
-        }
+        onWantsHideChanged: if (wantsHide && !hh.hovered && !dragging && !menuOpen && !fileDrag && !dragHover) revealed = false
 
-        function pinnedCount() {
-            var n = 0;
-            for (var i = 0; i < win.localItems.length; i++) {
-                var it = win.localItems[i];
-                if (it.kind === "app" && it.pinned && (!it.special || it.special === "apps")) n++;
-                else break;
-            }
-            return n;
+        DockDragController {
+            id: dragCtrl
+            dockWindow: win
+            dockUi: ui
+            host: win.host
+            dockRow: row
+            cellRepeater: rep
+            tearOverlay: tearWin
         }
-        function naturalCenter(i) {
-            var c = rep.itemAt(i);
-            return c ? row.mapToItem(ui, c.x + c.width / 2, 0).x : 0;
-        }
-        function beginDrag(index, key, pressX, shiftW) {
-            menuItem = null;
-            dragIndex = index;
-            dragTarget = index;
-            dragKey = key;
-            dragTail = index >= pinnedCount();
-            dragPressX = pressX;
-            dragDelta = 0;
-            dragShiftW = shiftW;
-            dragging = true;
-        }
-        function dragUpdate(absX) {
-            dragDelta = absX - dragPressX;
-            var center = naturalCenter(dragIndex) + dragDelta;
-            var P = pinnedCount(), t = 0;
-            for (var j = 0; j < P; j++) {
-                if (j === dragIndex) continue;
-                if (naturalCenter(j) < center) t++;
-            }
-            // from its default spot "Apps" only moves once it is dropped among the pinned icons
-            if (dragTail) { dragTarget = (t >= P) ? dragIndex : t; return; }
-            dragTarget = t;
-        }
-        function shiftFor(i) {
-            if (dragIndex < i && i <= dragTarget) return -dragShiftW;
-            if (dragTarget <= i && i < dragIndex) return dragShiftW;
-            return 0;
-        }
-        function endDrag() {
-            var from = dragIndex, to = dragTarget;
-            dragging = false;
-            dragKey = "";
-            dragIndex = -1;
-            dragTarget = -1;
-            dragTail = false;
-            dragDelta = 0;
-            justDragged = true;
-            Qt.callLater(function () { ui.justDragged = false; });
-            if (to !== from) host.reorderPinned(win.localItems, from, to);
-        }
+        property alias dragging: dragCtrl.dragging
+        property alias dragIndex: dragCtrl.dragIndex
+        property alias dragTarget: dragCtrl.dragTarget
+        property alias dragKey: dragCtrl.dragKey
+        property alias dragTail: dragCtrl.dragTail
+        property alias dragPressX: dragCtrl.dragPressX
+        property alias dragDelta: dragCtrl.dragDelta
+        property alias dragShiftW: dragCtrl.dragShiftW
+        property alias justDragged: dragCtrl.justDragged
+        readonly property bool tearing: tearWin.tearing
+        function startTear(item, src, homeX, homeY, startX, startY) { dragCtrl.startTear(item, src, homeX, homeY, startX, startY); }
+        function pinnedCount() { return dragCtrl.pinnedCount(); }
+        function naturalCenter(i) { return dragCtrl.naturalCenter(i); }
+        function beginDrag(index, key, pressX, shiftW) { dragCtrl.beginDrag(index, key, pressX, shiftW); }
+        function dragUpdate(absX) { dragCtrl.dragUpdate(absX); }
+        function shiftFor(i) { return dragCtrl.shiftFor(i); }
+        function endDrag() { dragCtrl.endDrag(); }
 
         property bool fileDrag: false
         property bool dragHover: false
         onFileDragChanged: win.recomputePinGap()
         Timer { id: fileDragEnd; interval: 60; onTriggered: { ui.fileDrag = false; ui.dragHover = false; hideTimer.restart(); } }
+
         function fileDragEnter(drag, xInUi) {
             drag.accept(Qt.CopyAction); // CopyAction only; Move would delete source files in the file manager.
             fileDragEnd.stop();
@@ -507,6 +335,7 @@ PanelWindow {
             hideTimer.restart();
             return ok;
         }
+
         readonly property bool tucked: wantsHide && !revealed && !menuOpen && !dragging && !tearing && !fileDrag && !dragHover
         readonly property real refLeft: (width - win.localTotalW0 - win.dDockPluginsRoom) / 2
         readonly property real activeTop: height - win.dMargin - win.dBgHeight
@@ -527,7 +356,7 @@ PanelWindow {
                 ui.ptr.x = pt.x;
                 ui.ptr.y = pt.y;
                 ui.ptrDirty = true;
-                var inBand = pt.y > ui.activeTop || (ui.menuOpen && pt.y > menu.y);
+                var inBand = pt.y > ui.activeTop || (ui.menuOpen && pt.y > menuWin.menuY);
                 if (inBand !== ui.pointerInBand) ui.pointerInBand = inBand;
                 if (ui.strength < 0.02) ui.mx = pt.x;
                 ui.wakeMenuSync();
@@ -548,6 +377,17 @@ PanelWindow {
             readonly property real hoverMaskW: Math.min(ui.width, Math.ceil((restDockW + (win.dEffMag - 1) * win.dIconSize * 3.2 + 16) / 64) * 64)
             readonly property real maskW: (hh.hovered || ui.strength > 0.01) ? hoverMaskW : restDockW
             readonly property bool dockVisible: dock.y < ui.height - 3
+            readonly property real restDockX: Math.max(0, (ui.width - restDockW) / 2)
+            readonly property real restDockH: win.dBgHeight + win.dMargin
+            function reportDockRect() {
+                if (win.host && win.mon && win.mon.name && ui.width > 0)
+                    win.host.setDockRect(win.mon.name, restDockX, Math.min(ui.width, restDockW), restDockH);
+            }
+            onRestDockXChanged: reportDockRect()
+            onRestDockWChanged: reportDockRect()
+            onRestDockHChanged: reportDockRect()
+            Component.onCompleted: reportDockRect()
+            Component.onDestruction: if (win.host && win.mon && win.mon.name) win.host.clearDockRect(win.mon.name)
             x: fullInput ? 0 : (ui.width - maskW) / 2
             width: fullInput ? ui.width : maskW
             y: fullInput ? 0 : (ui.tucked ? (dockVisible ? dockRestY : ui.height - 3) : ((hh.hovered || ui.fileDrag || ui.dragHover || ui.strength > 0.01) ? ui.activeTop : dockRestY))
@@ -597,219 +437,23 @@ PanelWindow {
                 spacing: win.dSpacing
                 height: win.dIconSize
                 anchors.horizontalCenter: parent.horizontalCenter
-                // leave room for the plugin strip on the right so the two
-                // rows never overlap inside the glass
+                // Leave room for the plugin strip on the right so the two rows never overlap inside the glass.
                 anchors.horizontalCenterOffset: -win.dDockPluginsRoom / 2 - win.pinGap / 2
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: host.bottomPad
 
                 Repeater {
                     id: rep
-                    model: dockModel
+                    model: listModel.model
 
-                    delegate: Item {
-                        id: cell
-                        required property var modelData          // ScriptModel value: { key }
-                        required property int index
-                        readonly property string key: modelData && modelData.key !== undefined ? String(modelData.key) : ""
-                        readonly property var cellData: win.localMap[key] || ({ kind: "sep", key: key, nA: 0, nS: 0 })
-                        readonly property bool isSep: cellData.kind === "sep"
-                        // spring-loading: a file held over an app opens it, so the file can be
-                        // dropped anywhere inside that app (not while it is over the pinned-paths gap)
-                        Timer {
-                            id: dropSpring
-                            interval: 550
-                            repeat: false
-                            onTriggered: if (!win.gapWanted) host.springApp(cell.cellData, win.mon.name)
-                        }
-                        readonly property bool canDrag: !isSep && cellData.kind === "app" && ((cellData.pinned === true && !cellData.special) || cellData.special === "apps")
-                        readonly property bool torn: ui.tearing && tearWin.tearItem && !isSep && tearWin.tearItem.key === cellData.key
-                        opacity: (torn ? 0.3 : (isDragged ? 0.92 : 1)) * (leavingCell ? appear : 1)
-                        Behavior on opacity {
-                            NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
-                        }
-                        readonly property bool isDragged: ui.dragging && cellData.key === ui.dragKey
-
-                        // 0 left of the drag-to-pin gap, 1 right of it. Only eases when the gap
-                        // moves under the pointer; when the gap first appears (pinGap still 0) it
-                        // snaps, so the shift is exactly win.pinGap and stays in step with the glass.
-                        property real pinSide: (win.pinGapIndex >= 0 && index >= win.pinGapIndex) ? 1 : 0
-                        Behavior on pinSide {
-                            enabled: win.pinGap > 0.5 && !host.pinDropCommit
-                            NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
-                        }
-                        readonly property real pinShift: pinSide * win.pinGap
-                        property real dx: {
-                            if (!ui.dragging) return 0;
-                            if (isSep && !ui.dragTail) return 0;
-                            if (isDragged) return ui.dragDelta;
-                            return ui.shiftFor(index);
-                        }
-                        Behavior on dx {
-                            enabled: !cell.isDragged
-                            NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
-                        }
-                        transform: Translate { x: cell.dx + cell.pinShift }
-                        z: isDragged ? 100 : 0
-
-                        readonly property Item iconImg: tileVisual.iconImg
-                        readonly property bool leavingCell: cellData.leaving === true
-                        property real appear: cellData.fresh ? 0 : 1
-                        Behavior on appear { NumberAnimation { duration: cell.leavingCell ? host.leaveMs : 320; easing.type: cell.leavingCell ? Easing.InOutCubic : Easing.OutCubic } }
-                        // a child timer, not Qt.callLater: the closure outlived the cell when the
-                        // dock rebuilt, which spammed "bounceStep is not a function"
-                        Timer {
-                            interval: 0; running: true; repeat: false
-                            onTriggered: { cell.appear = cell.leavingCell ? 0 : 1; tileVisual.bounceStep(); }
-                        }
-                        onLeavingCellChanged: appear = leavingCell ? 0 : 1
-                        enabled: !leavingCell
-
-                        readonly property real c0: cellData.nA * (win.dIconSize + win.dSpacing)
-                                                   + cellData.nS * (host.sepWidth + win.dSpacing)
-                                                   + (isSep ? host.sepWidth : win.dIconSize) / 2
-                        readonly property real s: {
-                            if (isSep || ui.strength <= 0.001) return 1;
-                            var dist = Math.abs(ui.mx - ui.refLeft - cell.c0);
-                            var R = win.dMagRadius;
-                            var f = dist < R ? 0.5 * (1 + Math.cos(Math.PI * dist / R)) : 0;
-                            return 1 + (win.dEffMag - 1) * f * ui.strength;
-                        }
-
-                        width: isSep ? host.sepWidth * appear : win.dIconSize * s * appear
-                        height: win.dIconSize
-
-                        DockTileVisual {
-                            id: tileVisual
-                            host: win.host
-                            mon: win.mon
-                            cellData: cell.cellData
-                            isSep: cell.isSep
-                            pressed: ma.pressed
-                            windowVisible: win.visible
-                            tucked: ui.tucked
-                            iconSize: win.dIconSize
-                            effMag: win.dEffMag
-                            magnification: win.dMagnification
-                            scaleFactor: cell.s
-                            appear: cell.appear
-                            strength: ui.strength
-                            showIndicators: win.dShowIndicators
-                            windowCapture: win.dWindowCapture
-                            bounceOnLaunch: win.dBounceOnLaunch
-                            iconTint: win.dIconTint
-                            iconTintColor: win.dIconTintColor
-                            iconTintStrength: win.dIconTintStrength
-                            surfaceX: ui.strength <= 0.01 ? (dock.x + row.x + cell.x) : 0
-                            surfaceY: ui.strength <= 0.01 ? (dock.y + row.y) : 0
-                        }
-
-                        Connections {
-                            target: ma
-                            function onContainsMouseChanged() {
-                                if (ma.containsMouse && !cell.isSep && !ma.pressed) {
-                                    ui.pendingTipCell = cell;
-                                    tipDwell.restart();
-                                } else {
-                                    ui.clearTip(cell);
-                                }
-                            }
-                            function onPressedChanged() { if (ma.pressed) ui.clearTip(cell); }
-                        }
-                        Component.onDestruction: ui.clearTip(cell)
-
-                        MouseArea {
-                            id: ma
-                            visible: !cell.isSep
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: -host.bottomPad
-                            width: cell.width
-                            height: tileVisual.iconHeight + host.bottomPad
-                            hoverEnabled: true
-                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-                            property real pressX: 0
-
-                            property real pressY: 0
-                            onPressed: mouse => {
-                                if (mouse.button === Qt.LeftButton) {
-                                    var pp = ma.mapToItem(ui, mouse.x, mouse.y);
-                                    pressX = pp.x; pressY = pp.y;
-                                }
-                            }
-                            onPositionChanged: mouse => {
-                                if (!(pressedButtons & Qt.LeftButton) || cell.isSep) return;
-                                var ap = ma.mapToItem(ui, mouse.x, mouse.y);
-                                // pulled up out of the Dock → tear the icon off (any app icon, pinned or running)
-                                if (ui.tearing) { tearWin.updatePosition(ap.x, ap.y); return; }
-                                if (pressY - ap.y > 56 && (cell.cellData.kind === "app" || cell.cellData.kind === "win") && !cell.cellData.special) {
-                                    var home = tileVisual.iconImg.mapToItem(ui, tileVisual.iconImg.width / 2, tileVisual.iconImg.height / 2);
-                                    ui.startTear(cell.cellData, host.cellIconSrc(cell.cellData), home.x, home.y, ap.x, ap.y);
-                                    return;
-                                }
-                                if (!cell.canDrag) return;
-                                var ax = ap.x;
-                                if (!ui.dragging) {
-                                    if (Math.abs(ax - pressX) < 8) return;
-                                    ui.beginDrag(cell.index, cell.cellData.key, pressX, cell.width + win.dSpacing);
-                                }
-                                if (cell.isDragged) ui.dragUpdate(ax);
-                            }
-                            onReleased: mouse => {
-                                if (ui.tearing) { tearWin.endTear(); return; }
-                                if (ui.dragging && cell.isDragged) ui.endDrag();
-                            }
-                            // wheel over an app icon cycles that app's windows; folders, Trash and apps pass the wheel on
-                            onWheel: wheel => { wheel.accepted = host.wheelCycle(cell.cellData, wheel, win.mon.name); }
-                            onClicked: mouse => {
-                                if (ui.justDragged) return;
-                                if (mouse.button === Qt.RightButton) {
-                                    ui.menuCx = cell.mapToItem(ui, cell.width / 2, 0).x;
-                                    ui.menuModel = host.menuFor(cell.cellData, win.mon.name);
-                                    ui.menuCell = cell;
-                                    ui.menuItem = cell.cellData;
-                                    ui.syncMenu();
-                                } else if (cell.cellData.kind === "file") {
-                                    host.openPinnedFile(cell.cellData.path);
-                                } else if (cell.cellData.kind === "folder") {
-                                    if (ui.stackItem && ui.stackItem.key === cell.cellData.key) { ui.stackItem = null; return; }
-                                    ui.stackCx = cell.mapToItem(ui, cell.width / 2, 0).x;
-                                    ui.stackItem = cell.cellData;
-                                    host.loadStack(cell.cellData.path);
-                                    if (host.bar) host.bar.playSound("pop", 0.5);
-                                } else {
-                                    host.activate(cell.cellData, mouse.button === Qt.MiddleButton, win.mon.name);
-                                }
-                            }
-                        }
-
-                        DropArea {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: -host.bottomPad
-                            width: cell.width
-                            height: tileVisual.iconHeight + host.bottomPad
-                            enabled: !cell.isSep && ((cell.cellData.kind === "app" && !cell.cellData.special) || cell.cellData.kind === "win")
-                            onEntered: drag => {
-                                if (drag.hasUrls) ui.fileDragEnter(drag, cell.mapToItem(ui, drag.x, 0).x);
-                                else ui.anyDragEnter(drag);
-                                dropSpring.restart();
-                            }
-                            onPositionChanged: drag => {
-                                fileDragEnd.stop();
-                                if (drag.hasUrls) win.fileDragX = cell.mapToItem(ui, drag.x, 0).x;
-                            }
-                            onExited: { dropSpring.stop(); fileDragEnd.restart(); }
-                            onDropped: drop => {
-                                dropSpring.stop();
-                                if (!drop.hasUrls) { drop.accepted = false; fileDragEnd.restart(); return; }
-                                drop.accept(Qt.CopyAction);   // never Move: the file manager would delete the source
-                                win.fileDragX = cell.mapToItem(ui, drop.x, 0).x;
-                                // over an app, outside the folders part: open the files with it
-                                if (!win.gapWanted) { fileDragEnd.restart(); host.openDroppedFiles(cell.cellData, drop.urls); }
-                                else ui.fileDropPin(drop);
-                            }
-                        }
+                    delegate: DockCell {
+                        dockWindow: win
+                        dockUi: ui
+                        host: win.host
+                        dockRow: row
+                        dockBar: dock
+                        tearOverlay: tearWin
+                        dragEndTimer: fileDragEnd
                     }
                 }
             }
@@ -868,6 +512,7 @@ PanelWindow {
                 host.loadStack(path);
             }
         }
+
         DockFolderStack {
             id: folderStack
             host: win.host
@@ -880,46 +525,11 @@ PanelWindow {
             onClose: ui.stackItem = null
         }
 
-        PanelWindow {
+        DockMenuOverlay {
             id: menuWin
-            screen: win.screenInfo
-            anchors { left: true; right: true; top: true; bottom: true }
-            color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
-            visible: ui.menuOpen || menu.opacity > 0
-            WlrLayershell.namespace: "lerp-dock"
-            WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-            mask: Region { item: ui.menuOpen ? menuScrim : null }
-
-            MouseArea {
-                id: menuScrim
-                anchors.fill: parent
-                enabled: ui.menuOpen
-                acceptedButtons: Qt.AllButtons
-                onPressed: ui.menuItem = null
-            }
-
-            Item {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: win.dWindowHeight
-
-                DockContextMenu {
-                    id: menu
-                    host: win.host
-                    open: ui.menuOpen
-                    menuModel: ui.menuModel
-                    menuCx: ui.menuCx
-                    menuIconTop: ui.menuIconTop
-                    panelWidth: ui.width
-                    fallbackY: ui.height - win.dMargin - win.dBgHeight - win.dIconSize * (win.dEffMag - 1)
-                    shadowDark: 0.20
-                    shadowLight: 0.18
-                    onDismissed: ui.menuItem = null
-                }
-            }
+            dockWindow: win
+            dockUi: ui
+            host: win.host
         }
     }
 }

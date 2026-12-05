@@ -42,7 +42,7 @@ else
   while IFS= read -r f; do
     rel=${f#../}
     case "$rel" in
-      LerpLock/Glyph.qml | Mac/components/BarGlyph.qml | Mac/ui/WGlyph.qml)
+      Mac/components/BarGlyph.qml | Mac/ui/WGlyph.qml)
         if [ -z "$QMLLINT" ]; then
           echo "warning: qmllint not found; $rel not syntax-checked" >&2
         elif ! $qml_timeout "$QMLLINT" "$f" >/dev/null 2>&1; then

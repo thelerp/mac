@@ -16,12 +16,16 @@ core_qml="$core_dir/qml/LerpCore"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/lerp-backend-privacy.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT INT TERM
 app="$tmp/app"
-mkdir -p "$app/LerpTestServices/lib" "$app/ui"
+mkdir -p "$app/LerpTestServices/lib" "$app/LerpTestServices/assets" "$app/ui"
 cp -R "$root/tests/qml-stubs-backend-privacy/." "$app/"
 # QtQuick is shadowed by a Timer-only module; QtQml is a dependency of the real
 # QtQuick module. The production file is untouched.
 awk '{ print } /^pragma Singleton$/ && !done { print "import QtQml"; done = 1 }' \
     "$core_qml/PrivacyService.qml" > "$app/LerpTestServices/PrivacyService.qml"
+awk '{ print } /^pragma Singleton$/ && !done { print "import QtQml"; done = 1 }' \
+    "$core_qml/Paths.qml" > "$app/LerpTestServices/Paths.qml"
+printf 'singleton Paths 1.0 Paths.qml\n' >> "$app/LerpTestServices/qmldir"
+cp "$core_qml/assets/lerp-recorder.sh" "$app/LerpTestServices/assets/"
 cp "$core_qml/lib/I18n.js" "$core_qml/lib/Recording.js" "$app/LerpTestServices/lib/"
 cp -R "$core_qml/lib/lang" "$app/LerpTestServices/lib/lang"
 cp "$root/tests/backend-privacy-smoke.qml" "$app/"
@@ -115,17 +119,17 @@ function run(argv, runtime, extra) {
 }
 function recorder(base, target, outputs, audio, multi) {
     const argv = base.slice();
-    argv[5] = target;
-    argv[6] = outputs;
-    argv[7] = audio;
-    argv[8] = multi;
+    argv[4] = target;
+    argv[5] = outputs;
+    argv[6] = audio;
+    argv[7] = multi;
     return argv;
 }
 function cleanup(base, target, code, expected) {
     const argv = base.slice();
-    argv[6] = target;
-    argv[7] = String(code);
-    argv[8] = String(expected);
+    argv[5] = target;
+    argv[6] = String(code);
+    argv[7] = String(expected);
     return argv;
 }
 function calls() {
@@ -423,7 +427,7 @@ function orphanScan(orphan) {
         env["LERP_FAKE_PS_PPID_" + init.pid] = "102";
         env["LERP_FAKE_PS_PPID_" + live.pid] = "103";
         resetLog(notifyLog);
-        const r = run(["/bin/sh", "-c", orphan, "lerp-recorder-orphans"], s.runtime, env);
+        const r = run(orphan, s.runtime, env);
         eq(r.status, 0, "the orphan scan exited non-zero");
         check(waitFor(() => !alive(systemd.pid)),
               "the orphan scan did not interrupt a systemd-owned recorder");
@@ -443,28 +447,45 @@ const singleCleanup = payload("qml: backend-privacy-shell: singleCleanup ");
 const multi = payload("qml: backend-privacy-shell: multi ");
 const multiCleanup = payload("qml: backend-privacy-shell: multiCleanup ");
 const orphan = payload("qml: backend-privacy-shell: orphan ");
-check(single.length >= 9 && singleCleanup.length >= 9,
+check(single.length >= 8 && singleCleanup.length >= 8,
       "the captured single recorder/cleanup commands are incomplete");
-check(multi.length >= 9 && multiCleanup.length >= 9,
+check(multi.length >= 8 && multiCleanup.length >= 8,
       "the captured multi recorder/cleanup commands are incomplete");
-check(typeof orphan === "string" && orphan.indexOf("pgrep -x wf-recorder") >= 0,
-      "the captured orphan script is incomplete");
+check(Array.isArray(orphan) && orphan.length >= 3 && orphan[2] === "orphans",
+      "the captured orphan command is incomplete");
+if (single.length >= 2 && fs.existsSync(single[1])) {
+    const scriptText = fs.readFileSync(single[1], "utf8");
+    check(scriptText.indexOf("setpriv --pdeathsig INT") >= 0,
+          "the recorder helper does not use setpriv --pdeathsig INT");
+    check(scriptText.indexOf("${XDG_RUNTIME_DIR:-/tmp}") >= 0,
+          "the recorder helper does not use the XDG runtime fallback");
+    check(scriptText.indexOf("eval ") < 0,
+          "the recorder helper must not use eval");
+    check(scriptText.indexOf("lerp-recorder.pid") >= 0,
+          "the recorder helper does not use the PID file");
+    check(scriptText.indexOf("pkill -INT -x wf-recorder") >= 0,
+          "the recorder helper has no pkill fallback");
+    check(scriptText.indexOf("pgrep -x wf-recorder") >= 0,
+          "the recorder helper has no orphan pgrep scan");
+} else {
+    check(false, "the captured recorder helper path does not exist");
+}
 
 function section(name, fn) {
     try { fn(); } catch (e) { check(false, name + ": " + e.message); }
 }
-if (single.length >= 9 && singleCleanup.length >= 9) {
+if (single.length >= 8 && singleCleanup.length >= 8) {
     section("single", () => singleSuccess(single, singleCleanup));
     section("missing-tool", () => missingTool(single, singleCleanup));
     section("unwritable", () => unwritable(single, singleCleanup));
     section("stale-pid", () => stalePid(single, singleCleanup));
 }
-if (multi.length >= 9 && multiCleanup.length >= 9) {
+if (multi.length >= 8 && multiCleanup.length >= 8) {
     section("multi", () => multiSuccess(multi, multiCleanup));
     section("multi-missing", () => multiMissing(multi, multiCleanup));
     section("plain-help", () => plainHelp(multi));
 }
-if (typeof orphan === "string" && orphan.indexOf("pgrep -x wf-recorder") >= 0)
+if (Array.isArray(orphan) && orphan.length >= 3 && orphan[2] === "orphans")
     section("orphan", () => orphanScan(orphan));
 
 if (bad) {

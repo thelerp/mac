@@ -3,11 +3,11 @@ import UI
 import Quickshell
 import LerpCore
 import "components"
+import "components/dock"
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import LerpFiles
-import LerpSystem
 import "components/DockCycle.js" as DockCycle
 
 Scope {
@@ -21,26 +21,19 @@ Scope {
     property var bar: hub ? hub.bar : null
     readonly property string userName: XdgDirs.userName
 
-    readonly property var displays: DisplayService.displays
     readonly property var monList: DisplayService.monList
     readonly property var pendingOut: DisplayService.pendingOut
-    readonly property var pendingPrev: DisplayService.pendingPrev
-    readonly property var pendingMode: DisplayService.pendingMode
     readonly property var pendingScale: DisplayService.pendingOut !== "" ? DisplayService.pendingScale : 0
     readonly property var revertLeft: DisplayService.revertLeft
     readonly property var monitorPrimary: DisplayService.monitorPrimary
 
-    function saveDisplays() { DisplayService.save(); }
     function refreshMons() { DisplayService.refresh(); }
-    function modeOf(m) { return DisplayService.modeOf(m); }
-    function applyMode(out, mode) { DisplayService.applyMode(out, mode); }
     function tryMode(out, mode) { DisplayService.tryMode(out, mode); }
     function tryPosition(out, pos) { DisplayService.tryPosition(out, pos); }
     function tryScale(out, scale) { DisplayService.tryScale(out, scale); }
     function setScale(out, scale) { DisplayService.setScale(out, scale); }
     function keepMode() { DisplayService.keepMode(); }
     function revertMode() { DisplayService.revertMode(); }
-    function applySavedModes() { DisplayService.applySavedModes(); }
     function setPrimary(name) { DisplayService.setPrimary(name); }
 
     readonly property var dockCfgCache: ({})
@@ -69,7 +62,6 @@ Scope {
     readonly property bool previewHold: hub ? !!hub.previewHold : false
 
     function setAppearance(mode) { AppearanceService.setAppearance(mode); }
-
     function setLook(k, v) { root[k] = v; var o = {}; o[k] = v; Settings.patch("bar", o); }
 
     property string monitor: ""
@@ -121,14 +113,7 @@ Scope {
         { name: "Graphite", c: "#8e8e93" }, { name: "White", c: "#ffffff" }, { name: "Black", c: "#1c1c1e" }
     ]
 
-    readonly property var defaultPinned: [
-        "org.gnome.Nautilus", "org.kde.dolphin", "thunar", "firefox", "zen", "chromium", "google-chrome",
-        "kitty", "com.mitchellh.ghostty", "Alacritty", "foot", "code", "discord", "spotify", "steam", "obsidian"
-    ]
-    property var pinned: defaultPinned
     property var pinnedFolders: []
-    property bool writingPins: false
-    property bool pinReloadPending: false
 
     readonly property real effMag: (magnificationEnabled && !root.reduceMotionPolicy) ? magnification : 1
     readonly property real labelK: Math.max(0.7, Math.min(2.2, iconSize / 52))
@@ -153,17 +138,15 @@ Scope {
     property var dockAppPrefix: []
     property var dockAppTail: []
     property var dockWins: ({})
-    property var winOwner: ({})
-    property var dockDropRects: ({})
-    property bool pinDragActive: false
-    property string pinDragScreen: ""
-    property real pinDragX: 0
-    property var pinDragEntry: null
-    property var pinDropIndexes: ({})
-    property bool pinDropCommit: false
-    property bool pinDropFull: false
 
-    Timer { id: pinDropFullTimer; interval: 320; repeat: false; onTriggered: root.pinDropFull = false }
+    function markLaunching(key) {
+        if (!key) return;
+        var next = ({});
+        for (var lk in launching) next[lk] = launching[lk];
+        next[key] = Date.now();
+        launching = next;
+        pruneTimer.restart();
+    }
 
     function openPrefs(pane) {
         if (!settingsEnabled) return;
@@ -176,129 +159,41 @@ Scope {
         Surfaces.openSettings(pane);
     }
 
-    function pinKey(v) { return String(v || "").replace(/\.desktop$/i, "").toLowerCase(); }
+    DockPinStore { id: pinStore; host: root }
+    readonly property alias defaultPinned: pinStore.defaultPinned
+    property alias pinned: pinStore.pinned
+    property alias writingPins: pinStore.writingPins
+    property alias pinReloadPending: pinStore.pinReloadPending
+    property alias dockDropRects: pinStore.dockDropRects
+    function pinKey(v) { return pinStore.pinKey(v); }
+    function dedupePins(list) { return pinStore.dedupePins(list); }
+    function pinEntry(id) { return pinStore.pinEntry(id); }
+    function canonicalPins(list) { return pinStore.canonicalPins(list); }
+    function persistPins(list) { pinStore.persistPins(list); }
+    function resetPins() { pinStore.resetPins(); }
+    function isPinned(id) { return pinStore.isPinned(id); }
+    function togglePin(item) { pinStore.togglePin(item); }
+    function setDockDropRect(name, rect) { pinStore.setDockDropRect(name, rect); }
+    function canPinAt(name, x, y) { return pinStore.canPinAt(name, x, y); }
+    function pinApp(entry, at) { return pinStore.pinApp(entry, at); }
+    function reorderPinned(source, from, to) { pinStore.reorderPinned(source, from, to); }
+    function resetAppsSlot() { pinStore.resetAppsSlot(); }
 
-    function dedupePins(list) {
-        var out = [], seen = ({}), arr = Array.isArray(list) ? list : [];
-        for (var i = 0; i < arr.length; i++) {
-            var raw = String(arr[i] || "");
-            if (!raw) continue;
-            var k = pinKey(raw);
-            if (seen[k]) continue;
-            seen[k] = true; out.push(raw);
-        }
-        return out;
-    }
-
-    function pinEntry(id) {
-        if (!id) return null;
-        var e = DesktopEntries.byId(String(id).replace(/\.desktop$/i, ""));
-        if (e) return e;
-        var key = pinKey(id), vals = DesktopEntries.applications ? DesktopEntries.applications.values : [];
-        for (var i = 0; i < vals.length; i++) if (vals[i] && pinKey(vals[i].id) === key) return vals[i];
-        return null;
-    }
-
-    function canonicalPins(list) {
-        var out = [], arr = Array.isArray(list) ? list : [];
-        for (var i = 0; i < arr.length; i++) {
-            var raw = String(arr[i] || "");
-            if (raw === "") continue;
-            if (pinKey(raw) === "__apps") { out.push("__apps"); continue; }
-            var e = pinEntry(raw);
-            out.push(e && e.id ? e.id : raw);
-        }
-        return dedupePins(out);
-    }
-
-    function persistPins(list) {
-        var out = canonicalPins(list);
-        var json = JSON.stringify(out, null, 2);
-        pinned = out;
-        writingPins = true;
-        pinWriteTimer.restart();
-        store.setText(json);
-        rebuild();
-    }
-
-    function resetPins() { persistPins(defaultPinned); }
-
-    function isPinned(id) {
-        if (!id) return false;
-        var target = pinKey(id), arr = Array.isArray(pinned) ? pinned : [];
-        for (var i = 0; i < arr.length; i++) if (pinKey(arr[i]) === target) return true;
-        return false;
-    }
-
-    function togglePin(item) {
-        if (!item) return;
-        var key = item.key !== undefined ? item.key : item.id;
-        var id = (item.entry && item.entry.id) ? item.entry.id : item.id;
-        var target = pinKey(key), arr = Array.isArray(pinned) ? pinned : [], out = [], found = false;
-        for (var i = 0; i < arr.length; i++) {
-            if (pinKey(arr[i]) === target) { found = true; continue; }
-            out.push(arr[i]);
-        }
-        if (!found && id) out.push(id);
-        persistPins(out);
-    }
-
-    function setDockDropRect(name, rect) {
-        var next = ({});
-        for (var k in dockDropRects) next[k] = dockDropRects[k];
-        if (rect) next[name || ""] = rect; else delete next[name || ""];
-        dockDropRects = next;
-    }
-
-    function canPinAt(name, x, y) {
-        var r = dockDropRects ? dockDropRects[name || ""] : null;
-        return r ? (x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height) : false;
-    }
-
-    function pinApp(entry, at) {
-        if (!entry || !entry.id) return false;
-        var target = pinKey(entry.id), out = Array.isArray(pinned) ? pinned.slice() : [], have = false;
-        for (var i = 0; i < out.length; i++) if (pinKey(out[i]) === target) { have = true; break; }
-        if (!have) {
-            var pos = (at === undefined || at === null) ? out.length : Math.max(0, Math.min(out.length, at));
-            out.splice(pos, 0, entry.id);
-            persistPins(out);
-        }
-        return true;
-    }
-
-    function beginPinDrag(screenName, globalX, entry) { pinDragActive = true; pinDragScreen = screenName || ""; pinDragX = globalX; pinDragEntry = entry; }
-    function updatePinDrag(screenName, globalX) { if (pinDragActive && pinDragScreen === screenName) pinDragX = globalX; }
-    function setPinDropIndex(screenName, idx) { var next = pinDropIndexes; next[screenName] = idx; pinDropIndexes = next; }
-
-    function dropPin(screenName) {
-        if (!pinDragActive || pinDragScreen !== screenName) return false;
-        var at = pinDropIndexes[screenName], entry = pinDragEntry;
-        pinDropCommit = true; pinDropFull = true; pinDropFullTimer.restart();
-        pinDragActive = false; pinDragScreen = ""; pinDragX = 0; pinDragEntry = null;
-        var ok = entry ? pinApp(entry, at) : false;
-        rebuild(); pinDropCommit = false;
-        return ok;
-    }
-
-    function clearPinDrag(defer) { pinDropCommit = defer === true; pinDragActive = false; pinDragScreen = ""; pinDragX = 0; pinDragEntry = null; }
-
-    function launchDesktopEntry(entry) {
-        if (!entry) return;
-        if (entry.execute) { entry.execute(); return; }
-        var cmd = entry.command || [];
-        if (cmd.length > 0) {
-            var argv = [];
-            for (var i = 0; i < cmd.length; i++) {
-                var tok = String(cmd[i]);
-                if (/^%[fFuUick]$/.test(tok)) continue;
-                tok = tok.replace(/%[fFuUick]/g, "").trim();
-                if (tok) argv.push(tok);
-            }
-            if (argv.length > 0) { Quickshell.execDetached(argv); return; }
-        }
-        if (entry.id) Quickshell.execDetached(["gtk-launch", entry.id]);
-    }
+    DockPinDragState { id: pinDrag; host: root }
+    property alias pinDragActive: pinDrag.pinDragActive
+    property alias pinDragScreen: pinDrag.pinDragScreen
+    property alias pinDragX: pinDrag.pinDragX
+    property alias pinDragEntry: pinDrag.pinDragEntry
+    property alias pinDropIndexes: pinDrag.pinDropIndexes
+    property alias pinDropCommit: pinDrag.pinDropCommit
+    property alias pinDropFull: pinDrag.pinDropFull
+    function beginPinDrag(screenName, globalX, entry) { pinDrag.beginPinDrag(screenName, globalX, entry); }
+    function updatePinDrag(screenName, globalX) { pinDrag.updatePinDrag(screenName, globalX); }
+    function setPinDropIndex(screenName, idx) { pinDrag.setPinDropIndex(screenName, idx); }
+    function dropPin(screenName) { return pinDrag.dropPin(screenName); }
+    function clearPinDrag(defer) { pinDrag.clearPinDrag(defer); }
+    function beginDropCommit() { pinDrag.beginDropCommit(); }
+    function endDropCommit() { pinDrag.endDropCommit(); }
 
     function raiseWindow(tl) {
         if (!tl) return;
@@ -387,71 +282,6 @@ Scope {
         }
     }
 
-    function reorderPinned(source, from, to) {
-        if (to === undefined) { to = from; from = source; source = items; }
-        var vis = [];
-        for (var i = 0; i < source.length; i++) {
-            var it = source[i];
-            if (it && it.kind === "app" && it.pinned && (!it.special || it.special === "apps")) vis.push(it);
-            else break;
-        }
-        if (from < 0) return;
-        if (from >= vis.length) {
-            var ai = source[from];
-            if (!ai || ai.special !== "apps") return;
-            vis.splice(Math.max(0, Math.min(to, vis.length)), 0, ai);
-        } else {
-            vis.splice(Math.max(0, Math.min(to, vis.length)), 0, vis.splice(from, 1)[0]);
-        }
-        var out = [], have = ({});
-        for (var v = 0; v < vis.length; v++) { out.push(vis[v].special === "apps" ? "__apps" : vis[v].entry.id); have[pinKey(vis[v].key)] = true; }
-        for (var p = 0; p < pinned.length; p++) if (!have[pinKey(pinned[p])]) out.push(pinned[p]);
-        persistPins(dedupePins(out));
-    }
-
-    function resetAppsSlot() {
-        var out = [];
-        for (var i = 0; i < pinned.length; i++) if (pinKey(pinned[i]) !== "__apps") out.push(pinned[i]);
-        persistPins(out);
-    }
-
-    Timer {
-        id: pinWriteTimer; interval: 1000; repeat: false
-        onTriggered: { root.writingPins = false; if (root.pinReloadPending) { root.pinReloadPending = false; pinReloadSoon.restart(); } }
-    }
-    Timer { id: pinReloadSoon; interval: 60; repeat: false; onTriggered: store.reload() }
-
-    function resetSettings() {
-        dockEnabled = true; settingsEnabled = true; desktopIcons = true; desktopIconSize = 64;
-        monitor = ""; iconSize = 52; magnification = 1.7; magnificationEnabled = true;
-        spacing = 6; margin = 6; cornerRadius = 18; accent = "#0A84FF"; fontFamily = "Inter";
-        hideMode = "smart"; hideDelay = 450; showTrash = true; showLabels = true;
-        showIndicators = true; bounceOnLaunch = true; showThumbs = true; windowCapture = true;
-        iconTint = false; iconTintColor = "#0a84ff"; iconTintStrength = 1.0; pinnedFolders = [];
-
-        if (bar) {
-            bar.resetSettings();
-            WallpaperService.appearance = "auto"; bar.notifSetDnd(false); DesktopToolsService.setNightOn(false); bar.setKeepAwake(false);
-        }
-        Settings.patch("bar", {
-            uiSounds: true, lockArtBackground: true,
-            lockClockStyle: "glass", lockClockFont: "rounded", lockClockWeight: 680,
-            lockClockMaterial: "glass", lockClockIntensity: 0.6, lockClockDate: "long",
-            gamingMode: false, gamingAuto: true,
-            kbRepeatRate: 35, kbRepeatDelay: 250, mouseSens: 0, mouseNatural: false,
-            tpNatural: true, tpTap: true, tpDwt: true, tpScroll: 0.7,
-            tpClickfinger: true, tpTapAndDrag: true, tpDragLock: 0,
-            tpThreeFingerDrag: false, tpDisableOnMouse: false,
-            tpSwipeDistance: 700, tpSwipeInvert: false, tpThreeFingerTap: "middle",
-            tpGestureSpaces: true, tpGestureMissionControl: true, tpGestureAppExpose: true,
-            tpGestureSwitcher: true, tpGestureVolume: true, tpGestureAppsGrid: true,
-            tpGestureShowDesktop: true, tpGestureNotifications: true
-        });
-        Quickshell.execDetached(["rm", "-f", Paths.config("lerp/lock/settings.json")]);
-        Settings.reset("glass");
-        saveSettings();
-    }
-
     readonly property string settingsSig: [
         dockEnabled, settingsEnabled, desktopIcons, desktopIconSize, iconSize, magnification, magnificationEnabled,
         spacing, margin, cornerRadius, String(accent), fontFamily, hideMode, hideDelay, monitor, showTrash,
@@ -530,253 +360,46 @@ Scope {
     readonly property string appsIconPath: Paths.asset("apps-dock.svg")
     readonly property string logoPath: Paths.asset("lerp-logo.svg")
 
-    function isShellApp(appId) { return appId === "org.quickshell"; }
-
-    function lookup(appId) { return AppHelpers.lookup(appId); }
-
-    function keyOf(appId) { var e = lookup(appId); return (e ? e.id : appId).toLowerCase(); }
-
-    property var winIdList: []
-    property int winIdNext: 1
-
-    function winIdFor(tl) {
-        for (var i = 0; i < winIdList.length; i++) if (winIdList[i].tl === tl) return winIdList[i].id;
-        var id = winIdNext++; winIdList.push({ tl: tl, id: id, born: Date.now() });
-        return id;
-    }
-
-    function winAge(tl) {
-        for (var i = 0; i < winIdList.length; i++) if (winIdList[i].tl === tl) return Date.now() - winIdList[i].born;
-        return 0;
-    }
-
-    Timer { id: youngWin; interval: 250; repeat: false; onTriggered: root.rebuild() }
-
-    function iconSrc(icon, logicalPx) {
-        var px = Math.max(16, Math.round((logicalPx || iconSize) * uiS));
-        if (icon) {
-            var s = Icons.src(icon, px);
-            if (s) return s;
-            if (icon === "view-app-grid" && appsIconPath) return appsIconPath;
-        }
-        return Icons.src("application-x-executable", px) || "image://icon/application-x-executable";
-    }
-
-    function cellIconSrc(it, logicalPx) {
-        if (!it) return iconSrc("", logicalPx);
-        if (it.special === "trash") return iconSrc(root.trashFull ? "user-trash-full" : "user-trash", logicalPx);
-        return it.iconPath ? it.iconPath : iconSrc(it.icon, logicalPx);
-    }
-
     readonly property bool trashFull: Trash.full
     function trashCheck() { Trash.refresh(); }
     function emptyTrash() { if (Trash.empty()) AppHelpers.playSound("trash", 0.8); }
 
-    property int windowTick: 0
-    Timer { id: tickDebounce; interval: 120; repeat: false; onTriggered: root.windowTick++ }
+    DockWindowController { id: winCtrl; host: root }
+    property alias winIdList: winCtrl.winIdList
+    property alias winIdNext: winCtrl.winIdNext
+    property alias windowTick: winCtrl.windowTick
+    function scheduleWindowTick() { winCtrl.scheduleWindowTick(); }
+    function isShellApp(appId) { return winCtrl.isShellApp(appId); }
+    function lookup(appId) { return winCtrl.lookup(appId); }
+    function keyOf(appId) { return winCtrl.keyOf(appId); }
+    function winIdFor(tl) { return winCtrl.winIdFor(tl); }
+    function winAge(tl) { return winCtrl.winAge(tl); }
+    function iconSrc(icon, logicalPx) { return winCtrl.iconSrc(icon, logicalPx); }
+    function cellIconSrc(it, logicalPx) { return winCtrl.cellIconSrc(it, logicalPx); }
+    function appOf(tl) { return winCtrl.appOf(tl); }
+    function hyprFor(tl) { return winCtrl.hyprFor(tl); }
+    function windowsFor(key) { return winCtrl.windowsFor(key); }
+    function focusOrToggleWindow(tl) { winCtrl.focusOrToggleWindow(tl); }
+    function launchDesktopEntry(entry) { winCtrl.launchDesktopEntry(entry); }
+    function activate(item, forceNew, screenName) { winCtrl.activate(item, forceNew, screenName); }
+    function menuFor(item, screenName) { return winCtrl.menuFor(item, screenName); }
 
-    function appOf(tl) {
-        return tl ? (tl.appId || "") : "";
-    }
-
-    function hyprFor(tl) {
-        if (!tl || !Hyprland.toplevels) return null;
-        var list = Hyprland.toplevels.values || [];
-        for (var i = 0; i < list.length; i++) if (list[i] && list[i].wayland === tl) return list[i];
-        return null;
-    }
-
-    function windowsFor(key) {
-        var k = keyOf(key);
-        if (!k || !ToplevelManager.toplevels) return [];
-        var out = [], tls = ToplevelManager.toplevels.values || [];
-        for (var i = 0; i < tls.length; i++) if (tls[i] && keyOf(appOf(tls[i])) === k) out.push(tls[i]);
-        return out;
-    }
-
-    function focusOrToggleWindow(tl) {
-        if (!tl) return;
-        var h = hyprFor(tl), addr = h && h.address ? String(h.address) : "";
-        if (addr) {
-            if (addr.indexOf("0x") !== 0) addr = "0x" + addr;
-            Quickshell.execDetached([Paths.bin("dock-app-click"), addr]);
-        } else if (tl.activate) tl.activate();
-    }
-
-    function activate(item, forceNew, screenName) {
-        if (!item) return;
-        if (item.kind === "win") { if (item.tl) focusOrToggleWindow(item.tl); return; }
-        if (item.special === "apps") { if (bar && bar.spotOpen) bar.spotOpen("apps"); return; }
-        if (item.special === "trash") {
-            Quickshell.execDetached(["sh", "-c",
-                "for fm in dolphin nautilus thunar nemo pcmanfm-qt; do command -v \"$fm\" >/dev/null 2>&1 || continue; " +
-                "if [ \"$fm\" = dolphin ]; then exec dolphin trash:/; else exec \"$fm\" trash:///; fi; done; exec xdg-open trash:///"]);
-            return;
-        }
-        if (item.kind === "folder") { Surfaces.openFiles(item.path); return; }
-        if (item.kind === "file") { openPinnedFile(item.path); return; }
-
-        if (!forceNew) {
-            var inApp = windowsFor(item.key);
-            var wins = orderWindows(inApp, screenName);
-            if (wins.length > 0) {
-                var current = -1;
-                for (var ci = 0; ci < inApp.length; ci++) if (inApp[ci] && inApp[ci].activated) { current = ci; break; }
-                if (inApp.length > 1 && current >= 0) {
-                    var nextWin = inApp[(current + 1) % inApp.length], hn = hyprFor(nextWin);
-                    if (hn) { Quickshell.execDetached(["sh", Paths.bin("dock-app-click"), item.key || "", "0x" + String(hn.address).replace(/^0x/, "")]); return; }
-                    if (nextWin.activate) { nextWin.activate(); return; }
-                }
-                var hw = hyprFor(wins[0]);
-                if (hw) { Quickshell.execDetached(["sh", Paths.bin("dock-app-click"), item.key || "", "0x" + String(hw.address).replace(/^0x/, "")]); return; }
-                wins[0].activate();
-                return;
-            }
-        }
-
-        var next = ({});
-        for (var lk in launching) next[lk] = launching[lk];
-        next[item.key] = Date.now(); launching = next; pruneTimer.restart();
-
-        var fresh = lookup(item.entry && item.entry.id ? item.entry.id : item.key) || item.entry;
-        if (fresh) launchDesktopEntry(fresh);
-        else if (item.key) Quickshell.execDetached(["gtk-launch", item.key]);
-    }
-
-    function menuFor(item, screenName) {
-        var m = [];
-        if (!item) return m;
-        var prefsEntry = { kind: "item", label: I18n.tr("Settings\u2026"), run: function () { root.openPrefs(); } };
-        if (item.kind === "folder") {
-            m.push({ kind: "item", label: I18n.tr("Open"), run: function () { Surfaces.openFiles(item.path); } });
-            m.push({ kind: "item", label: I18n.tr("Remove from Dock"), run: function () { root.unpinFolder(item.path); } });
-            m.push({ kind: "sep" }); m.push(prefsEntry); return m;
-        }
-        if (item.kind === "file") {
-            m.push({ kind: "item", label: I18n.tr("Open"), run: function () { root.openPinnedFile(item.path); } });
-            m.push({ kind: "item", label: I18n.tr("Show in Files"), run: function () { Surfaces.openFiles(item.path.replace(/\/[^\/]*$/, "") || "/"); } });
-            m.push({ kind: "item", label: I18n.tr("Remove from Dock"), run: function () { root.unpinFolder(item.path); } });
-            m.push({ kind: "sep" }); m.push(prefsEntry); return m;
-        }
-        if (item.kind === "win") {
-            m.push({ kind: "item", label: I18n.tr("Show"), run: function () { activate(item, false, screenName); } });
-            m.push({ kind: "item", label: I18n.tr("Close"), run: function () {
-                var t = item.tl; if (!t) return;
-                if (root.hub) root.hub.closeQuietly(function () { if (t) t.close(); }); else t.close();
-            } });
-            m.push({ kind: "sep" }); m.push(prefsEntry); return m;
-        }
-        if (item.special === "apps") {
-            m.push({ kind: "item", label: I18n.tr("Open"), run: function () { activate(item, false, screenName); } });
-            if (item.pinned) m.push({ kind: "item", label: I18n.tr("Reset Position"), run: function () { resetAppsSlot(); } });
-            m.push({ kind: "sep" }); m.push(prefsEntry); return m;
-        }
-        if (item.special === "trash") {
-            m.push({ kind: "item", label: I18n.tr("Open"), run: function () { activate(item, false, screenName); } });
-            m.push({ kind: "item", label: I18n.tr("Empty Trash"), confirm: true, disabled: !trashFull, run: function () { root.emptyTrash(); } });
-            m.push({ kind: "sep" }); m.push(prefsEntry); return m;
-        }
-
-        var wins = orderWindows(windowsFor(item.key), screenName);
-        if (wins.length > 0) {
-            for (var i = 0; i < wins.length && i < 8; i++) {
-                (function (w) {
-                    var title = (w.title && w.title.length > 0) ? w.title : item.name;
-                    m.push({ kind: "item", label: (w.activated ? "\u2713  " : "") + title, run: function () { w.activate(); } });
-                })(wins[i]);
-            }
-            m.push({ kind: "sep" });
-        }
-        if (item.entry) {
-            m.push({ kind: "item", label: item.pinned ? I18n.tr("Remove from Dock") : I18n.tr("Keep in Dock"), run: function () { togglePin(item); } });
-            m.push({ kind: "item", label: wins.length > 0 ? I18n.tr("New Window") : I18n.tr("Open"), run: function () { activate(item, true, screenName); } });
-        }
-        if (wins.length > 0) {
-            m.push({ kind: "sep" });
-            m.push({ kind: "item", label: I18n.tr("Quit"), run: function () {
-                var ws = windowsFor(item.key);
-                var closeAll = function () { for (var j = 0; j < ws.length; j++) { try { if (ws[j]) ws[j].close(); } catch (err) {} } };
-                if (root.hub) root.hub.closeQuietly(closeAll); else closeAll();
-            } });
-        }
-        m.push({ kind: "sep" }); m.push(prefsEntry);
-        return m;
-    }
-
-    function monitorSnapshot(name) {
-        var list = Array.isArray(monData) ? monData : [];
-        for (var i = 0; i < list.length; i++) if (list[i] && list[i].name === name) return list[i];
-        return null;
-    }
-
-    function screenForName(name) {
-        var list = Quickshell.screens || [];
-        for (var i = 0; i < list.length; i++) if (list[i] && list[i].name === name) return list[i];
-        return null;
-    }
-
-    function previewWorkspaceId(name) {
-        var scr = screenForName(name);
-        if (scr && Hyprland.monitorFor) {
-            var hm = Hyprland.monitorFor(scr);
-            if (hm && hm.activeWorkspace && hm.activeWorkspace.id !== undefined) return hm.activeWorkspace.id;
-        }
-        var snap = monitorSnapshot(name);
-        return (snap && snap.activeWorkspace && snap.activeWorkspace.id !== undefined) ? snap.activeWorkspace.id : -1;
-    }
-
-    function activeWorkspaceIds(name) {
-        var ids = [], scr = screenForName(name);
-        if (scr && Hyprland.monitorFor) {
-            var hm = Hyprland.monitorFor(scr);
-            if (hm) {
-                if (hm.activeWorkspace && hm.activeWorkspace.id > 0) ids.push(hm.activeWorkspace.id);
-                if (hm.specialWorkspace && hm.specialWorkspace.id > 0 && ids.indexOf(hm.specialWorkspace.id) < 0) ids.push(hm.specialWorkspace.id);
-            }
-        }
-        var snap = monitorSnapshot(name);
-        if (snap) {
-            if (snap.activeWorkspace && snap.activeWorkspace.id > 0 && ids.indexOf(snap.activeWorkspace.id) < 0) ids.push(snap.activeWorkspace.id);
-            if (snap.specialWorkspace && snap.specialWorkspace.id > 0 && ids.indexOf(snap.specialWorkspace.id) < 0) ids.push(snap.specialWorkspace.id);
-        }
-        return ids;
-    }
-
-    function workspaceIdOf(tl) {
-        var h = hyprFor(tl), ws = h && h.lastIpcObject ? h.lastIpcObject.workspace : null;
-        return (ws && ws.id !== undefined) ? ws.id : -1;
-    }
-
-    function monitorNameOf(tl) {
-        var wsId = workspaceIdOf(tl);
-        if (wsId > 0 && winOwner && winOwner[wsId] !== undefined) return winOwner[wsId];
-        var h = hyprFor(tl);
-        if (h && h.monitor && h.monitor.name) return h.monitor.name;
-        var monId = h && h.lastIpcObject ? h.lastIpcObject.monitor : undefined;
-        if (monId !== undefined) {
-            var list = Array.isArray(monData) ? monData : [];
-            for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === monId) return list[i].name || "";
-        }
-        return "";
-    }
-
-    function orderWindows(wins, screenName) {
-        if (!Array.isArray(wins) || wins.length <= 1) return wins ? wins.slice() : [];
-        var wsIds = screenName ? activeWorkspaceIds(screenName) : [], copy = wins.slice();
-        copy.sort(function(a, b) {
-            var aWs = wsIds.indexOf(workspaceIdOf(a)) >= 0 ? 1 : 0, bWs = wsIds.indexOf(workspaceIdOf(b)) >= 0 ? 1 : 0;
-            if (aWs !== bWs) return bWs - aWs;
-            var aMon = (screenName && monitorNameOf(a) === screenName) ? 1 : 0, bMon = (screenName && monitorNameOf(b) === screenName) ? 1 : 0;
-            if (aMon !== bMon) return bMon - aMon;
-            return ((b && b.activated) ? 1 : 0) - ((a && a.activated) ? 1 : 0);
-        });
-        return copy;
-    }
-
-    function preferredWindow(key, screenName) {
-        var wins = orderWindows(windowsFor(key), screenName);
-        return wins.length > 0 ? wins[0] : null;
-    }
+    DockMonitorTracker { id: monitorTracker; host: root }
+    property alias busyMonitors: monitorTracker.busyMonitors
+    property alias monData: monitorTracker.monData
+    property alias winOwner: monitorTracker.winOwner
+    function refreshBusy() { monitorTracker.refreshBusy(); }
+    function computeBusy(clients) { monitorTracker.computeBusy(clients); }
+    function setDockRect(monName, x, w, h) { monitorTracker.setDockRect(monName, x, w, h); }
+    function clearDockRect(monName) { monitorTracker.clearDockRect(monName); }
+    function monitorSnapshot(name) { return monitorTracker.monitorSnapshot(name); }
+    function screenForName(name) { return monitorTracker.screenForName(name); }
+    function previewWorkspaceId(name) { return monitorTracker.previewWorkspaceId(name); }
+    function activeWorkspaceIds(name) { return monitorTracker.activeWorkspaceIds(name); }
+    function workspaceIdOf(tl) { return monitorTracker.workspaceIdOf(tl); }
+    function monitorNameOf(tl) { return monitorTracker.monitorNameOf(tl); }
+    function orderWindows(wins, screenName) { return monitorTracker.orderWindows(wins, screenName); }
+    function preferredWindow(key, screenName) { return monitorTracker.preferredWindow(key, screenName); }
 
     property var wheelAcc: DockCycle.wheelState()
 
@@ -810,42 +433,19 @@ Scope {
     }
 
     signal stackRequest(string path)
-    property string stackPath: ""
-    property var stackFiles: []
 
-    Process {
-        id: stackProc
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var out = [], lines = text.split("\n");
-                for (var i = 0; i < lines.length; i++) {
-                    if (lines[i].length < 2) continue;
-                    var tag = lines[i].charAt(0), name = lines[i].substring(1);
-                    out.push({ name: name, path: root.stackPath + "/" + name, isDir: tag === "d", isImage: tag === "i" });
-                }
-                root.stackFiles = out;
-            }
-        }
-    }
-
-    function loadStack(path) {
-        if (!path) return;
-        stackPath = path; stackFiles = []; stackProc.running = false;
-        stackProc.command = [
-            "sh", "-c",
-            'for f in "$1"/*; do [ -e "$f" ] || continue; n=${f##*/}; case "$n" in .*) continue;; esac; '
-            + 'if [ -d "$f" ]; then printf "d%s\\n" "$n"; else case "$n" in '
-            + '*.png|*.jpg|*.jpeg|*.webp|*.gif|*.bmp|*.svg) printf "i%s\\n" "$n";; '
-            + '*) printf "f%s\\n" "$n";; esac; fi; done | head -12',
-            "sh", path
-        ];
-        stackProc.running = true;
-    }
-
-    function pinFolder(p) {
-        p = String(p || "").replace(/^~(?=\/)/, Quickshell.env("HOME"));
-        if (p !== "" && pinnedFolders.indexOf(p) < 0) pinnedFolders = pinnedFolders.concat([p]);
-    }
+    DockFolderStore { id: folderStore; host: root }
+    property alias stackPath: folderStore.stackPath
+    property alias stackFiles: folderStore.stackFiles
+    property alias pinnedPathInfo: folderStore.pinnedPathInfo
+    function loadStack(path) { folderStore.loadStack(path); }
+    function pinFolder(p) { folderStore.pinFolder(p); }
+    function unpinFolder(p) { folderStore.unpinFolder(p); }
+    function openPinnedFile(p) { folderStore.openPinnedFile(p); }
+    function probePinnedPaths() { folderStore.probePinnedPaths(); }
+    function probeDragUrls(urls) { folderStore.probeDragUrls(urls); }
+    function typeIcon(icon, generic) { return folderStore.typeIcon(icon, generic); }
+    function pickFolderToPin(cb) { folderStore.pickFolderToPin(cb); }
 
     function urlToPath(u) {
         var s = String(u || "");
@@ -871,141 +471,21 @@ Scope {
         return pinnedAny;
     }
 
-    function openPinnedFile(p) { if (p) Quickshell.execDetached(["xdg-open", String(p)]); }
-
-    property var pinnedPathInfo: ({})
-    function beginDropCommit() { pinDropCommit = true; pinDropFull = true; pinDropFullTimer.restart(); }
-    function endDropCommit() { rebuild(); pinDropCommit = false; }
-
     function describePath(p) {
         var o = PathInfo.info(p);
         if (o.kind === "f" && !o.thumb) PathInfo.requestThumbnail(p);
         return { kind: o.kind, icon: o.kind !== "f" ? "folder" : (o.thumb ? o.thumb : typeIcon(o.icon, o.genericIcon)) };
     }
 
-    function probePinnedPaths() {
-        var info = ({});
-        for (var i = 0; i < pinnedFolders.length; i++) info[pinnedFolders[i]] = describePath(pinnedFolders[i]);
-        pinnedPathInfo = info;
-    }
-
-    function probeDragUrls(urls) {
-        var m = ({});
-        for (var k in pinnedPathInfo) m[k] = pinnedPathInfo[k];
-        for (var i = 0; i < urls.length; i++) { var p = urlToPath(urls[i]); if (p !== "") m[p] = describePath(p); }
-        pinnedPathInfo = m;
-    }
-
-    function typeIcon(icon, generic) { return icon || generic || "text-x-generic"; }
-
     Connections {
         target: PathInfo
-        function onThumbnailReady(path, thumb) {
-            if (!root.pinnedPathInfo[path]) return;
-            var next = ({});
-            for (var k in root.pinnedPathInfo) next[k] = root.pinnedPathInfo[k];
-            next[path] = { kind: "f", icon: thumb };
-            root.pinnedPathInfo = next; root.rebuild();
-        }
+        function onThumbnailReady(path, thumb) { folderStore.applyThumbnailReady(path, thumb); }
     }
-
-    function unpinFolder(p) {
-        if (!p) return;
-        var clean = String(p).replace(/\/+$/, "") || "/", arr = Array.isArray(pinnedFolders) ? pinnedFolders : [], out = [];
-        for (var i = 0; i < arr.length; i++) {
-            var c = String(arr[i]).replace(/\/+$/, "") || "/";
-            if (c !== clean && arr[i] !== p) out.push(arr[i]);
-        }
-        pinnedFolders = out; rebuild();
-    }
-
-    FolderPicker {
-        id: folderPick
-        onPicked: p => root.pinFolder(p)
-    }
-
-    function pickFolderToPin(cb) { folderPick.pick(cb); }
 
     function rebuild() {
-        var tls = ToplevelManager.toplevels ? ToplevelManager.toplevels.values : [];
-        var running = ({}), runOrder = [];
-        for (var ti = 0; ti < tls.length; ti++) {
-            var appId = appOf(tls[ti]);
-            if (!appId) continue;
-            var rk = keyOf(appId);
-            if (!running[rk]) { running[rk] = true; runOrder.push({ key: rk, appId: appId }); }
-        }
-
-        var nextLaunching = ({}), now = Date.now(), launchingChanged = false;
-        for (var lk in launching) {
-            if (!running[lk] && now - launching[lk] < 8000) nextLaunching[lk] = launching[lk];
-            else launchingChanged = true;
-        }
-        if (launchingChanged) launching = nextLaunching;
-
-        var prefix = [], seen = ({}), seenPin = ({});
-        var appsItem = { kind: "app", key: "__apps", name: I18n.tr("Apps"), icon: "view-app-grid", entry: null, running: false, pinned: false, special: "apps" };
-        var appsPlaced = false;
-        for (var pi = 0; pi < pinned.length; pi++) {
-            if (pinKey(pinned[pi]) === "__apps") {
-                if (!appsPlaced) { appsItem.pinned = true; prefix.push(appsItem); appsPlaced = true; }
-                continue;
-            }
-            var entry = pinEntry(pinned[pi]);
-            if (!entry) continue;
-            var ek = entry.id.toLowerCase(), pk = pinKey(entry.id);
-            if (seenPin[pk]) continue;
-            seenPin[pk] = true; seen[ek] = true;
-            prefix.push({ kind: "app", key: ek, appId: entry.id, name: entry.name, icon: entry.icon, entry: entry, running: !!running[ek], pinned: true });
-        }
-
-        var extras = [];
-        for (var ri = 0; ri < runOrder.length; ri++) if (!seen[runOrder[ri].key]) extras.push(runOrder[ri]);
-        if (extras.length > 0 && prefix.length > 0) prefix.push({ kind: "sep", key: "sep:run" });
-        for (var xi = 0; xi < extras.length; xi++) {
-            var e2 = lookup(extras[xi].appId), own = isShellApp(extras[xi].appId);
-            prefix.push({
-                kind: "app", key: extras[xi].key, appId: e2 ? e2.id : extras[xi].appId,
-                name: own ? "Lerp" : (e2 ? e2.name : extras[xi].appId),
-                icon: own ? logoPath : (e2 ? e2.icon : extras[xi].appId.toLowerCase()),
-                entry: e2, running: true, pinned: false
-            });
-        }
-
-        var screens = Quickshell.screens || [], owner = ({}), winsByMon = ({}), cfgByMon = ({});
-        for (var si = 0; si < screens.length; si++) {
-            var nm = screens[si] ? screens[si].name : "";
-            if (!nm) continue;
-            winsByMon[nm] = []; cfgByMon[nm] = root.dockCfgFor(nm);
-            var wid = root.previewWorkspaceId(nm);
-            if (wid !== null && wid >= 0 && owner[wid] === undefined) owner[wid] = nm;
-        }
-        winOwner = owner;
-
-        var liveWins = [];
-        for (var wIdx = 0; wIdx < tls.length; wIdx++) {
-            var tl = tls[wIdx];
-            if (!tl || !tl.appId) continue;
-            var tlHypr = hyprFor(tl);
-            var wsObj = tlHypr && tlHypr.lastIpcObject ? tlHypr.lastIpcObject.workspace : null;
-            if (!wsObj || wsObj.id === undefined) continue;
-            var monName = owner[wsObj.id];
-            if (monName === undefined) continue;
-            var monCfg = cfgByMon[monName] || ({});
-            if (root.litePolicy || monCfg.showThumbs === false) continue;
-            if ((!root.capturePolicy || monCfg.windowCapture === false) && seen[keyOf(appOf(tl))]) continue;
-            var e3 = lookup(appOf(tl)), winId = winIdFor(tl);
-            liveWins.push(tl);
-            if (winAge(tl) < 200) { if (!youngWin.running) youngWin.start(); continue; }
-            var own3 = isShellApp(tl.appId);
-            winsByMon[monName].push({
-                kind: "win", key: "win:" + winId, tl: tl, name: own3 ? (tl.title || "Lerp") : (e3 ? e3.name : tl.appId),
-                icon: own3 ? logoPath : (e3 ? e3.icon : tl.appId.toLowerCase()), entry: null, running: false, pinned: false
-            });
-        }
-        var keep = [];
-        for (var ki = 0; ki < winIdList.length; ki++) if (liveWins.indexOf(winIdList[ki].tl) >= 0) keep.push(winIdList[ki]);
-        winIdList = keep;
+        var built = winCtrl.buildPrefixAndWins(pinned, launching);
+        if (built.launchingChanged) launching = built.nextLaunching;
+        winOwner = built.owner;
 
         var tail = [];
         for (var pf = 0; pf < pinnedFolders.length; pf++) {
@@ -1015,12 +495,12 @@ Scope {
                 icon: isFile ? pInfo.icon : "folder", entry: null, running: false, pinned: true, tail: true
             });
         }
-        if (!appsPlaced) { appsItem.tail = true; tail.push(appsItem); }
+        if (!built.appsPlaced) { built.appsItem.tail = true; tail.push(built.appsItem); }
         if (showTrash) tail.push({ kind: "app", key: "__trash", name: "Trash", icon: "user-trash", entry: null, running: false, pinned: true, special: "trash", tail: true });
 
-        dockAppPrefix = prefix; dockAppTail = tail; dockWins = winsByMon;
+        dockAppPrefix = built.prefix; dockAppTail = tail; dockWins = built.winsByMon;
 
-        var appParts = prefix.concat(tail), appSig = [];
+        var appParts = built.prefix.concat(tail), appSig = [];
         for (var ai = 0; ai < appParts.length; ai++) {
             var it = appParts[ai];
             appSig.push(it.kind + ":" + (it.key || "") + ":" + it.running + ":" + (it.pinned ? "P" : "") + ":" + (it.icon || ""));
@@ -1048,64 +528,7 @@ Scope {
 
     readonly property var glassClients: hub ? hub.glassClients : []
 
-    property var busyMonitors: ({})
-    property var monData: []
-    onMonDataChanged: rebuild()
-
-    function refreshBusy() {
-        var mt = HyprlandRequest.request(Hyprland.requestSocketPath, "j/monitors");
-        try { root.monData = JSON.parse(mt); } catch (err) { root.monData = []; }
-        var ct = HyprlandRequest.request(Hyprland.requestSocketPath, "j/clients");
-        try { root.computeBusy(JSON.parse(ct)); } catch (err2) { root.computeBusy([]); }
-    }
-
-    function computeBusy(clients) {
-        if (!Array.isArray(clients)) clients = [];
-        var busy = ({});
-        for (var mi = 0; mi < monData.length; mi++) {
-            var mon = monData[mi];
-            if (!mon || mon.id === undefined || !mon.name) continue;
-            var ids = [mon.activeWorkspace && mon.activeWorkspace.id !== undefined ? mon.activeWorkspace.id : -999];
-            if (mon.specialWorkspace && mon.specialWorkspace.id !== undefined && mon.specialWorkspace.id !== 0) ids.push(mon.specialWorkspace.id);
-            for (var ci = 0; ci < clients.length; ci++) {
-                var cl = clients[ci];
-                if (!cl || !cl.mapped || cl.hidden || cl.monitor !== mon.id || !cl.workspace || cl.workspace.id === undefined) continue;
-                if (ids.indexOf(cl.workspace.id) < 0 || (cl.floating && !(cl.fullscreen | 0))) continue;
-                busy[mon.name] = true; break;
-            }
-        }
-        busyMonitors = busy;
-    }
-
-    Connections { target: Hyprland; function onRawEvent(event) { busyDebounce.restart(); tickDebounce.restart(); } }
-    Timer { id: busyDebounce; interval: 120; repeat: false; onTriggered: root.refreshBusy() }
-
     Component.onCompleted: { Quickshell.execDetached(["mkdir", "-p", configDir]); rebuild(); refreshBusy(); trashCheck(); }
-
-    FileView {
-        id: store
-        path: root.configDir + "/pinned.json"
-        printErrors: false
-        onSaveFailed: {
-            root.writingPins = false; pinWriteTimer.stop();
-            if (root.pinReloadPending) { root.pinReloadPending = false; pinReloadSoon.restart(); }
-        }
-        onLoaded: {
-            var a;
-            try { a = JSON.parse(text()); } catch (err) { return; }
-            if (!Array.isArray(a)) return;
-            var d = root.canonicalPins(a);
-            if (root.writingPins) {
-                if (JSON.stringify(d) !== JSON.stringify(root.pinned)) root.pinReloadPending = true;
-                return;
-            }
-            var changed = JSON.stringify(d) !== JSON.stringify(root.pinned);
-            var dirty = JSON.stringify(d) !== JSON.stringify(a);
-            if (!changed && !dirty) return;
-            root.pinned = d;
-            if (dirty) root.persistPins(d); else root.rebuild();
-        }
-    }
 
     IpcHandler {
         target: "dock"
@@ -1145,7 +568,7 @@ Scope {
         function reset(): void { root.resetPins(); }
     }
 
-    Connections { target: ToplevelManager.toplevels; function onValuesChanged() { root.rebuild(); settle.restart(); tickDebounce.restart(); } }
+    Connections { target: ToplevelManager.toplevels; function onValuesChanged() { root.rebuild(); settle.restart(); root.scheduleWindowTick(); } }
     Connections { target: DesktopEntries.applications; function onValuesChanged() { root.rebuild(); } }
     Connections { target: Quickshell; function onScreensChanged() { root.refreshBusy(); root.rebuild(); } }
 
