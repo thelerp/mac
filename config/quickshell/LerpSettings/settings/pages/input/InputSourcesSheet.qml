@@ -59,7 +59,7 @@ Sheet {
 
     Section {
         title: I18n.tr("Add Input Source")
-        footer: I18n.tr("Changes apply live to Hyprland. Edit ~/.config/hypr/conf.d/99-local.lua to persist layouts across sessions.")
+        footer: I18n.tr("Changes apply live. Edit ~/.config/hypr/conf.d/99-local.lua to persist layouts across sessions.")
         Field {
             title: I18n.tr("Keyboard layout")
             Row {

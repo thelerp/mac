@@ -194,7 +194,7 @@ Scope {
 
                     Text {
                         width: parent.width
-                        text: I18n.tr("Lerp wants to make changes.")
+                        text: I18n.tr("Authentication is required to make changes.")
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
                         color: Theme.colors.text

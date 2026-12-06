@@ -26,7 +26,7 @@ Sheet {
     }
 
     Label {
-        text: I18n.tr("Applies XKB options live to Hyprland. Persist custom options in ~/.config/hypr/conf.d/99-local.lua.")
+        text: I18n.tr("Applies XKB options live. Persist custom options in ~/.config/hypr/conf.d/99-local.lua.")
         secondary: true
         wrapMode: Text.WordWrap
     }

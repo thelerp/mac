@@ -7,7 +7,7 @@ import LerpCore.I18n
 PageBase {
     id: page
     title: I18n.tr("Transfer or Reset")
-    description: I18n.tr("Restore Lerp settings to their defaults or inspect configuration files.")
+    description: I18n.tr("Restore desktop settings to their defaults or inspect configuration files.")
     helpUrl: "https://wiki.archlinux.org/title/XDG_Base_Directory"
 
     property bool resetDone: false
@@ -17,7 +17,7 @@ PageBase {
             wg: "reset"
             c1: Theme.colors.ctrlSel
             c2: Theme.colors.surfaceHigh
-            title: I18n.tr("Reset Lerp Settings")
+            title: I18n.tr("Reset Settings")
             description: I18n.tr("Restore appearance, Dock, Menu Bar, widgets, lock screen and input settings to their defaults. Pinned apps and your widget layout are kept.")
             Button {
                 variant: "destructive"
@@ -28,7 +28,7 @@ PageBase {
         Field {
             visible: page.resetDone
             title: I18n.tr("Defaults restored")
-            subtitle: I18n.tr("All Lerp settings have been returned to their default values.")
+            subtitle: I18n.tr("All desktop settings have been returned to their default values.")
             Tag {
                 text: I18n.tr("Done")
                 variant: "success"
@@ -56,7 +56,7 @@ PageBase {
 
     Sheet {
         id: confirmSheet
-        title: I18n.tr("Reset Lerp Settings?")
+        title: I18n.tr("Reset Settings?")
         primaryText: I18n.tr("Reset")
         primaryVariant: "destructive"
         secondaryText: I18n.tr("Cancel")
@@ -74,7 +74,7 @@ PageBase {
             }
             Field {
                 title: I18n.tr("What is kept")
-                subtitle: I18n.tr("Pinned Dock applications, your desktop widget layout, wallpapers and custom Hyprland overrides in 99-local.lua are preserved.")
+                subtitle: I18n.tr("Pinned Dock applications, your desktop widget layout, wallpapers and custom overrides in 99-local.lua are preserved.")
             }
         }
     }

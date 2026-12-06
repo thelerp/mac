@@ -119,7 +119,7 @@ PageBase {
         Field {
             title: I18n.tr("Zoom style")
             subtitle: page.zoomRigid
-                      ? I18n.tr("Keeps the pointer centred while zoomed (Hyprland cursor:zoom_rigid).")
+                      ? I18n.tr("Keeps the pointer centred while zoomed (cursor:zoom_rigid).")
                       : ""
             SPopUp {
                 label: I18n.tr("Zoom style")
@@ -133,7 +133,7 @@ PageBase {
         Field {
             title: I18n.tr("Zoom factor")
             subtitle: !page.hyprAvailable && page.statusChecked
-                      ? I18n.tr("Hyprland socket unavailable.")
+                      ? I18n.tr("Compositor socket unavailable.")
                       : (page.actionError !== "" ? page.actionError : (page.zoomFactor.toFixed(2) + "\u00d7"))
             Slider {
                 width: 200
@@ -168,8 +168,8 @@ PageBase {
             Field {
                 title: I18n.tr("Current zoom level")
                 subtitle: page.hyprAvailable
-                          ? (page.zoomFactor.toFixed(2) + "\u00d7 (Hyprland cursor:zoom_factor)")
-                          : I18n.tr("Unavailable (no Hyprland session)")
+                          ? (page.zoomFactor.toFixed(2) + "\u00d7 (cursor:zoom_factor)")
+                          : I18n.tr("Unavailable (no active compositor session)")
                 Button {
                     text: I18n.tr("Reset to 1.0\u00d7")
                     enabled: page.hyprAvailable && page.zoomFactor > 1.01
@@ -189,8 +189,8 @@ PageBase {
             Field {
                 title: I18n.tr("Compositor session")
                 subtitle: page.hyprAvailable
-                          ? I18n.tr("Connected to Hyprland. Zoom settings persist in XDG state.")
-                          : I18n.tr("No active Hyprland socket was detected in this session.")
+                          ? I18n.tr("Connected to the compositor. Zoom settings persist in XDG state.")
+                          : I18n.tr("No active compositor socket was detected in this session.")
             }
         }
     }

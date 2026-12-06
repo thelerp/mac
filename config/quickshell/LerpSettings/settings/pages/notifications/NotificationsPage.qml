@@ -124,7 +124,7 @@ PageBase {
 
         Field {
             title: I18n.tr("Allow notifications")
-            subtitle: I18n.tr("Receive desktop notifications through Lerp's built-in notification daemon")
+            subtitle: I18n.tr("Receive desktop notifications through the built-in notification daemon")
             Toggle {
                 checked: page.notificationsEnabled
                 onToggled: v => { if (page.ctx) page.ctx.setBar("notificationsEnabled", v); }

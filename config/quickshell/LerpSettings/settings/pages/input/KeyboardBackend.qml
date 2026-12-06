@@ -304,7 +304,7 @@ QtObject {
                 backend.actionError = "";
                 backend.refreshStatus();
             } else if (backend.actionError === "") {
-                backend.actionError = I18n.tr("Could not apply keyboard option (Hyprland session required).");
+                backend.actionError = I18n.tr("Could not apply keyboard option (active compositor session required).");
             }
         }
     }

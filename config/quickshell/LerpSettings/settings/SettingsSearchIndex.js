@@ -80,7 +80,7 @@ var rows = [
     // Desktop / Dock / menu bar
     { id: "desktop.language", title: "Language & Region", subtitle: "Interface language and locale", route: "language", keywords: "language locale region translation" },
     { id: "desktop.dock", title: "Show the Dock", subtitle: "Enable or disable the Dock", route: "dock", keywords: "dock enable show hide" },
-    { id: "desktop.centerwindows", title: "Center new windows", subtitle: "Open new floating windows in the middle of the screen (Lerp compositor)", route: "dock", keywords: "window windows placement center centre new float floating open smart" },
+    { id: "desktop.centerwindows", title: "Center new windows", subtitle: "Open new floating windows in the middle of the screen", route: "dock", keywords: "window windows placement center centre new float floating open smart" },
     { id: "desktop.menubar", title: "Show the menu bar", subtitle: "Enable or disable the top panel", route: "menubar", keywords: "menu bar panel enable show hide" },
     { id: "desktop.locktime", title: "Lock after", subtitle: "Idle lock timeout", route: "lockscreen", keywords: "idle lock timeout screen" },
     { id: "desktop.blank", title: "Blank display after", subtitle: "Idle display timeout", route: "lockscreen", keywords: "idle blank display screen timeout" },

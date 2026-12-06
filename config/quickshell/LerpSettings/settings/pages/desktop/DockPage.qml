@@ -231,8 +231,8 @@ PageBase {
             title: I18n.tr("Tiled windows have margins")
             subtitle: page.gapsError !== "" ? page.gapsError
                       : (page.gapsAvailable
-                         ? I18n.tr("Keep Hyprland inner and outer gaps around tiled windows")
-                         : I18n.tr("Available in a Hyprland session with lerp-appearance"))
+                         ? I18n.tr("Keep inner and outer gaps around tiled windows")
+                         : I18n.tr("Available in an active compositor session"))
             Toggle {
                 enabled: page.gapsAvailable
                 checked: page.gapsEnabled
@@ -270,7 +270,7 @@ PageBase {
         Field {
             visible: ctx.bar ? ctx.bar.windowPlacementSupported === true : false
             title: I18n.tr("Center new windows")
-            subtitle: I18n.tr("New floating windows open in the middle of the screen. Off uses Hyprland's smart placement.")
+            subtitle: I18n.tr("New floating windows open in the middle of the screen. Off uses smart window placement.")
             Toggle {
                 checked: ctx.bar ? ctx.bar.centerNewWindows !== false : true
                 onToggled: v => { if (ctx.bar) ctx.setBar("centerNewWindows", v); }
@@ -279,7 +279,7 @@ PageBase {
         Field {
             visible: ctx.bar ? ctx.bar.windowPlacementSupported !== true : false
             title: I18n.tr("Center new windows")
-            subtitle: I18n.tr("Needs the Lerp compositor (hyprland-lerp). Stock Hyprland has no placement option, so nothing is changed here.")
+            subtitle: I18n.tr("Requires hyprlerp window placement support.")
         }
     }
 
@@ -365,7 +365,7 @@ PageBase {
         command: ["lerp-appearance", "gaps", targetMode]
         onExited: code => {
             if (code !== 0) {
-                page.gapsError = I18n.tr("Could not update Hyprland window margins");
+                page.gapsError = I18n.tr("Could not update window margins");
                 gapsProbe.running = true;
             }
         }

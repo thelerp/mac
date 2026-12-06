@@ -171,7 +171,7 @@ PageBase {
         width: parent.width
         variant: "warning"
         title: I18n.tr("Could not read displays")
-        subtitle: I18n.tr("The shell's live display query did not answer. Check that Lerp is running, then Refresh.")
+        subtitle: I18n.tr("The shell's live display query did not answer. Check that the desktop shell is running, then Refresh.")
         Button { text: I18n.tr("Refresh"); onClicked: page.refresh(true) }
     }
 

@@ -33,7 +33,7 @@ PageBase {
             kind: "apps"
             c1: Theme.colors.ctrlSel
             c2: Theme.colors.surfaceHigh
-            title: I18n.tr("Lerp Plugins")
+            title: I18n.tr("Plugins")
             description: I18n.tr("Plugins extend the menu bar, Dock, widgets and UI tokens inside the shell process. Built-ins live in plugins/builtin/ and user plugins in ~/.config/lerp/plugins/. Only enable plugins whose code you trust.")
             Button {
                 text: I18n.tr("Reload")
@@ -70,14 +70,14 @@ PageBase {
 
     Sheet {
         id: pluginsHelpSheet
-        title: I18n.tr("About Lerp Plugins")
+        title: I18n.tr("About Plugins")
         primaryText: I18n.tr("Done")
         sheetWidth: 480
 
         Card {
             Field {
                 title: I18n.tr("Installing user plugins")
-                subtitle: I18n.tr("Install from a terminal with: lerp-plugin add <git-url>. Built-in plugins are shipped with Lerp and never removed.")
+                subtitle: I18n.tr("Install from a terminal with: lerp-plugin add <git-url>. Built-in plugins are bundled with the desktop and cannot be removed.")
             }
             Field {
                 title: I18n.tr("Capabilities & trust")

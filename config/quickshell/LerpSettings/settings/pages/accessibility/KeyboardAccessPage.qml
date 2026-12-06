@@ -51,7 +51,7 @@ PageBase {
     Card {
         Field {
             title: I18n.tr("Keyboard navigation")
-            subtitle: I18n.tr("Use keyboard shortcuts to navigate through controls in Lerp and supported apps.")
+            subtitle: I18n.tr("Use keyboard shortcuts to navigate through controls in the desktop and supported apps.")
             Row {
                 spacing: 10
                 Toggle {
@@ -182,7 +182,7 @@ PageBase {
         Card {
             Field {
                 title: I18n.tr("Toolkit accessibility")
-                subtitle: I18n.tr("Toggles org.gnome.desktop.interface toolkit-accessibility so GTK and AT-SPI apps expose focus and keyboard controls. Lerp UI controls always support Tab, Space, Return, Arrow keys and Escape.")
+                subtitle: I18n.tr("Toggles org.gnome.desktop.interface toolkit-accessibility so GTK and AT-SPI apps expose focus and keyboard controls. Desktop UI controls always support Tab, Space, Return, Arrow keys and Escape.")
             }
         }
     }

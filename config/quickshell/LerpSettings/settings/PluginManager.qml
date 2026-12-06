@@ -227,7 +227,7 @@ Column {
                 return;
             }
             if (++manager.verifyTries >= 8) {
-                manager.verifyFailed(I18n.tr("The shell still reports an old plugin registry. Restart Lerp to finish the reload."));
+                manager.verifyFailed(I18n.tr("The shell still reports an old plugin registry. Restart the desktop shell to finish the reload."));
                 return;
             }
             verifyDelay.restart();

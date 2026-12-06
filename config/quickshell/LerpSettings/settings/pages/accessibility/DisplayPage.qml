@@ -162,7 +162,7 @@ PageBase {
         title: I18n.tr("Text")
         Field {
             title: I18n.tr("Text size")
-            subtitle: I18n.tr("Set your preferred reading size for supported apps and Lerp.")
+            subtitle: I18n.tr("Set your preferred reading size for the desktop and supported apps.")
             chevron: true
             onClicked: textSizeSheet.open()
             Label {
@@ -197,7 +197,7 @@ PageBase {
         Field {
             title: I18n.tr("Pointer size")
             subtitle: !page.hyprAvailable && !page.gsettingsAvailable && page.statusChecked
-                      ? I18n.tr("Requires Hyprland or GSettings.")
+                      ? I18n.tr("Requires an active compositor session or GSettings.")
                       : (page.cursorSize + " px")
             Slider {
                 width: 210
@@ -251,22 +251,22 @@ PageBase {
                 }
             }
             Field {
-                title: I18n.tr("Automatic Lerp UI scaling")
+                title: I18n.tr("Automatic UI scaling")
                 subtitle: I18n.tr("Adapts shell scale on screens smaller than 1024\u00d7600.")
                 Toggle {
-                    label: I18n.tr("Automatic Lerp UI scaling")
+                    label: I18n.tr("Automatic UI scaling")
                     checked: page.uiScaleAuto
                     onToggled: v => { if (page.ctx) page.ctx.setBar("uiScaleAuto", v); }
                 }
             }
             Field {
-                title: I18n.tr("Lerp UI scale")
+                title: I18n.tr("UI scale")
                 subtitle: Math.round(uiScaleSlider.value * 100) + "%"
                 Slider {
                     id: uiScaleSlider
                     property real pend: 1.0
                     width: 200
-                    label: I18n.tr("Lerp UI scale")
+                    label: I18n.tr("UI scale")
                     from: 0.5
                     to: 1.25
                     stepSize: 0.05

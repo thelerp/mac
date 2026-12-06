@@ -92,7 +92,7 @@ PageBase {
         onExited: (code, status) => {
             if (code === 0) page.actionError = "";
             else if (page.actionError === "")
-                page.actionError = I18n.tr("Could not apply pointer option (Hyprland session required).");
+                page.actionError = I18n.tr("Could not apply pointer option (active compositor session required).");
         }
     }
 
@@ -173,7 +173,7 @@ PageBase {
             }
             Field {
                 title: I18n.tr("Acceleration profile")
-                subtitle: I18n.tr("Hyprland libinput acceleration curve")
+                subtitle: I18n.tr("libinput acceleration curve")
                 SPopUp {
                     label: I18n.tr("Acceleration profile")
                     model: [I18n.tr("Flat"), I18n.tr("Adaptive")]
@@ -184,7 +184,7 @@ PageBase {
         }
 
         Label {
-            text: I18n.tr("Changes apply live to Hyprland. Persist custom pointer profiles in ~/.config/hypr/conf.d/99-local.lua.")
+            text: I18n.tr("Changes apply live. Persist custom pointer profiles in ~/.config/hypr/conf.d/99-local.lua.")
             secondary: true
             wrapMode: Text.WordWrap
         }

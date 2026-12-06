@@ -61,7 +61,7 @@ PageBase {
         title: page.writeError === "rejected"
                ? I18n.tr("The shell rejected the Control Centre change")
                : I18n.tr("The shell did not accept the Control Centre change")
-        subtitle: I18n.tr("Retry the toggle or check that Lerp is running.")
+        subtitle: I18n.tr("Retry the toggle or check that the desktop shell is running.")
     }
 
     Section {

@@ -79,7 +79,7 @@ PageBase {
         }
         Field {
             title: I18n.tr("Disable trackpad while typing")
-            subtitle: I18n.tr("Prevents accidental pointer movement in Hyprland while typing.")
+            subtitle: I18n.tr("Prevents accidental pointer movement while typing.")
             Toggle {
                 label: I18n.tr("Disable trackpad while typing")
                 checked: page.tpDwt

@@ -481,7 +481,7 @@ PageBase {
 
     Section {
         title: I18n.tr("Screenshots")
-        footer: I18n.tr("Bind the Print key:  bind = , Print, exec, qs -c Lerp ipc call screenshot region.  Choose\u2026 needs zenity, kdialog or yad; otherwise type the path. Screenshots need grim.")
+        footer: I18n.tr("Press Print to capture a region. Choose\u2026 needs zenity, kdialog or yad; otherwise type the path. Screenshots need grim.")
 
         Field {
             title: I18n.tr("Save to a folder")
