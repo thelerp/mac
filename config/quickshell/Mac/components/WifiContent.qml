@@ -1,6 +1,8 @@
 import QtQuick
+import Quickshell.Io
 import UI
 import LerpCore
+import "QrCode.js" as QrCode
 
 Column {
     id: wifiCol
@@ -9,6 +11,66 @@ Column {
     property var pp: null
 
     property bool otherExpanded: false
+    property bool qrVisible: false
+    property string qrPayload: ""
+    property string qrSsid: ""
+    property string qrError: ""
+
+    readonly property var activeNet: {
+        for (var i = 0; i < knownNets.length; i++)
+            if (knownNets[i] && knownNets[i].inUse) return knownNets[i];
+        return null;
+    }
+
+    onVisibleChanged: if (!visible && qrVisible) { qrVisible = false; qrPayload = ""; }
+    onActiveNetChanged: {
+        if (!qrVisible) return;
+        if (!activeNet || String(activeNet.ssid || "") !== qrSsid) {
+            qrVisible = false;
+            qrPayload = "";
+        }
+    }
+
+    function toggleWifiQr() {
+        if (qrVisible) {
+            qrVisible = false;
+            qrPayload = "";
+            return;
+        }
+        var net = activeNet;
+        if (!net || !net.ssid) return;
+        qrSsid = String(net.ssid);
+        qrError = "";
+        qrPayload = "";
+        qrVisible = true;
+        if (!net.secure) {
+            qrPayload = QrCode.wifiPayload(qrSsid, "", "nopass");
+            return;
+        }
+        if (!pskProc.running) {
+            pskProc.command = ["nmcli", "-s", "-g", "802-11-wireless-security.psk", "connection", "show", "--", qrSsid];
+            pskProc.running = true;
+        }
+    }
+
+    Process {
+        id: pskProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var psk = text.replace(/\r?\n$/, "");
+                if (psk !== "") {
+                    wifiCol.qrPayload = QrCode.wifiPayload(wifiCol.qrSsid, psk, "WPA");
+                    wifiCol.qrError = "";
+                } else {
+                    wifiCol.qrError = I18n.tr("Password unavailable for this network");
+                }
+            }
+        }
+        onExited: code => {
+            if (code !== 0 && wifiCol.qrPayload === "")
+                wifiCol.qrError = I18n.tr("Could not read Wi-Fi password");
+        }
+    }
 
     readonly property string demiFont: host.fontForWeight(Font.DemiBold, pp.fam)
     readonly property string normalFont: host.fontForWeight(Font.Normal, pp.fam)
@@ -334,6 +396,41 @@ Column {
             ActionRow {
                 label: I18n.tr("Other\u2026")
                 onTriggered: { panel.pop = ""; host.openSettings("wifi"); }
+            }
+        }
+    }
+
+    ActionRow {
+        visible: host.wifiOn && wifiCol.activeNet !== null
+        label: wifiCol.qrVisible ? I18n.tr("Hide Wi-Fi QR") : I18n.tr("Share Wi-Fi QR")
+        onTriggered: wifiCol.toggleWifiQr()
+    }
+
+    Item {
+        visible: host.wifiOn && wifiCol.qrVisible && wifiCol.activeNet !== null
+        width: parent.width
+        height: visible ? qrCol.implicitHeight + 12 : 0
+        Column {
+            id: qrCol
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            anchors.topMargin: 6
+            spacing: 6
+            QrView {
+                visible: wifiCol.qrPayload !== ""
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 152
+                height: 152
+                text: wifiCol.qrPayload
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                font.family: wifiCol.normalFont
+                font.pixelSize: 11
+                color: wifiCol.qrError !== "" ? "#FF6961" : pp.fg2
+                text: wifiCol.qrError !== ""
+                    ? wifiCol.qrError
+                    : (wifiCol.qrPayload !== "" ? I18n.tr("Scan to join ") + wifiCol.qrSsid : I18n.tr("Loading\u2026"))
             }
         }
     }
