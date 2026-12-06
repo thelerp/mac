@@ -128,7 +128,7 @@ ModeBody {
 
             Text {
                 anchors.centerIn: parent
-                text: ec.modelData ? ec.modelData[0] : ""
+                text: ec.modelData && ec.modelData[0] !== undefined ? String(ec.modelData[0]) : ""
                 font.family: eb.emojiFont
                 font.pixelSize: 34
             }
@@ -187,7 +187,8 @@ ModeBody {
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - emojiHintChip.width - 20
             elide: Text.ElideRight
-            text: eb.currentEntry ? (eb.currentEntry[0] + "  " + eb.currentEntry[1]) : ""
+            text: eb.currentEntry && eb.currentEntry[0] !== undefined
+                  ? (eb.currentEntry[0] + "  " + (eb.currentEntry[1] || "")) : ""
             color: eb.fg2Color
             font.family: eb.textFont
             font.pixelSize: 13

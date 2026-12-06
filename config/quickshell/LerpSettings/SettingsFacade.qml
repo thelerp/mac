@@ -18,15 +18,26 @@ QtObject {
     readonly property bool ready: SettingsStore.ready
     readonly property int generation: SettingsStore.generation
 
-    readonly property var appearance: SettingsStore.appearance
-    readonly property var glass: SettingsStore.glass
-    readonly property var bar: SettingsStore.bar
-    readonly property var dock: SettingsStore.dock
-    readonly property var widgets: SettingsStore.widgets
-    readonly property var tokens: SettingsStore.tokens
-    readonly property var plugins: SettingsStore.plugins
-    readonly property var titlebars: SettingsStore.titlebars
-    readonly property var diagnostics: SettingsStore.diagnostics
+    // Qt 6 wraps QVariantList inside QVariantMap as a sequence where Array.isArray() is false.
+    function toJs(value) {
+        if (value === undefined || value === null || typeof value !== "object")
+            return value;
+        try {
+            return JSON.parse(JSON.stringify(value));
+        } catch (e) {
+            return value;
+        }
+    }
+
+    readonly property var appearance: facade.toJs(SettingsStore.appearance)
+    readonly property var glass: facade.toJs(SettingsStore.glass)
+    readonly property var bar: facade.toJs(SettingsStore.bar)
+    readonly property var dock: facade.toJs(SettingsStore.dock)
+    readonly property var widgets: facade.toJs(SettingsStore.widgets)
+    readonly property var tokens: facade.toJs(SettingsStore.tokens)
+    readonly property var plugins: facade.toJs(SettingsStore.plugins)
+    readonly property var titlebars: facade.toJs(SettingsStore.titlebars)
+    readonly property var diagnostics: facade.toJs(SettingsStore.diagnostics)
 
     // Pending entries only; the entry currently in flight is in _inFlight.
     readonly property int maxPendingWrites: 32
@@ -48,9 +59,9 @@ QtObject {
     property bool _refusalSeen: false
     property string _stdoutBaseline: ""
 
-    function get(section, key) { return SettingsStore.get(section, key); }
+    function get(section, key) { return facade.toJs(SettingsStore.get(section, key)); }
     function reload() { return SettingsStore.reload(); }
-    function forScreen(section, screenName) { return SettingsStore.forScreen(section, screenName); }
+    function forScreen(section, screenName) { return facade.toJs(SettingsStore.forScreen(section, screenName)); }
 
     function set(section, key, value) {
         if (value === undefined) return false;
@@ -69,14 +80,14 @@ QtObject {
 
     function reset(section) { return queueWrite(["reset", section, "", "", ""]); }
 
-    function defaultsAppearance() { return SettingsStore.defaults("appearance"); }
-    function defaultsBar() { return SettingsStore.defaults("bar"); }
-    function defaultsDock() { return SettingsStore.defaults("dock"); }
-    function defaultGlass() { return SettingsStore.defaults("glass"); }
-    function defaultsWidgets() { return SettingsStore.defaults("widgets"); }
-    function defaultsTitlebars() { return SettingsStore.defaults("titlebars"); }
-    function defaultsPlugins() { return SettingsStore.defaults("plugins"); }
-    function defaultTokens() { return SettingsStore.defaults("tokens"); }
+    function defaultsAppearance() { return facade.toJs(SettingsStore.defaults("appearance")); }
+    function defaultsBar() { return facade.toJs(SettingsStore.defaults("bar")); }
+    function defaultsDock() { return facade.toJs(SettingsStore.defaults("dock")); }
+    function defaultGlass() { return facade.toJs(SettingsStore.defaults("glass")); }
+    function defaultsWidgets() { return facade.toJs(SettingsStore.defaults("widgets")); }
+    function defaultsTitlebars() { return facade.toJs(SettingsStore.defaults("titlebars")); }
+    function defaultsPlugins() { return facade.toJs(SettingsStore.defaults("plugins")); }
+    function defaultTokens() { return facade.toJs(SettingsStore.defaults("tokens")); }
 
     function resolveGlassMode(g, profile) {
         if (!g || g.enabled === false || g.blurEnabled === false) return "none";
