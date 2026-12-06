@@ -552,20 +552,14 @@ Scope {
            { x: 84, y: 44 }, "the ambiguous key did not apply to the second split");
     }
 
-    // ── L13: legacy keys and precedence ────────────────────────────────────
+    // ── L13: screen-scoped keys and isolation ─────────────────────────────
     function testLegacy() {
         var c = makeCtx();
         var items = [{ name: "a" }];
         eq(DesktopLayout.computeLayout(c, items, { a: { x: 84, y: 44 } }, "DP-1", 1000, 800).a,
-           { x: 84, y: 44 }, "a legacy key was not read on the primary screen");
+           { x: 868, y: 44 }, "an unscoped key should not be read");
         eq(DesktopLayout.computeLayout(c, items, { a: { x: 84, y: 44 } }, "HDMI-1", 1000, 800).a,
-           { x: 868, y: 44 }, "a legacy key leaked to a non-primary screen");
-        eq(DesktopLayout.computeLayout(c, items,
-            { "DP-1::a": { x: 868, y: 44 }, a: { x: 84, y: 44 } }, "DP-1", 1000, 800).a,
-           { x: 868, y: 44 }, "a screen-scoped key did not win over the legacy key");
-        eq(DesktopLayout.computeLayout(c, items,
-            { "DP-1::a": null, a: { x: 84, y: 44 } }, "DP-1", 1000, 800).a,
-           { x: 84, y: 44 }, "a null screen-scoped key did not fall through to the legacy key");
+           { x: 868, y: 44 }, "an unscoped key leaked to another screen");
         eq(DesktopLayout.computeLayout(c, items,
             { "DP-1::a": { x: 84, y: 44 } }, "DP-1", 1000, 800).a,
            { x: 84, y: 44 }, "a screen-scoped key was not read");
@@ -612,7 +606,7 @@ Scope {
            "nearestFreePlace found a cell in a full grid");
     }
 
-    // ── L16: primary precedence and legacy scope ───────────────────────────
+    // ── L16: primary precedence ────────────────────────────────────────────
     function testPrimary() {
         var widgets = makeWidgets("W", [{ wx: 500, wy: 500, wsize: "medium" }]);
         var c = makeCtx({ widgets: widgets, primary: "P", screens: [{ name: "S" }] });
@@ -620,12 +614,6 @@ Scope {
            "widgets.primaryScreen did not win the primary precedence");
         eq(DesktopLayout.widgetRects(c, "P"), [],
            "widgets.primaryScreen was overridden by ctx.primary");
-        eq(DesktopLayout.computeLayout(c, [{ name: "a" }], { a: { x: 84, y: 44 } },
-                                        "W", 1000, 800).a,
-           { x: 84, y: 44 }, "the legacy key was not read on the widgets primary");
-        eq(DesktopLayout.computeLayout(c, [{ name: "a" }], { a: { x: 84, y: 44 } },
-                                        "P", 1000, 800).a,
-           { x: 868, y: 44 }, "the legacy key was read on ctx.primary instead");
 
         var emptyWidgets = makeWidgets("", [{ wx: 500, wy: 500, wsize: "medium" }]);
         var pc = makeCtx({ widgets: emptyWidgets, primary: "P", screens: [{ name: "S" }] });
@@ -640,9 +628,6 @@ Scope {
            "screens[0] was not the last-resort primary");
 
         var none = makeCtx({ widgets: null, primary: "", screens: [] });
-        eq(DesktopLayout.computeLayout(none, [{ name: "a" }], { a: { x: 84, y: 44 } },
-                                       "DP-1", 1000, 800).a,
-           { x: 868, y: 44 }, "legacy keys were read with no primary screen");
         eq(DesktopLayout.widgetRects(none, "DP-1"), [],
            "widgets were reserved with no primary screen");
 
@@ -650,12 +635,6 @@ Scope {
                              primary: "P", screens: [{ name: "S" }] });
         eq(DesktopLayout.widgetRects(gone, "GONE").length, 1,
            "a nonexistent primary screen lost its widget footprint");
-        eq(DesktopLayout.computeLayout(gone, [{ name: "a" }], { a: { x: 84, y: 44 } },
-                                        "GONE", 1000, 800).a,
-           { x: 84, y: 44 }, "the legacy key was not read on a nonexistent primary");
-        eq(DesktopLayout.computeLayout(gone, [{ name: "a" }], { a: { x: 84, y: 44 } },
-                                        "S", 1000, 800).a,
-           { x: 868, y: 44 }, "the legacy key leaked from a nonexistent primary");
     }
 
     // ── L18: QML/JS parity, wrapper arity and return shape ─────────────────

@@ -1,5 +1,4 @@
-// lerp-window minimize: native compositor state when `hyprctl clients -j`
-// has a "minimized" field, the special-workspace path otherwise. A fake hyprctl
+// lerp-window minimize: native compositor state on hyprlerp. A fake hyprctl
 // records the dispatches.
 const fs = require('fs');
 const os = require('os');
@@ -31,17 +30,9 @@ let d = run([{ address: A, workspace: ws, tags: [], minimized: false }], ['minim
 if (d.length !== 1 || !d[0].includes('window.minimize') || !d[0].includes('action = "set"') || !d[0].includes('address:' + A))
   fail('native minimize: ' + JSON.stringify(d));
 
-d = run([{ address: A, workspace: ws, tags: [] }], ['minimize', A]);
-if (!d.some(x => x.includes('special:minimized')) || d.some(x => x.includes('window.minimize')))
-  fail('stock minimize: ' + JSON.stringify(d));
-
 d = run([{ address: A, workspace: ws, minimized: true }, { address: '0xdef', workspace: ws, minimized: false }], ['restore-minimized']);
 if (d.length !== 1 || !d[0].includes('action = "unset"') || !d[0].includes(A))
   fail('native restore: ' + JSON.stringify(d));
-
-d = run([{ address: A, workspace: { id: -99, name: 'special:minimized' }, tags: ['lerp-minimized-from-3'] }], ['restore-minimized']);
-if (d.length !== 2 || !d[0].includes('workspace = "3"') || d.some(x => x.includes('window.minimize')))
-  fail('stock restore: ' + JSON.stringify(d));
 
 // unpop only undoes a pop this helper made (tag is the authority): an untagged
 // window, even a floating/pinned one, gets no dispatch at all.

@@ -123,10 +123,8 @@ const wanted = L.computeLayout(ctx(), items, { 'DP-1::a': { x: 84, y: 44 } }, 'D
 ok(wanted.a.x === 84 && wanted.a.y === 44, 'a stored position is not honoured');
 const negative = L.computeLayout(ctx(), items, { 'DP-1::a': { x: -100, y: 44 } }, 'DP-1', 1000, 800);
 ok(negative.a.x === 868 && negative.a.y === 44, 'a negative x is not measured from the right edge');
-const legacy = L.computeLayout(ctx(), items, { a: { x: 84, y: 44 } }, 'DP-1', 1000, 800);
-ok(legacy.a.x === 84 && legacy.a.y === 44, 'the legacy place key no longer works on the primary screen');
-const noLegacy = L.computeLayout(ctx(), items, { a: { x: 84, y: 44 } }, 'HDMI-1', 1000, 800);
-ok(noLegacy.a.x === 868 && noLegacy.a.y === 44, 'the legacy place key leaked to another screen');
+const unscoped = L.computeLayout(ctx(), items, { a: { x: 84, y: 44 } }, 'DP-1', 1000, 800);
+ok(unscoped.a.x === 868 && unscoped.a.y === 44, 'an unscoped place key should be ignored');
 
 const firstCellWidget = {
     model: { count: 1, get: () => ({ wx: 868, wy: 44, wsize: 'small' }) },

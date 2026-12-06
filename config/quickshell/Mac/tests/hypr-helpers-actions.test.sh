@@ -265,9 +265,7 @@ b4_no_dispatch "restore-minimized without jq"
 b4_clear_logs
 b4_run lerp-window show-minimized
 b4_rc_zero "show-minimized without jq"
-b4_expect_dispatches "show-minimized without jq falls back to stock" <<'EOF'
-hl.dsp.workspace.toggle_special("minimized")
-EOF
+b4_no_dispatch "show-minimized without jq"
 b4_clear_logs
 b4_run lerp-window tiled-fullscreen
 b4_rc_zero "tiled-fullscreen without jq"
@@ -970,38 +968,6 @@ b4_expect_dispatches "native minimize dispatch" <<'EOF'
 hl.dsp.window.minimize({ action = "set", window = "address:0xabc" })
 EOF
 
-b4_case "window minimize stock path tags origin, hides and refocuses"
-b4_active '{"address":"0xabc"}'
-b4_clients '[{"address":"0xabc","workspace":{"id":2,"name":"2"},"tags":[]}]'
-b4_run lerp-window minimize 0xabc
-b4_rc_zero "stock minimize"
-b4_expect_dispatches "stock minimize dispatch" <<'EOF'
-hl.dsp.window.tag({ tag = "+lerp-minimized-from-2", window = "address:0xabc" })
-hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xabc" })
-hl.dsp.focus({ workspace = "2" })
-EOF
-
-b4_case "window minimize removes every old origin tag first"
-b4_active '{"address":"0xabc"}'
-b4_clients '[{"address":"0xabc","workspace":{"id":2,"name":"2"},"tags":["lerp-minimized-from-1","other","lerp-minimized-from-99","lerp-minimized-from-"]}]'
-b4_run lerp-window minimize 0xabc
-b4_rc_zero "minimize old tags"
-b4_expect_dispatches "minimize old tag removal" <<'EOF'
-hl.dsp.window.tag({ tag = "-lerp-minimized-from-1", window = "address:0xabc" })
-hl.dsp.window.tag({ tag = "-lerp-minimized-from-99", window = "address:0xabc" })
-hl.dsp.window.tag({ tag = "-lerp-minimized-from-", window = "address:0xabc" })
-hl.dsp.window.tag({ tag = "+lerp-minimized-from-2", window = "address:0xabc" })
-hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xabc" })
-hl.dsp.focus({ workspace = "2" })
-EOF
-
-b4_case "window minimize silently ignores a non-numeric workspace"
-b4_active '{"address":"0xabc"}'
-b4_clients '[{"address":"0xabc","workspace":{"id":-99,"name":"special:x"},"tags":[]}]'
-b4_run lerp-window minimize 0xabc
-b4_rc_zero "minimize non-numeric workspace"
-b4_no_dispatch "minimize non-numeric workspace"
-
 b4_case "window minimize silently ignores a valid but unknown address"
 b4_clients '[{"address":"0xbbb","workspace":{"id":2,"name":"2"},"tags":[]}]'
 b4_run lerp-window minimize 0xabc
@@ -1009,21 +975,19 @@ b4_rc_zero "minimize unknown address"
 b4_no_dispatch "minimize unknown address"
 
 b4_case "window minimize ignores extra arguments"
-b4_clients '[{"address":"0xabc","workspace":{"id":3,"name":"3"},"tags":[]}]'
+b4_clients '[{"address":"0xabc","workspace":{"id":3,"name":"3"},"tags":[],"minimized":false}]'
 b4_run lerp-window minimize 0xabc ignored ignored
 b4_rc_zero "minimize extra args"
 b4_expect_dispatches "minimize extra args dispatch" <<'EOF'
-hl.dsp.window.tag({ tag = "+lerp-minimized-from-3", window = "address:0xabc" })
-hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xabc" })
-hl.dsp.focus({ workspace = "3" })
+hl.dsp.window.minimize({ action = "set", window = "address:0xabc" })
 EOF
 
 b4_case "window minimize uses the focused address and rejects no focus"
 b4_active '{"address":"0xabc"}'
-b4_clients '[{"address":"0xabc","workspace":{"id":2,"name":"2"},"tags":[]}]'
+b4_clients '[{"address":"0xabc","workspace":{"id":2,"name":"2"},"tags":[],"minimized":false}]'
 b4_run lerp-window minimize
 b4_rc_zero "minimize focused"
-b4_contains "$(b4_dispatches)" "special:minimized" "minimize focused dispatch"
+b4_contains "$(b4_dispatches)" "window.minimize" "minimize focused dispatch"
 b4_clear_logs
 b4_active '{}'
 b4_run lerp-window minimize
@@ -1040,39 +1004,13 @@ hl.dsp.window.minimize({ action = "unset", window = "address:0xaaa" })
 hl.dsp.window.minimize({ action = "unset", window = "address:0xccc" })
 EOF
 
-b4_case "window restore-minimized stock numeric origin"
-b4_clients '[{"address":"0xaaa","workspace":{"id":-99,"name":"special:minimized"},"tags":["lerp-minimized-from-3"]}]'
-b4_run lerp-window restore-minimized
-b4_rc_zero "stock restore numeric"
-b4_expect_dispatches "stock restore numeric dispatch" <<'EOF'
-hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xaaa" })
-hl.dsp.window.tag({ tag = "-lerp-minimized-from-3", window = "address:0xaaa" })
-EOF
-
-b4_case "window restore-minimized stock row without a tag goes to workspace 1"
-b4_clients '[{"address":"0xaaa","workspace":{"id":-99,"name":"special:minimized"},"tags":[]}]'
-b4_run lerp-window restore-minimized
-b4_rc_zero "stock restore untagged"
-b4_expect_dispatches "stock restore untagged dispatch" <<'EOF'
-hl.dsp.window.move({ workspace = "1", follow = false, window = "address:0xaaa" })
-EOF
-
-b4_case "window restore-minimized keeps a non-numeric origin tag"
-b4_clients '[{"address":"0xaaa","workspace":{"id":-99,"name":"special:minimized"},"tags":["lerp-minimized-from-x"]}]'
-b4_run lerp-window restore-minimized
-b4_rc_zero "stock restore bad origin"
-b4_expect_dispatches "stock restore bad origin dispatch" <<'EOF'
-hl.dsp.window.move({ workspace = "1", follow = false, window = "address:0xaaa" })
-EOF
-
 b4_case "window restore-minimized aborts at a malformed address"
-b4_clients '[{"address":"0xaaa","workspace":{"id":-99,"name":"special:minimized"},"tags":["lerp-minimized-from-2"]},{"address":"bad","workspace":{"id":-99,"name":"special:minimized"},"tags":[]}]'
+b4_clients '[{"address":"0xaaa","workspace":{"id":1},"minimized":true},{"address":"bad","workspace":{"id":1},"minimized":true}]'
 b4_run lerp-window restore-minimized
 b4_rc_is 1 "restore malformed address"
 b4_stderr_prefix "lerp-window: " "restore malformed address"
 b4_expect_dispatches "restore malformed address partial" <<'EOF'
-hl.dsp.window.move({ workspace = "2", follow = false, window = "address:0xaaa" })
-hl.dsp.window.tag({ tag = "-lerp-minimized-from-2", window = "address:0xaaa" })
+hl.dsp.window.minimize({ action = "unset", window = "address:0xaaa" })
 EOF
 
 b4_case "window restore-minimized does nothing for an empty list"
@@ -1088,13 +1026,7 @@ b4_rc_zero "restore invalid JSON"
 b4_stdout_empty "restore invalid JSON stdout"
 b4_no_dispatch "restore invalid JSON"
 
-b4_case "window restore-minimized uses the first client to pick the path"
-b4_clients '[{"address":"0xaaa","workspace":{"id":2},"tags":[]},{"address":"0xbbb","workspace":{"id":3},"minimized":true}]'
-b4_run lerp-window restore-minimized
-b4_rc_zero "restore first-client stock"
-b4_no_dispatch "restore first-client stock"
-
-b4_case "window show-minimized restores natively instead of toggling"
+b4_case "window show-minimized restores minimized windows"
 b4_clients '[{"address":"0xaaa","workspace":{"id":1},"minimized":true}]'
 b4_run lerp-window show-minimized
 b4_rc_zero "show native"
@@ -1102,16 +1034,13 @@ b4_only_queries clients "show native queries"
 b4_expect_dispatches "show native dispatch" <<'EOF'
 hl.dsp.window.minimize({ action = "unset", window = "address:0xaaa" })
 EOF
-b4_not_contains "$(b4_dispatches)" "toggle_special" "show native did not use the stock toggle"
 
-b4_case "window show-minimized toggles the stock special workspace"
+b4_case "window show-minimized does nothing when no windows are minimized"
 b4_clients '[]'
 b4_run lerp-window show-minimized
-b4_rc_zero "show stock"
-b4_only_queries clients "show stock queries"
-b4_expect_dispatches "show stock dispatch" <<'EOF'
-hl.dsp.workspace.toggle_special("minimized")
-EOF
+b4_rc_zero "show empty"
+b4_only_queries clients "show empty queries"
+b4_no_dispatch "show empty"
 
 b4_case "window tiled-fullscreen turns client fullscreen off from 2"
 b4_active '{"address":"0xabc","fullscreenClient":2}'

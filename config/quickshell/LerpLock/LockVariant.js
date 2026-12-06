@@ -1,10 +1,10 @@
 .pragma library
 
-var fallbackId = "classic";
+var fallbackId = "mac";
 
 function resolve(requested) {
     var raw = requested == null ? "" : String(requested).trim();
-    var id = raw === "lerp" || raw === "classic" ? raw : fallbackId;
+    var id = raw === "lerp" || raw === "mac" ? raw : fallbackId;
     return {
         requestedId: id,
         packId: fallbackId,

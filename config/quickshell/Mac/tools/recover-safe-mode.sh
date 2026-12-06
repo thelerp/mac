@@ -136,7 +136,7 @@ fi
 
 bin_home="${XDG_BIN_HOME:-$HOME/.local/bin}"
 lerp_start="$bin_home/lerp-start"
-if ! pgrep -f '(qs|quickshell).* -c Lerp(Classic)?([[:space:]]|$)' >/dev/null 2>&1; then
+if ! pgrep -f '(qs|quickshell).* -c Lerp([[:space:]]|$)' >/dev/null 2>&1; then
   if [ -x "$lerp_start" ]; then
     log "starting $lerp_start"
     nohup "$lerp_start" >/dev/null 2>&1 </dev/null &

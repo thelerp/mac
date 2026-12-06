@@ -2,7 +2,7 @@ import QtQuick
 import "LockVariant.js" as LockVariant
 
 // The lock's view of the shared appearance variant. The id comes from
-// config.json (appearance.variant), the token data from the Classic pack that
+// config.json (appearance.variant), the token data from the Mac pack that
 // Lerp reuses until its design lands. The lock never writes either file.
 QtObject {
     id: root

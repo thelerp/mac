@@ -24,39 +24,39 @@ function loadLibrary(file, sandbox = {}) {
 
 const variant = loadLibrary(path.join(lockRoot, 'LockVariant.js'));
 const settings = loadLibrary(path.join(lockRoot, 'LockSettings.js'));
-const classic = JSON.parse(readShell('variants/classic/tokens.json'));
+const mac = JSON.parse(readShell('variants/mac/tokens.json'));
 const defaults = JSON.parse(readShell('settings/schema/defaults.json')).defaults;
 const schema = JSON.parse(readShell('settings/schema/schema.json')).sections;
 const shell = readLock('shell.qml');
 const screen = readLock('LockScreen.qml');
 
 // ── variant mapping mirrors the shell contract ─────────────────────────────
-const classicResolved = variant.resolve('classic');
-ok(classicResolved.requestedId === 'classic' && classicResolved.packId === 'classic',
-   'classic does not resolve to the Classic pack');
-ok(classicResolved.pending === false, 'classic is marked design-pending');
-ok(classicResolved.name === 'Mac', 'classic has the wrong display name');
+const macResolved = variant.resolve('mac');
+ok(macResolved.requestedId === 'mac' && macResolved.packId === 'mac',
+   'mac does not resolve to the Mac pack');
+ok(macResolved.pending === false, 'mac is marked design-pending');
+ok(macResolved.name === 'Mac', 'mac has the wrong display name');
 
 const lerpResolved = variant.resolve('lerp');
 ok(lerpResolved.requestedId === 'lerp', 'lerp is not kept as the requested id');
-ok(lerpResolved.packId === 'classic', 'lerp does not reuse the Classic pack');
+ok(lerpResolved.packId === 'mac', 'lerp does not reuse the Mac pack');
 ok(lerpResolved.pending === true, 'lerp is not marked design-pending');
 ok(lerpResolved.name === 'Lerp', 'lerp has the wrong display name');
 
 for (const unknown of ['', '   ', 'nonsense', undefined, null]) {
   const r = variant.resolve(unknown);
-  ok(r.requestedId === 'classic' && r.packId === 'classic' && r.pending === false,
-     'unknown id ' + JSON.stringify(unknown) + ' does not fall back to Classic');
+  ok(r.requestedId === 'mac' && r.packId === 'mac' && r.pending === false,
+     'unknown id ' + JSON.stringify(unknown) + ' does not fall back to Mac');
 }
 
-// ── token lookup follows the Classic pack ──────────────────────────────────
-ok(variant.token(classic, 'fontFamily', 'x') === 'Open Runde',
+// ── token lookup follows the Mac pack ──────────────────────────────────────
+ok(variant.token(mac, 'fontFamily', 'x') === 'Open Runde',
    'the pack font is not exposed through token()');
-ok(variant.token(classic, 'missing', 'fallback') === 'fallback',
+ok(variant.token(mac, 'missing', 'fallback') === 'fallback',
    'token() does not honour its fallback');
-const chrome = variant.token(classic, 'chrome', {});
+const chrome = variant.token(mac, 'chrome', {});
 ok(chrome.lockClockFont === 'rounded' && chrome.lockClockMaterial === 'glass' && chrome.lockClockTint === '#FFFFFF',
-   'Classic lock chrome is missing its font, material or tint');
+   'Mac lock chrome is missing its font, material or tint');
 
 // ── settings probe parser ──────────────────────────────────────────────────
 const fixture = [
@@ -88,7 +88,7 @@ ok(parsed.variant === 'lerp', 'probe: variant is wrong');
 ok(parsed.tokens.fontFamily === 'Open Runde', 'probe: token pack is wrong');
 
 const empty = settings.parseSettings('');
-ok(empty.variant === 'classic', 'empty probe does not default to classic');
+ok(empty.variant === 'mac', 'empty probe does not default to mac');
 ok(empty.mediaSlot === 'top' && empty.artBg === true && empty.use24h === true,
    'empty probe does not use the lock defaults');
 ok(empty.clockCfg && Object.keys(empty.clockCfg).length === 0,
@@ -96,9 +96,9 @@ ok(empty.clockCfg && Object.keys(empty.clockCfg).length === 0,
 ok(empty.tokens && Object.keys(empty.tokens).length === 0,
    'empty probe does not default the token pack to an object');
 
-const offline = settings.parseSettings(['u', '', '0', '-', 'top', '-', 'true', 'true', 'auto', '{bad', 'classic', '{bad'].join('\n'));
+const offline = settings.parseSettings(['u', '', '0', '-', 'top', '-', 'true', 'true', 'auto', '{bad', 'mac', '{bad'].join('\n'));
 ok(offline.wifiLevel === 0, 'probe: 0 wifi signal should stay 0');
-ok(offline.variant === 'classic', 'probe: variant fallback is wrong');
+ok(offline.variant === 'mac', 'probe: variant fallback is wrong');
 ok(Object.keys(offline.clockCfg).length === 0 && Object.keys(offline.tokens).length === 0,
    'probe: malformed JSON is not ignored');
 
@@ -117,24 +117,24 @@ const shellI18n = loadLibrary(resolveAsset('ui/I18n.js', shellRoot), {
   Es: loadLibrary(resolveAsset('ui/lang/es.js', shellRoot))
 });
 const lockI18n = loadLibrary(path.join(lockRoot, 'I18n.js'), { Qt });
-ok(shellI18n.tr('On Your Desktop') === 'На рабочем столе', 'shell translation did not use the system locale');
+ok(shellI18n.tr('About This Linux') === 'Об этом компьютере', 'shell translation did not use the system locale');
 ok(lockI18n.tr('Enter Password') === 'Введите пароль', 'lock translation did not use the system locale');
 for (const i18n of [shellI18n, lockI18n]) {
   ok(i18n.tr('toString') === 'toString', 'unknown translation returned an inherited object property');
 }
 Qt.uiLanguage = 'es';
-ok(shellI18n.tr('On Your Desktop') === 'En tu escritorio', 'shell translation ignored the configured locale');
+ok(shellI18n.tr('About This Linux') === 'Acerca de este Linux', 'shell translation ignored the configured locale');
 ok(lockI18n.tr('Enter Password') === 'Enter Password', 'lock translation did not fall back for an unsupported locale');
 
-// ── the lock reads config.json and the Classic pack in its probe ──────────
+// ── the lock reads config.json and the Mac pack in its probe ──────────────
 ok(/LockSettings\.parseSettings\(text\)/.test(shell),
    'shell.qml does not use the tested settings parser');
 ok(/LockSettings\.parseWallpaper\(text\)/.test(shell),
    'shell.qml does not use the tested wallpaper parser');
 ok(/appearance\.variant/.test(shell) && /lerp\/config\.json/.test(shell),
    'shell.qml does not read appearance.variant from config.json');
-ok(/variants\/classic\/tokens\.json/.test(shell),
-   'shell.qml does not read the Classic token pack');
+ok(/variants\/mac\/tokens\.json/.test(shell),
+   'shell.qml does not read the Mac token pack');
 ok(/LockAppearance\s*\{\s*id:\s*appearance\s*\}/.test(shell),
    'shell.qml has no LockAppearance facade');
 ok(/appearance\.requestedId\s*=\s*s\.variant/.test(shell) &&

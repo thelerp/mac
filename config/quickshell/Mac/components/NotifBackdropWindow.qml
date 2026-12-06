@@ -90,7 +90,7 @@ PanelWindow {
         }
     }
 
-    // Fallback path for stock Hyprland or pre-blur_mask hyprlerp sessions.
+    // Software backdrop fallback when native blur mask is unavailable.
     Loader {
         anchors.fill: parent
         active: !win.nativeBlurMask

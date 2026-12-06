@@ -146,15 +146,15 @@ ShellRoot {
         '    ({f: .bar.lockClockFont, w: .bar.lockClockWeight, m: .bar.lockClockMaterial,',
         '      d: .bar.lockClockDate, i: .bar.lockClockIntensity, c: .bar.lockClockTint}',
         '     | with_entries(select(.value != null)) | tojson),',
-        '    (if (.appearance.variant // "") == "" then "classic" else (.appearance.variant | tostring) end),',
+        '    (if (.appearance.variant // "") == "" then "mac" else (.appearance.variant | tostring) end),',
         '    (if .bar.uiScaleAuto == false then "false" else "true" end),',
         '    (if (.bar.uiScaleManual | type) == "number" then (.bar.uiScaleManual | tostring) else "1" end)',
         '] | join("\\n")\' "$conf" 2>/dev/null) || conf_out=',
-        '[ -n "$conf_out" ] || conf_out=$(printf "true\\ntrue\\ntrue\\nauto\\n{}\\nclassic\\ntrue\\n1")',
+        '[ -n "$conf_out" ] || conf_out=$(printf "true\\ntrue\\ntrue\\nauto\\n{}\\nmac\\ntrue\\n1")',
         'ui_snd=$(printf "%s\\n" "$conf_out" | sed -n "1p")',
         'if [ "$ui_snd" != false ] && { [ -z "$rt" ] || [ ! -e "$rt/lerp-gaming.state" ]; }; then printf "%s\\n" snd; else printf "%s\\n" -; fi',
         'printf "%s\\n" "$conf_out" | sed -n "2,6p"',
-        'tok=$(jq -c . "$cfg/quickshell/Mac/variants/classic/tokens.json" 2>/dev/null); [ -n "$tok" ] && printf "%s\\n" "$tok" || printf "%s\\n" "{}"',
+        'tok=$(jq -c . "$cfg/quickshell/Mac/variants/mac/tokens.json" 2>/dev/null); [ -n "$tok" ] && printf "%s\\n" "$tok" || printf "%s\\n" "{}"',
         'printf "%s\\n" "$conf_out" | sed -n "7,8p"'
     ].join("\n")
 

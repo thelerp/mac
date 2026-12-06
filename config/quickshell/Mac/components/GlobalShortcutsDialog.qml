@@ -1,4 +1,4 @@
-// Classic modal UI for XDG GlobalShortcuts & RemoteDesktop portal prompts.
+// Modal UI for XDG GlobalShortcuts & RemoteDesktop portal prompts.
 // Socket and Hyprland GlobalShortcut ownership live in PortalBridge.
 
 import QtQuick

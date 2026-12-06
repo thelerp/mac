@@ -104,13 +104,13 @@ ok(layout.rightColCollidesClock(2560, 460, 340, 1.0) === false,
    '1440p landscape should not collide rightCol with clock');
 
 const withScale = settings.parseSettings([
-  'User', '', '80', '-', 'top', 'snd', 'true', 'true', 'auto', '{}', 'classic', '{}', 'false', '1.15'
+  'User', '', '80', '-', 'top', 'snd', 'true', 'true', 'auto', '{}', 'mac', '{}', 'false', '1.15'
 ].join('\n'));
 ok(withScale.uiScaleAuto === false, 'parseSettings did not read uiScaleAuto=false');
 ok(Math.abs(withScale.uiScaleManual - 1.15) < 1e-6, 'parseSettings did not read uiScaleManual=1.15');
 
 const legacy = settings.parseSettings([
-  'User', '', '80', '-', 'top', 'snd', 'true', 'true', 'auto', '{}', 'classic', '{}'
+  'User', '', '80', '-', 'top', 'snd', 'true', 'true', 'auto', '{}', 'mac', '{}'
 ].join('\n'));
 ok(legacy.uiScaleAuto === true && legacy.uiScaleManual === 1.0,
    'parseSettings did not default missing uiScale fields to auto=true, manual=1.0');

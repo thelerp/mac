@@ -96,11 +96,6 @@ for (const hub of ['general', 'accessibility']) {
 }
 ok(typeof sandbox.home === 'function' && sandbox.home() && sandbox.home().id === 'general',
    "registry home() must be the General page shell.qml opens at startup");
-// Retired ids from older shells and scripts still land somewhere sensible.
-for (const [old, now] of [['connectivity', 'wifi'], ['desktop', 'dock'], ['notifications-focus', 'notifications'],
-                          ['keyboard-input', 'keyboard'], ['users-security', 'users'], ['apps-plugins', 'plugins']]) {
-  eq(landing(old), now, `retired route ${old} no longer lands on ${now}`);
-}
 for (const group of tops.filter(r => r.group && !isHub(r.id))) {
   const target = landing(group.id);
   ok(target !== '' && find(target) !== null, `group ${group.id} has no landing page`);
@@ -200,7 +195,7 @@ for (const id of ['wifi', 'bluetooth', 'network', 'general', 'appearance', 'wall
   'displays', 'battery', 'printers', 'dock', 'menubar', 'controlcenter',
   'notifications', 'sound', 'focus', 'lockscreen', 'users', 'keyboard', 'mouse',
   'trackpad', 'plugins', 'apps', 'about']) {
-  ok(find(id) !== null, 'legacy page id lost from the registry: ' + id);
+  ok(find(id) !== null, 'core page id lost from the registry: ' + id);
 }
 for (const shared of ['BehaviorPane', 'DockPane'])
   ok(fs.existsSync(path.join(settings, 'panes', shared + '.qml')), `shared pane ${shared}.qml is missing`);

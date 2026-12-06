@@ -1,6 +1,6 @@
 # Contributing to mac
 
-Contributions are welcome when they keep the Classic shell frontend, Settings app, and
+Contributions are welcome when they keep the Mac shell frontend, Settings app, and
 lock screen reproducible, XDG-aware, and testable offline.
 
 ## Ground rules

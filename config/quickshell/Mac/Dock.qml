@@ -198,7 +198,7 @@ Scope {
     function raiseWindow(tl) {
         if (!tl) return;
         var h = hyprFor(tl), addr = h && h.address ? String(h.address) : "";
-        if (addr && h.workspace && h.workspace.name === "special:minimized") {
+        if (addr && h.minimized === true) {
             if (addr.indexOf("0x") !== 0) addr = "0x" + addr;
             Quickshell.execDetached([Paths.bin("dock-app-click"), addr]);
             return;
@@ -423,9 +423,6 @@ Scope {
         if (ipc && ipc.minimized === true) {
             Hyprland.dispatch('hl.dsp.window.minimize({ action = "unset", ' + sel + ' })');
             Hyprland.dispatch('hl.dsp.focus({ ' + sel + ' })');
-        } else if (ipc && ipc.workspace && ipc.workspace.name === "special:minimized") {
-            var ws = previewWorkspaceId(screenName);
-            if (ws !== null && ws >= 0) Hyprland.dispatch('hl.dsp.window.move({ workspace = ' + ws + ', follow = true, ' + sel + ' })');
         } else {
             Hyprland.dispatch('hl.dsp.focus({ ' + sel + ' })');
         }

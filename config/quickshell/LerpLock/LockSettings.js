@@ -48,7 +48,7 @@ function parseSettings(text) {
         use24h: field(l, 7) !== "false",
         uiLanguage: lang === "auto" || lang === "null" ? "" : lang,
         clockCfg: jsonObject(field(l, 9)),
-        variant: field(l, 10) || "classic",
+        variant: field(l, 10) || "mac",
         tokens: jsonObject(field(l, 11)),
         uiScaleAuto: field(l, 12) !== "false",
         uiScaleManual: (isFinite(manualRaw) && manualRaw > 0) ? manualRaw : 1.0

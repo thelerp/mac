@@ -46,8 +46,7 @@ copy. Scriptable writes go through `lerp-config` → the shell `config` IPC.
 - CLI: `lerp-config open [page]`
 
 Every path ends at `lerp-settings`, which raises the running instance through the app's
-`settingsapp` IPC or starts `qs -c LerpSettings`. Legacy Dock pins are aliased to
-`org.lerp.Settings`.
+`settingsapp` IPC or starts `qs -c LerpSettings`.
 
 ## Route model
 
@@ -55,7 +54,7 @@ The registry is data. A route has:
 
 ```js
 {
-  id: "wifi", title: "Wi-Fi", section: "connectivity", parent: "connectivity",
+  id: "wifi", title: "Wi-Fi", section: "network", parent: "",
   group: false, component: "pages/network/WifiPage.qml",
   glyph: "", wg: "wifi", keywords: "…", description: "…"
 }

@@ -318,7 +318,7 @@ ok(/^import LerpFiles$/m.test(src) && /PathInfo\.info\(p\)/.test(src) && /target
     Quickshell: { execDetached(args) { execs.push(args); } },
     Paths: { bin(n) { return '/bin/' + n; } },
     pinKey: s => String(s || '').replace(/\.desktop$/i, '').toLowerCase(),
-    hyprFor: tl => tl === winMin ? { address: '0x123', workspace: { name: 'special:minimized' } } : null,
+    hyprFor: tl => tl === winMin ? { address: '0x123', minimized: true } : null,
     windowsFor: k => k === 'nautilus' ? [winA, winB] : (k === 'firefox' ? [winB] : []),
     orderWindows: list => list.slice(),
     lookup: id => id === 'firefox' ? { id: 'firefox', command: ['firefox', '%U'] } : null,
@@ -334,7 +334,7 @@ ok(/^import LerpFiles$/m.test(src) && /PathInfo\.info\(p\)/.test(src) && /target
   springCtx.springApp({ kind: 'app', key: 'nautilus', entry: { id: 'nautilus' } }, 'DP-1');
   eq(activated, ['B', 'B'], 'springApp switches to another window when the first window of that app is already active');
   springCtx.springApp({ kind: 'win', tl: winMin }, 'DP-1');
-  eq(execs[0], ['/bin/dock-app-click', '0x123'], 'springApp restores a stock special:minimized window tile');
+  eq(execs[0], ['/bin/dock-app-click', '0x123'], 'springApp restores a minimized window tile');
   springCtx.springApp({ kind: 'app', key: 'kitty', entry: { id: 'kitty' } }, 'DP-1');
   eq(launched, ['kitty'], 'springApp launches an unlaunched app cell using its desktop entry');
   springCtx.openDroppedFiles({ kind: 'app', key: 'firefox', entry: { id: 'firefox' } }, ['file:///tmp/a.pdf']);

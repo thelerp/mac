@@ -52,7 +52,7 @@ function resolveAsset(rel, root = SHELL_ROOT) {
 }
 
 function lerpDir() {
-  return resolveSibling('LERP_DIR', 'lerp', 'config/hypr/hyprland.lua', 'LERP_RICE_ROOT');
+  return resolveSibling('LERP_DIR', 'lerp', 'config/hypr/hyprland.lua', 'LERP_ROOT');
 }
 
 function sessionDir() {
@@ -60,7 +60,7 @@ function sessionDir() {
 }
 
 function windowsDir() {
-  return resolveSibling('HYPRDECOR_DIR', 'hyprdecor', 'src', 'LERP_RICE_SRC');
+  return resolveSibling('HYPRDECOR_DIR', 'hyprdecor', 'src');
 }
 
 function pluginDir() {

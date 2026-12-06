@@ -292,7 +292,7 @@ QtObject {
     property var calls: []
     // Live sections as the shell facade would expose them.
     property var live: ({
-        appearance: { variant: "classic", trafficLights: "liquid" },
+        appearance: { variant: "mac", trafficLights: "liquid" },
         bar: { showSeconds: true, barHeight: 28, profile: "full", nullable: null,
                nested: { a: 1 } },
         dock: { iconSize: 48 },
@@ -313,7 +313,7 @@ QtObject {
     property var titlebars: live.titlebars
     // Embedded defaults with deliberately unsorted keys.
     property var defaultsMap: ({
-        appearance: { trafficLights: "liquid", variant: "classic" },
+        appearance: { trafficLights: "liquid", variant: "mac" },
         glass: { style: "liquid", enabled: true, blur: 5 },
         bar: { showSeconds: false, accent: "#0A84FF", barHeight: 28 },
         dock: { iconSize: 48, dockEnabled: true },

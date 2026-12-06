@@ -1,12 +1,12 @@
-// Classic presentation pack.
+// Mac presentation pack.
 import QtQuick
 import Quickshell.Io
-import "../ClassicSurfaces.js" as ClassicSurfaces
+import "../MacSurfaces.js" as MacSurfaces
 
 QtObject {
     id: root
 
-    readonly property string id: "classic"
+    readonly property string id: "mac"
     readonly property string name: "Mac"
     readonly property bool designPending: false
 
@@ -22,5 +22,5 @@ QtObject {
 
     readonly property var chrome: root.tokens.chrome || ({})
     readonly property var defaults: root.tokens.defaults || ({})
-    readonly property var surfaces: ClassicSurfaces.resolve(Qt.resolvedUrl("../.."))
+    readonly property var surfaces: MacSurfaces.resolve(Qt.resolvedUrl("../.."))
 }

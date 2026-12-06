@@ -36,7 +36,7 @@ QtObject {
     property var globalOnlyMap: ({})
     property var monitorPaths: ({})
     property var defaultsMap: ({
-        appearance: { variant: "classic", accent: "#0a84ff" },
+        appearance: { variant: "mac", accent: "#0a84ff" },
         glass: { enabled: true, style: "liquid", blurEnabled: true },
         bar: { showSeconds: false, profile: "full" },
         dock: { iconSize: 48, pins: [] },

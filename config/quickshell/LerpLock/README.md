@@ -64,9 +64,8 @@ ignored without `LERP_LOCK_DEBUG=1`. The shipped helper does not use it.
 ## Appearance variant
 
 LerpLock reads the global `appearance.variant` from `$XDG_CONFIG_HOME/lerp/config.json` and
-loads the Classic token pack at lock start. `classic` uses the pack directly. `lerp` is
-design-pending and reuses the Classic tokens until the Lerp design exists, matching
-`variants/lerp/Variant.qml` in the shell. Explicit lock-clock settings still win. The lock never
+loads the Mac token pack at lock start. `mac` uses the pack directly. `lerp` is
+design-pending and reuses the Mac tokens until the Lerp design exists. Explicit lock-clock settings still win. The lock never
 writes `config.json`; since it is one-shot, a variant switch applies on the next lock.
 
 ## Media

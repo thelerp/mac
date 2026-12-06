@@ -13,7 +13,7 @@ import "LockLayout.js" as LockLayout
 Item {
     id: ls
     required property var st            // shared lock state (shell.qml)
-    property var appearance: null       // LockAppearance: shared variant id + Classic token pack
+    property var appearance: null       // LockAppearance: shared variant id + Mac token pack
     property bool isPrimary: true
     property bool shown: false          // entrance animation done / running
     readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
@@ -23,7 +23,7 @@ Item {
     readonly property real mediaGapTop: LockLayout.mediaGapTop(height, u)
     readonly property real mediaGapBottom: LockLayout.mediaGapBottom(height, u)
     readonly property real artGap: LockLayout.artGap(height, u)
-    // UI font: the active variant pack's family (Classic: Open Runde, bundled in LerpSurfaceKit/fonts/)
+    // UI font: the active variant pack's family (Mac: Open Runde, bundled in LerpSurfaceKit/fonts/)
     readonly property string fam: ls.appearance && ls.appearance.fontFamily ? ls.appearance.fontFamily : "Open Runde"
     readonly property var lockChrome: ls.appearance ? ls.appearance.chrome : ({})
     readonly property bool leaving: st.unlocking
@@ -475,7 +475,7 @@ Item {
     //   font: rounded (default; Nunito, falls back to the pack font) | serif (Noto Serif Display) | inter (pack font)
     //   material: solid (vibrancy) | glass (Liquid Glass)
     readonly property var ckCfg: ls.st.clockCfg || ({})
-    // presentation defaults come from the active variant pack (Classic today);
+    // presentation defaults come from the active variant pack (Mac today);
     // explicit Settings values still win over the pack.
     readonly property string ckPackFont: ["rounded", "serif", "inter"].indexOf(ls.lockChrome.lockClockFont) >= 0 ? ls.lockChrome.lockClockFont : "rounded"
     readonly property string ckFont: ["rounded", "serif", "inter"].indexOf(ckCfg.f) >= 0 ? ckCfg.f : ckPackFont
@@ -486,7 +486,7 @@ Item {
     readonly property string ckFamily: !ckFontOk ? ls.fam
         : (ckFont === "serif" ? "Noto Serif Display" : (ckFont === "inter" ? ls.fam : "Nunito"))
     readonly property int ckWeight: (typeof ckCfg.w === "number" && ckCfg.w >= 100 && ckCfg.w <= 1000) ? ckCfg.w : 680
-    // material: "solid" (vibrancy) | "glass" (Liquid Glass); older settings: liquid -> clear glass, frosted -> frosted glass
+    // material: "solid" (vibrancy) | "glass" (Liquid Glass)
     readonly property bool ckGlass: ckCfg.m ? ckCfg.m !== "solid" : ls.lockChrome.lockClockMaterial !== "solid"
     readonly property real ckIntensity: typeof ckCfg.i === "number" ? ls.clamp01(ckCfg.i)
                                        : (ckCfg.m === "liquid" ? 0.12 : (ckCfg.m === "solid" ? 0.8 : 0.6))

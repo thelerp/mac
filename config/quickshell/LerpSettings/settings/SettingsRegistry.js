@@ -12,17 +12,6 @@ var sectionOrder = [
     { id: "plugins",  title: "Plugins" }
 ];
 
-// Legacy route aliases for deep links.
-var aliases = {
-    "connectivity": "wifi",
-    "desktop": "dock",
-    "notifications-focus": "notifications",
-    "keyboard-input": "keyboard",
-    "users-security": "users",
-    "apps-plugins": "plugins",
-    "power": "battery"
-};
-
 var routes = [
     // Network
     {
@@ -467,9 +456,7 @@ function isHub(id) {
 }
 
 function find(id) {
-    var hit = routes.find(r => r.id === id);
-    if (hit) return hit;
-    return aliases.hasOwnProperty(id) ? find(aliases[id]) : null;
+    return routes.find(r => r.id === id) || null;
 }
 
 function sourceFor(route) {
