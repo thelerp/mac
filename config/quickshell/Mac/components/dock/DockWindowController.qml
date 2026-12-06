@@ -113,13 +113,10 @@ Scope {
                 var current = -1;
                 for (var ci = 0; ci < inApp.length; ci++) if (inApp[ci] && inApp[ci].activated) { current = ci; break; }
                 if (inApp.length > 1 && current >= 0) {
-                    var nextWin = inApp[(current + 1) % inApp.length], hn = hyprFor(nextWin);
-                    if (hn) { Quickshell.execDetached(["sh", Paths.bin("dock-app-click"), item.key || "", "0x" + String(hn.address).replace(/^0x/, "")]); return; }
-                    if (nextWin.activate) { nextWin.activate(); return; }
+                    focusOrToggleWindow(inApp[(current + 1) % inApp.length]);
+                    return;
                 }
-                var hw = hyprFor(wins[0]);
-                if (hw) { Quickshell.execDetached(["sh", Paths.bin("dock-app-click"), item.key || "", "0x" + String(hw.address).replace(/^0x/, "")]); return; }
-                wins[0].activate();
+                focusOrToggleWindow(wins[0]);
                 return;
             }
         }
