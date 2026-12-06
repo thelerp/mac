@@ -225,4 +225,78 @@ if grep -q Traceback "$tmp/badep.out"; then
   echo "plugin-lint crashed on a non-string entry point:" >&2; cat "$tmp/badep.out" >&2; exit 1
 fi
 
+# 8. GUI/render-loop safety errors (raw-window, sync-xhr, fast-timer, heavy-import, shell-internals).
+unsafe="$tmp/unsafe-config/lerp/plugins/org.example.unsafe"
+mkdir -p "$unsafe"
+cat >"$unsafe/manifest.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "org.example.unsafe",
+  "name": "Unsafe",
+  "version": "1.0.0",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Unsafe.qml" }
+}
+JSON
+cat >"$unsafe/Unsafe.qml" <<'QML'
+import QtQuick
+import QtMultimedia
+import LerpSystem
+Item {
+    PanelWindow { }
+    Timer { interval: 50; repeat: true }
+    Component.onCompleted: {
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", "https://example.com", false);
+        Qt.quit();
+    }
+}
+QML
+if XDG_CONFIG_HOME="$tmp/unsafe-config" ./tools/plugin-lint --json >"$tmp/unsafe.json" 2>&1; then
+  echo "plugin-lint accepted an unsafe plugin:" >&2; cat "$tmp/unsafe.json" >&2; exit 1
+fi
+for code in raw-window sync-xhr fast-timer heavy-import shell-internals; do
+  jq -e --arg c "$code" '.diagnostics | any(.code == $c and .severity == "error")' "$tmp/unsafe.json" >/dev/null || {
+    echo "plugin-lint missed expected error code '$code':" >&2; cat "$tmp/unsafe.json" >&2; exit 1
+  }
+done
+
+# 9. Performance warnings (heavy-canvas, heavy-effect) pass normally and fail under --strict.
+warnp="$tmp/warn-config/lerp/plugins/org.example.warn"
+mkdir -p "$warnp"
+cat >"$warnp/manifest.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "org.example.warn",
+  "name": "Warn",
+  "version": "1.0.0",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Warn.qml" }
+}
+JSON
+cat >"$warnp/Warn.qml" <<'QML'
+import QtQuick
+Item {
+    Canvas { }
+    Repeater {
+        model: 4
+        Item { layer.enabled: true }
+    }
+}
+QML
+if ! XDG_CONFIG_HOME="$tmp/warn-config" ./tools/plugin-lint --json >"$tmp/warn.json" 2>&1; then
+  echo "plugin-lint failed on warning-only plugin without --strict:" >&2; cat "$tmp/warn.json" >&2; exit 1
+fi
+jq -e '.ok == true and .summary.warnings >= 2' "$tmp/warn.json" >/dev/null || {
+  echo "plugin-lint did not report expected warnings:" >&2; cat "$tmp/warn.json" >&2; exit 1
+}
+if XDG_CONFIG_HOME="$tmp/warn-config" ./tools/plugin-lint --strict --json >"$tmp/warn-strict.json" 2>&1; then
+  echo "plugin-lint --strict accepted warnings:" >&2; cat "$tmp/warn-strict.json" >&2; exit 1
+fi
+jq -e '.ok == false and .summary.errors >= 2' "$tmp/warn-strict.json" >/dev/null || {
+  echo "plugin-lint --strict did not promote warnings to errors:" >&2; cat "$tmp/warn-strict.json" >&2; exit 1
+}
+
 echo "plugin-lint: ok"

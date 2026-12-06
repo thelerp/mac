@@ -39,6 +39,8 @@ eq(Placement.normalizeSection('center-begin'), 'centerBegin', 'center-begin alia
 eq(Placement.normalizeSection('CenterEnd'), 'centerEnd', 'CenterEnd alias');
 eq(Placement.normalizeSection('center_end'), 'centerEnd', 'center_end alias');
 eq(Placement.normalizeSection('centrebegin'), 'centerBegin', 'centrebegin alias');
+eq(Placement.normalizeSection('right-begin'), 'rightBegin', 'right-begin alias');
+eq(Placement.normalizeSection('tray'), 'rightBegin', 'tray alias maps to rightBegin');
 eq(Placement.normalizeSection('nope', 'right'), 'right', 'invalid section falls back');
 eq(Placement.normalizeSection('nope'), null, 'invalid section with no fallback');
 eq(Placement.normalizeIndex(2.6), 3, 'index rounds');
@@ -120,6 +122,17 @@ eq(Placement.effectiveFor([{ id: 'org.c', section: 'centerEnd', index: 4 }], 'or
 eq(Placement.effectiveFor([], 'org.c', 'bogus'), { section: 'right', index: 0 },
    'effective placement falls back to right for an unknown default');
 
+// defaultIndex keeps e.g. lerp.clock rightmost in 'right' even when another widget sorts after it lexically
+const withDefIdx = Placement.resolve(
+  [],
+  [widget('lerp.clock', 'right'), widget('org.example.widget', 'right')],
+  { 'lerp.clock': 'right', 'org.example.widget': 'right' },
+  { 'lerp.clock': 1000, 'org.example.widget': 0 }
+);
+eq(withDefIdx.map(r => r.id), ['org.example.widget', 'lerp.clock'], 'defaultIndex orders clock after lower-index widgets');
+eq(Placement.effectiveFor([], 'lerp.clock', 'right', 1000), { section: 'right', index: 1000 },
+   'effectiveFor uses defaultIndex when no explicit placement exists');
+
 // duplicate manifest ids
 function desc(id, builtin, err, dir) {
   return { id: id, builtin: builtin === true, error: err || '', dir: dir || id,
@@ -170,21 +183,26 @@ eq(dup.duplicates.map(d => d.dir), ['/user/three'], 'only a real matching descri
 // reaches the host, so its handling is not pinned here.
 
 // first-party trust provenance
-// A clonedFrom marker only matches an installed built-in descriptor. Anyone
-// can write the marker, so this lookup does not establish authorship.
+// A clonedFrom marker is never sufficient by itself: user plugins must also be
+// recorded in shell-owned trustedClones (written only by `lerp plugin clone`)
+// and reference an installed built-in source.
 let trust = [
   { id: 'lerp.clock', builtin: true, manifest: {} },
   { id: 'alice.clock', builtin: false, manifest: { clonedFrom: 'lerp.clock' } },
+  { id: 'spoof.clock', builtin: false, manifest: { clonedFrom: 'lerp.clock' } },
   { id: 'bob.clock', builtin: false, manifest: { clonedFrom: 'lerp.missing' } },
   { id: 'org.third', builtin: false, manifest: {} }
 ];
-Registry.resolveTrust(trust);
-eq(trust.map(d => d.trusted), [true, true, false, false], 'clone trust needs an installed built-in source');
+Registry.resolveTrust(trust, ['alice.clock', 'bob.clock']);
+eq(trust.map(d => d.trusted), [true, true, false, false, false], 'clone trust requires shell-owned trustedClones and installed built-in source');
+trust = [{ id: 'alice.clock', builtin: false, manifest: { clonedFrom: 'lerp.clock' } }];
+Registry.resolveTrust(trust, ['alice.clock']);
+eq(trust[0].trusted, false, 'a clone without its source installed is not trusted');
 trust = [{ id: 'alice.clock', builtin: false, manifest: { clonedFrom: 'lerp.clock' } }];
 Registry.resolveTrust(trust);
-eq(trust[0].trusted, false, 'a clone without its source installed is not trusted');
+eq(trust[0].trusted, false, 'self-declared clonedFrom without trustedClones is never trusted');
 trust = [{ id: 'org.a', builtin: false, manifest: { clonedFrom: 42 } }];
-Registry.resolveTrust(trust);
+Registry.resolveTrust(trust, ['org.a']);
 eq(trust[0].trusted, false, 'non-string clonedFrom is not provenance');
 
 // enabled default semantics and list mutations
