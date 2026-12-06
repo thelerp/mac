@@ -47,13 +47,14 @@ Rectangle {
         required property var widgets
         spacing: 2
         height: 28
-        visible: children.length > 0
+        visible: Array.isArray(widgets) && widgets.length > 0
         Repeater {
             model: widgets
             delegate: PluginLoader {
                 required property var modelData
                 descriptor: modelData
                 host: pluginHost
+                anchorScreen: barBg.screenInfo
                 height: 28
             }
         }
@@ -394,6 +395,8 @@ Rectangle {
                     }
                 }
             }
+
+            PluginSlot { id: rightBeginBarWidgets; widgets: Plugins.barWidgetsFor("rightBegin") }
 
             BarBtn {
                 id: btBtn

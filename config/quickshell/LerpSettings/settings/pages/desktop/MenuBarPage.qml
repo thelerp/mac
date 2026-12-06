@@ -436,22 +436,94 @@ PageBase {
         Button { text: I18n.tr("Retry"); onClicked: page.readPlacements() }
     }
     Card {
+        id: placementCard
         visible: page.placementCount > 0
+        function sectionGroup(sec) {
+            if (!sec) return "right";
+            if (sec === "left") return "left";
+            if (sec === "rightBegin") return "rightBegin";
+            if (sec.indexOf("center") === 0) return "center";
+            return "right";
+        }
+        function siblingsIn(section) {
+            var all = ctx.bar && Array.isArray(ctx.bar.barPluginWidgets) ? ctx.bar.barPluginWidgets : [];
+            var sec = sectionGroup(section);
+            var out = [];
+            for (var i = 0; i < all.length; i++) {
+                var w = all[i];
+                if (!w || !w.id) continue;
+                var p = ctx.bar.barPluginPlacement(w.id);
+                var wSec = p && p.section ? p.section : (w.section || "right");
+                if (sectionGroup(wSec) === sec)
+                    out.push({ id: w.id, section: wSec, index: p ? p.index : (w.index || 0) });
+            }
+            out.sort(function(a, b) {
+                if (a.index !== b.index) return a.index - b.index;
+                return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
+            });
+            return out;
+        }
+        function moveInSection(id, section, delta) {
+            if (!ctx.bar) return;
+            var list = siblingsIn(section);
+            var pos = -1;
+            for (var i = 0; i < list.length; i++) {
+                if (list[i].id === id) { pos = i; break; }
+            }
+            var target = pos + delta;
+            if (pos < 0 || target < 0 || target >= list.length) return;
+            var reordered = list.slice();
+            var tmp = reordered[pos];
+            reordered[pos] = reordered[target];
+            reordered[target] = tmp;
+            for (var j = 0; j < reordered.length; j++) {
+                var item = reordered[j];
+                ctx.bar.setBarPluginPlacement(item.id, item.section || section, j);
+            }
+        }
         Repeater {
             model: ctx.bar ? ctx.bar.barPluginWidgets : []
             delegate: Field {
+                id: placeField
                 required property var modelData
                 readonly property var place: ctx.bar ? ctx.bar.barPluginPlacement(modelData.id) : null
+                readonly property string sec: place && place.section ? place.section : "right"
+                readonly property var siblings: placementCard.siblingsIn(sec)
+                readonly property int posInSection: {
+                    for (var i = 0; i < siblings.length; i++)
+                        if (siblings[i].id === modelData.id) return i;
+                    return -1;
+                }
                 title: modelData.name
-                subtitle: I18n.tr("Show this plugin in the left, centre or right part of the menu bar")
-                Segmented {
-                    model: [I18n.tr("Left"), I18n.tr("Centre"), I18n.tr("Right")]
-                    segWidth: 68
-                    current: !place ? 2 : (place.section === "left" ? 0 : (place.section.indexOf("center") === 0 ? 1 : 2))
-                    Accessible.name: I18n.tr("Menu bar placement for ") + modelData.name
-                    onPicked: i => {
-                        if (!ctx.bar) return;
-                        ctx.bar.setBarPluginPlacement(modelData.id, i === 0 ? "left" : (i === 1 ? "center" : "right"), place ? place.index : 0);
+                subtitle: I18n.tr("Choose where this plugin sits in the menu bar and adjust its order")
+                Row {
+                    spacing: 6
+                    Segmented {
+                        model: [I18n.tr("Left"), I18n.tr("Centre"), I18n.tr("Tray"), I18n.tr("Right")]
+                        segWidth: 56
+                        current: placeField.sec === "left" ? 0
+                            : (placeField.sec.indexOf("center") === 0 ? 1
+                            : (placeField.sec === "rightBegin" ? 2 : 3))
+                        Accessible.name: I18n.tr("Menu bar placement for ") + modelData.name
+                        onPicked: i => {
+                            if (!ctx.bar) return;
+                            var nextSec = i === 0 ? "left" : (i === 1 ? "center" : (i === 2 ? "rightBegin" : "right"));
+                            ctx.bar.setBarPluginPlacement(modelData.id, nextSec, place ? place.index : 0);
+                        }
+                    }
+                    Button {
+                        text: "←"
+                        size: "small"
+                        enabled: placeField.posInSection > 0
+                        Accessible.name: I18n.tr("Move left: ") + modelData.name
+                        onClicked: placementCard.moveInSection(modelData.id, placeField.sec, -1)
+                    }
+                    Button {
+                        text: "→"
+                        size: "small"
+                        enabled: placeField.posInSection >= 0 && placeField.posInSection < placeField.siblings.length - 1
+                        Accessible.name: I18n.tr("Move right: ") + modelData.name
+                        onClicked: placementCard.moveInSection(modelData.id, placeField.sec, 1)
                     }
                 }
             }
