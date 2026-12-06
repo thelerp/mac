@@ -110,7 +110,7 @@ Rectangle {
         return item && item.modelData && item.modelData.label ? I18n.tr(item.modelData.label) : I18n.tr("Menu");
     }
     function trayName(item) {
-        var d = item ? item.modelData : null;
+        var d = item ? (item.trayItem || item.modelData) : null;
         return d ? (d.tooltipTitle || d.title || d.id || I18n.tr("Tray item")) : I18n.tr("Tray item");
     }
 
@@ -330,67 +330,267 @@ Rectangle {
         width: barBg.fit.right
         height: 28
         clip: barBg.fit.clip.right
-        Row {
+        Item {
             id: rightRow
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             height: 28
+            width: implicitWidth
             transformOrigin: Item.Right
             scale: host.barWidgetScale
-            spacing: 4
 
-            Repeater {
-                model: screenBar.showTray ? SystemTray.items : null
-                delegate: Item {
-                    id: tray
-                    required property var modelData
-                    readonly property string rawIcon: String(modelData.icon || "")
-                    readonly property bool maskable: rawIcon.indexOf("image://icon/") === 0 && rawIcon.indexOf("?") < 0
-                    width: 26; height: 28
-                    Accessible.role: Accessible.Button
-                    Accessible.name: barBg.trayName(tray)
-                    Accessible.focusable: true
-                    Accessible.onPressAction: tray.activate()
-                    function activate() {
-                        var p = tray.mapToItem(barBg, 0, 0);
-                        if (tray.modelData.onlyMenu) panel.openTray(tray.modelData, p.x);
-                        else tray.modelData.activate();
+            readonly property int itemSpacing: 4
+            readonly property var slotOrder: (host && host.barRightOrder && host.barRightOrder.length > 0)
+                ? host.barRightOrder
+                : ["tray", "rightBeginPlugins", "bluetooth", "volume", "keyboard", "ime", "recording", "battery", "wifi", "search", "controlCenter", "rightPlugins", "privacy"]
+
+            function slotFor(key) {
+                switch (key) {
+                case "tray": return trayRow;
+                case "rightBeginPlugins": return rightBeginBarWidgets;
+                case "bluetooth": return btBtn;
+                case "volume": return volBtn;
+                case "keyboard": return kbBtn;
+                case "ime": return imeBtn;
+                case "recording": return recBtn;
+                case "battery": return batBtn;
+                case "wifi": return wifiBtn;
+                case "search": return searchBtn;
+                case "controlCenter": return ccBtn;
+                case "rightPlugins": return pluginBarWidgets;
+                case "privacy": return privacyDotsBox;
+                default: return null;
+                }
+            }
+
+            function relayout() {
+                var cx = 0;
+                var first = true;
+                var list = rightRow.slotOrder;
+                for (var i = 0; i < list.length; i++) {
+                    var item = rightRow.slotFor(list[i]);
+                    if (!item || !item.visible) continue;
+                    var w = item.width > 0 ? item.width : item.implicitWidth;
+                    if (w <= 0) continue;
+                    if (!first) cx += rightRow.itemSpacing;
+                    item.x = cx;
+                    cx += w;
+                    first = false;
+                }
+                rightRow.implicitWidth = cx;
+            }
+
+            readonly property real _measureSum: (
+                (trayRow.visible ? trayRow.implicitWidth : 0)
+                + (rightBeginBarWidgets.visible ? rightBeginBarWidgets.implicitWidth : 0)
+                + (btBtn.visible ? btBtn.width : 0)
+                + (volBtn.visible ? volBtn.width : 0)
+                + (kbBtn.visible ? kbBtn.width : 0)
+                + (imeBtn.visible ? imeBtn.width : 0)
+                + (recBtn.visible ? recBtn.width : 0)
+                + (batBtn.visible ? batBtn.width : 0)
+                + (wifiBtn.visible ? wifiBtn.width : 0)
+                + (searchBtn.visible ? searchBtn.width : 0)
+                + (ccBtn.visible ? ccBtn.width : 0)
+                + (pluginBarWidgets.visible ? pluginBarWidgets.implicitWidth : 0)
+                + (privacyDotsBox.visible ? privacyDotsBox.width : 0)
+            )
+            on_MeasureSumChanged: Qt.callLater(rightRow.relayout)
+            onSlotOrderChanged: Qt.callLater(rightRow.relayout)
+            Component.onCompleted: rightRow.relayout()
+
+            Item {
+                id: trayRow
+                readonly property int slotWidth: 26
+                readonly property int slotSpacing: 4
+                readonly property int slotStride: slotWidth + slotSpacing
+                readonly property var entries: screenBar.showTray
+                    ? host.trayEntries((SystemTray.items && SystemTray.items.values) ? SystemTray.items.values : [], false)
+                    : []
+                readonly property var sortedKeys: host.sortTrayKeys(entries)
+                property string draggingKey: ""
+                property real dragX: 0
+                property var dragOrder: []
+                readonly property var effectiveOrder: draggingKey !== "" ? dragOrder : sortedKeys
+
+                height: 28
+                implicitWidth: entries.length > 0 ? (entries.length * slotStride - slotSpacing) : 0
+                width: implicitWidth
+                visible: screenBar.showTray && entries.length > 0
+
+                function slotIndexOf(key) {
+                    var idx = effectiveOrder.indexOf(key);
+                    return idx >= 0 ? idx : 0;
+                }
+                function beginDrag(key, initialX) {
+                    dragOrder = sortedKeys.slice();
+                    dragX = initialX;
+                    draggingKey = key;
+                }
+                function updateDrag(nextX) {
+                    if (draggingKey === "") return;
+                    dragX = nextX;
+                    if (dragOrder.length < 2) return;
+                    var targetIdx = Math.max(0, Math.min(dragOrder.length - 1, Math.round(nextX / slotStride)));
+                    var curIdx = dragOrder.indexOf(draggingKey);
+                    if (curIdx >= 0 && targetIdx !== curIdx) {
+                        var next = dragOrder.slice();
+                        next.splice(curIdx, 1);
+                        next.splice(targetIdx, 0, draggingKey);
+                        dragOrder = next;
                     }
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: parent.width - 2
-                        height: parent.height - 6
-                        radius: height / 2
-                        color: ((panel.pop === "tray" && panel.trayItem === tray.modelData) || trayMa.containsMouse) ? barPal.hover : "transparent"
-                    }
-                    Image {
-                        anchors.centerIn: parent
-                        width: 16; height: 16
-                        source: Icons.resolve(tray.modelData.icon, 16)
-                        sourceSize: Qt.size(32, 32)
-                        cache: tray.rawIcon.indexOf("image://qsimage/") !== 0
-                        fillMode: Image.PreserveAspectFit
-                        smooth: true
-                        layer.enabled: tray.maskable
-                        layer.effect: MultiEffect {
-                            brightness: barPal.dark ? 0.35 : 0
-                            colorization: 1
-                            colorizationColor: barPal.fg
+                }
+                function finishDrag(commit) {
+                    var committed = commit && dragOrder.length > 0 ? dragOrder.slice() : null;
+                    draggingKey = "";
+                    dragOrder = [];
+                    if (committed) host.setBarTrayOrder(host.mergeTrayOrder(committed));
+                }
+                onEntriesChanged: {
+                    if (draggingKey !== "") {
+                        var stillHere = false;
+                        for (var i = 0; i < entries.length; i++) {
+                            if (entries[i].key === draggingKey) { stillHere = true; break; }
                         }
+                        if (!stillHere) finishDrag(false);
                     }
-                    MouseArea {
-                        id: trayMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                        onClicked: mouse => {
+                }
+
+                Repeater {
+                    id: trayRep
+                    model: trayRow.entries
+                    delegate: Item {
+                        id: tray
+                        required property var modelData
+                        readonly property string trayKey: modelData.key
+                        readonly property var trayItem: modelData.item
+                        readonly property string rawIcon: String(trayItem ? (trayItem.icon || "") : "")
+                        readonly property bool maskable: rawIcon.indexOf("image://icon/") === 0 && rawIcon.indexOf("?") < 0
+                        readonly property int slotIndex: trayRow.slotIndexOf(trayKey)
+                        readonly property bool isDragged: trayRow.draggingKey === trayKey
+
+                        width: trayRow.slotWidth
+                        height: 28
+                        z: isDragged ? 20 : 1
+                        x: isDragged ? trayRow.dragX : (slotIndex * trayRow.slotStride)
+                        Behavior on x {
+                            enabled: !tray.isDragged && !host.reduceMotion
+                            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                        }
+
+                        Accessible.role: Accessible.Button
+                        Accessible.name: barBg.trayName(tray)
+                        Accessible.focusable: true
+                        Accessible.onPressAction: tray.activate()
+                        function activate() {
+                            if (!tray.trayItem) return;
                             var p = tray.mapToItem(barBg, 0, 0);
-                            if (mouse.button === Qt.RightButton || (mouse.button === Qt.LeftButton && tray.modelData.onlyMenu))
-                                panel.openTray(tray.modelData, p.x);
-                            else if (mouse.button === Qt.MiddleButton)
-                                tray.modelData.secondaryActivate();
-                            else
-                                tray.modelData.activate();
+                            if (tray.trayItem.onlyMenu) panel.openTray(tray.trayItem, p.x);
+                            else tray.trayItem.activate();
+                        }
+
+                        Item {
+                            anchors.fill: parent
+                            scale: tray.isDragged ? 1.08 : 1.0
+                            Behavior on scale {
+                                enabled: !host.reduceMotion
+                                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                            }
+
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: parent.width - 2
+                                height: parent.height - 6
+                                radius: height / 2
+                                color: (tray.isDragged
+                                        || (trayRow.draggingKey === "" && ((panel.pop === "tray" && panel.trayItem === tray.trayItem) || trayMa.containsMouse)))
+                                    ? barPal.hover
+                                    : "transparent"
+                            }
+                            Image {
+                                anchors.centerIn: parent
+                                width: 16; height: 16
+                                source: tray.trayItem ? Icons.resolve(tray.trayItem.icon, 16) : ""
+                                sourceSize: Qt.size(32, 32)
+                                cache: tray.rawIcon.indexOf("image://qsimage/") !== 0
+                                fillMode: Image.PreserveAspectFit
+                                smooth: true
+                                layer.enabled: tray.maskable
+                                layer.effect: MultiEffect {
+                                    brightness: barPal.dark ? 0.35 : 0
+                                    colorization: 1
+                                    colorizationColor: barPal.fg
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id: trayMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                            preventStealing: movedBeyondThreshold
+                            cursorShape: tray.isDragged ? Qt.ClosedHandCursor : Qt.ArrowCursor
+
+                            property bool dragCandidate: false
+                            property bool movedBeyondThreshold: false
+                            property bool suppressNextClick: false
+                            property real pressRowX: 0
+                            property real startItemX: 0
+
+                            onPressed: mouse => {
+                                suppressNextClick = false;
+                                if (mouse.button === Qt.LeftButton && trayRow.entries.length > 1) {
+                                    dragCandidate = true;
+                                    movedBeyondThreshold = false;
+                                    pressRowX = trayMa.mapToItem(trayRow, mouse.x, 0).x;
+                                    startItemX = tray.slotIndex * trayRow.slotStride;
+                                } else {
+                                    dragCandidate = false;
+                                    movedBeyondThreshold = false;
+                                }
+                            }
+                            onPositionChanged: mouse => {
+                                if (!dragCandidate) return;
+                                var curRowX = trayMa.mapToItem(trayRow, mouse.x, 0).x;
+                                var dx = curRowX - pressRowX;
+                                if (!movedBeyondThreshold && Math.abs(dx) > 6) {
+                                    movedBeyondThreshold = true;
+                                    suppressNextClick = true;
+                                    if (panel.pop === "tray") panel.pop = "";
+                                    trayRow.beginDrag(tray.trayKey, startItemX);
+                                }
+                                if (movedBeyondThreshold) {
+                                    var maxX = Math.max(0, (trayRow.entries.length - 1) * trayRow.slotStride);
+                                    var nextX = Math.max(0, Math.min(maxX, startItemX + dx));
+                                    trayRow.updateDrag(nextX);
+                                }
+                            }
+                            onReleased: {
+                                if (movedBeyondThreshold) trayRow.finishDrag(true);
+                                dragCandidate = false;
+                                movedBeyondThreshold = false;
+                            }
+                            onCanceled: {
+                                if (movedBeyondThreshold) trayRow.finishDrag(false);
+                                dragCandidate = false;
+                                movedBeyondThreshold = false;
+                                suppressNextClick = false;
+                            }
+                            onClicked: mouse => {
+                                if (suppressNextClick) {
+                                    suppressNextClick = false;
+                                    return;
+                                }
+                                if (!tray.trayItem) return;
+                                var p = tray.mapToItem(barBg, 0, 0);
+                                if (mouse.button === Qt.RightButton || (mouse.button === Qt.LeftButton && tray.trayItem.onlyMenu))
+                                    panel.openTray(tray.trayItem, p.x);
+                                else if (mouse.button === Qt.MiddleButton)
+                                    tray.trayItem.secondaryActivate();
+                                else
+                                    tray.trayItem.activate();
+                            }
                         }
                     }
                 }

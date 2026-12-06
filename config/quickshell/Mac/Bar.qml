@@ -3,6 +3,8 @@ import UI
 import "components"
 import "components/ControlCenterLayout.js" as CCLayout
 import Quickshell
+import Quickshell.Io
+import Quickshell.Services.SystemTray
 import LerpCore
 import Quickshell.Wayland
 
@@ -154,8 +156,189 @@ Scope {
     function notifPopToggle() { notifPopToggleRequested(); }
     function spotQuery(q) { if (!spotlightEnabled) return; spotQueryRequested(String(q)); }
 
+    function _toList(v) {
+        if (!v || typeof v === "string" || v.length === undefined) return [];
+        var out = [];
+        for (var i = 0; i < v.length; i++) out.push(v[i]);
+        return out;
+    }
+
     readonly property var defaultBarWidgets: ["systemMenu", "appMenus", "workspaces", "volume", "keyboard", "notifications", "wifi", "bluetooth", "privacy", "controlCenter"]
-    readonly property var barWidgets: Array.isArray(cfg.barWidgets) ? cfg.barWidgets : defaultBarWidgets
+    readonly property var barWidgets: {
+        var raw = _toList(cfg.barWidgets);
+        return raw.length > 0 ? raw : defaultBarWidgets;
+    }
+    readonly property var defaultBarRightOrder: ["tray", "rightBeginPlugins", "bluetooth", "volume", "keyboard", "ime", "recording", "battery", "wifi", "search", "controlCenter", "rightPlugins", "privacy"]
+    readonly property var barRightOrder: {
+        var raw = _toList(cfg.barRightOrder);
+        if (raw.length === 0) raw = defaultBarRightOrder;
+        var out = [];
+        var seen = ({});
+        for (var i = 0; i < raw.length; i++) {
+            var k = String(raw[i] || "");
+            if (defaultBarRightOrder.indexOf(k) >= 0 && !seen[k]) {
+                seen[k] = true;
+                out.push(k);
+            }
+        }
+        for (var j = 0; j < defaultBarRightOrder.length; j++) {
+            var dk = defaultBarRightOrder[j];
+            if (!seen[dk]) out.push(dk);
+        }
+        return out;
+    }
+    function setBarRightOrder(list) {
+        var next = _toList(list);
+        if (next.length === 0) return;
+        Settings.patch("bar", { barRightOrder: next });
+    }
+
+    readonly property var barTrayOrder: {
+        var raw = _toList(cfg.barTrayOrder);
+        var out = [];
+        var seen = ({});
+        for (var i = 0; i < raw.length; i++) {
+            var k = String(raw[i] || "").trim().toLowerCase();
+            if (k !== "" && !seen[k]) {
+                seen[k] = true;
+                out.push(k);
+            }
+        }
+        return out;
+    }
+    readonly property var barTrayHidden: {
+        var raw = _toList(cfg.barTrayHidden);
+        var out = [];
+        var seen = ({});
+        for (var i = 0; i < raw.length; i++) {
+            var k = String(raw[i] || "").trim().toLowerCase();
+            if (k !== "" && !seen[k]) {
+                seen[k] = true;
+                out.push(k);
+            }
+        }
+        return out;
+    }
+    function trayBaseKey(item) {
+        if (!item) return "";
+        var id = String(item.id || "").trim();
+        var title = String(item.tooltipTitle || item.title || "").trim().replace(/\s*\(\d+\)$/, "");
+        var unstableId = id === ""
+            || /_status_icon_\d*$/i.test(id)
+            || (/^[a-z0-9_]{8,16}$/i.test(id) && /[0-9]/.test(id) && /_/.test(id));
+        if (!unstableId) return id.toLowerCase();
+        if (title !== "") return title.toLowerCase();
+        return id.toLowerCase();
+    }
+    function trayLabel(item) {
+        if (!item) return "";
+        var title = String(item.tooltipTitle || item.title || "").trim();
+        if (title !== "") return title;
+        return String(item.id || "").trim();
+    }
+    function trayEntries(rawItems, includeHidden) {
+        var list = rawItems || [];
+        var counts = ({});
+        var hiddenMap = ({});
+        for (var h = 0; h < barTrayHidden.length; h++) hiddenMap[barTrayHidden[h]] = true;
+
+        var entries = [];
+        for (var i = 0; i < list.length; i++) {
+            var it = list[i];
+            if (!it) continue;
+            var base = trayBaseKey(it) || ("item-" + i);
+            counts[base] = (counts[base] || 0) + 1;
+            var key = counts[base] === 1 ? base : (base + "#" + counts[base]);
+            var isHidden = !!hiddenMap[key];
+            if (!includeHidden && isHidden) continue;
+            entries.push({
+                key: key,
+                title: trayLabel(it) || key,
+                item: it,
+                hidden: isHidden,
+                present: true,
+                orig: i
+            });
+        }
+        return entries;
+    }
+    function sortTrayKeys(entries) {
+        var orderMap = ({});
+        for (var i = 0; i < barTrayOrder.length; i++) orderMap[barTrayOrder[i]] = i;
+        var sorted = entries.slice();
+        sorted.sort(function(a, b) {
+            var ai = orderMap.hasOwnProperty(a.key) ? orderMap[a.key] : 100000 + a.orig;
+            var bi = orderMap.hasOwnProperty(b.key) ? orderMap[b.key] : 100000 + b.orig;
+            if (ai !== bi) return ai - bi;
+            return a.orig - b.orig;
+        });
+        var keys = [];
+        for (var j = 0; j < sorted.length; j++) keys.push(sorted[j].key);
+        return keys;
+    }
+    function mergeTrayOrder(visibleKeys) {
+        var nextVis = [];
+        var visSet = ({});
+        for (var i = 0; i < visibleKeys.length; i++) {
+            var k = String(visibleKeys[i] || "").trim().toLowerCase();
+            if (k !== "" && !visSet[k]) {
+                visSet[k] = true;
+                nextVis.push(k);
+            }
+        }
+        var out = [];
+        var emitted = ({});
+        var cursor = 0;
+        for (var j = 0; j < barTrayOrder.length; j++) {
+            var prevKey = barTrayOrder[j];
+            if (visSet[prevKey]) {
+                if (cursor < nextVis.length) {
+                    var replacement = nextVis[cursor++];
+                    if (!emitted[replacement]) {
+                        emitted[replacement] = true;
+                        out.push(replacement);
+                    }
+                }
+            } else if (!emitted[prevKey]) {
+                emitted[prevKey] = true;
+                out.push(prevKey);
+            }
+        }
+        while (cursor < nextVis.length) {
+            var rem = nextVis[cursor++];
+            if (!emitted[rem]) {
+                emitted[rem] = true;
+                out.push(rem);
+            }
+        }
+        return out;
+    }
+    function setBarTrayOrder(list) {
+        var src = _toList(list);
+        var out = [];
+        var seen = ({});
+        for (var i = 0; i < src.length; i++) {
+            var k = String(src[i] || "").trim().toLowerCase();
+            if (k !== "" && !seen[k]) {
+                seen[k] = true;
+                out.push(k);
+            }
+        }
+        Settings.patch("bar", { barTrayOrder: out });
+    }
+    function setBarTrayHidden(key, hidden) {
+        var norm = String(key || "").trim().toLowerCase();
+        if (norm === "") return;
+        var next = barTrayHidden.filter(function(k) { return k !== norm; });
+        if (hidden) next.push(norm);
+        Settings.patch("bar", { barTrayHidden: next });
+    }
+    function resetBarTray() {
+        Settings.patch("bar", { barTrayOrder: [], barTrayHidden: [] });
+    }
+    function resetBarRightOrder() {
+        Settings.patch("bar", { barRightOrder: defaultBarRightOrder.slice() });
+    }
     function barWidgetEnabled(id) { return barWidgets.indexOf(id) >= 0; }
     function setBarWidget(id, enabled) {
         var next = [];
@@ -810,6 +993,43 @@ Scope {
                     barPal: root.panelPalette
                 }
             }
+        }
+    }
+
+    IpcHandler {
+        target: "tray"
+        function list(): string {
+            var raw = (SystemTray.items && SystemTray.items.values) ? SystemTray.items.values : [];
+            var entries = root.trayEntries(raw, true);
+            var orderedKeys = root.sortTrayKeys(entries);
+            var byKey = ({});
+            for (var i = 0; i < entries.length; i++) byKey[entries[i].key] = entries[i];
+
+            var out = [];
+            var seen = ({});
+            for (var j = 0; j < orderedKeys.length; j++) {
+                var e = byKey[orderedKeys[j]];
+                if (!e) continue;
+                seen[e.key] = true;
+                out.push({
+                    key: e.key,
+                    title: e.title,
+                    hidden: e.hidden,
+                    present: true
+                });
+            }
+            for (var h = 0; h < root.barTrayHidden.length; h++) {
+                var hk = root.barTrayHidden[h];
+                if (seen[hk]) continue;
+                seen[hk] = true;
+                out.push({
+                    key: hk,
+                    title: hk,
+                    hidden: true,
+                    present: false
+                });
+            }
+            return JSON.stringify(out);
         }
     }
 }
