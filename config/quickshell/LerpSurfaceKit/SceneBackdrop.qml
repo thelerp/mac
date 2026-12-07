@@ -21,6 +21,8 @@ Item {
     property int engageDuration: 650
     property real topVignetteAlpha: 0.22
     property real bottomVignetteAlpha: 0.30
+    Behavior on topVignetteAlpha { NumberAnimation { duration: root.reduceMotion ? 1 : 220; easing.type: Easing.OutCubic } }
+    Behavior on bottomVignetteAlpha { NumberAnimation { duration: root.reduceMotion ? 1 : 220; easing.type: Easing.OutCubic } }
     property real topVignetteStop: 0.35
     property real bottomVignetteStop: 0.72
 

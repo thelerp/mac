@@ -32,6 +32,19 @@ PanelWindow {
         id: stripRoot
         anchors.fill: parent
 
+        property bool introSettled: Quickshell.env("GREETD_SEAMLESS_HANDOVER") !== "1" || host.reduceMotion
+        opacity: introSettled ? 1.0 : 0.0
+        transform: Translate {
+            y: stripRoot.introSettled ? 0 : -stripWin.host.barH
+            Behavior on y { NumberAnimation { duration: 360; easing.type: Easing.OutQuint } }
+        }
+        Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+        Timer {
+            interval: 16
+            running: !stripRoot.introSettled
+            onTriggered: stripRoot.introSettled = true
+        }
+
         BarStrip {
             host: stripWin.host
             panel: stripWin.panel

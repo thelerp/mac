@@ -35,9 +35,18 @@ Item {
     readonly property bool animOn: !st.reduceMotion
     readonly property int animBase: animOn ? 560 : 1
     readonly property int animFast: animOn ? 220 : 1
+    readonly property int leaveDur: animOn ? 220 : 1
+
+    onLeavingChanged: {
+        if (leaving) {
+            openMenu = "";
+            if (st && st.oskOpen) st.oskOpen = false;
+        }
+    }
 
     readonly property bool dark: st.darkMode
     readonly property bool hc: st.highContrast
+    readonly property bool seamless: st && st.seamlessHandover === true
     readonly property color pillInk: hc ? (dark ? "#ffffff" : "#000000") : (dark ? "#ffffff" : "#14161c")
     readonly property color pillMuted: hc
         ? (dark ? Qt.rgba(1, 1, 1, 0.80) : Qt.rgba(0, 0, 0, 0.76))
@@ -115,8 +124,8 @@ Item {
         }
     }
 
-    opacity: shown && !leaving ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: gs.leaving ? 280 : gs.animBase; easing.type: Easing.OutQuint } }
+    opacity: shown && (!leaving || seamless) ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutQuint } }
 
     SceneBackdrop {
         id: backdrop
@@ -128,10 +137,10 @@ Item {
         shown: gs.shown
         leaving: gs.leaving
         initialScale: 1.06
-        leavingScale: 1.05
-        scaleDuration: gs.animBase
-        topVignetteAlpha: gs.hc ? 0.52 : (gs.dark ? 0.24 : 0.14)
-        bottomVignetteAlpha: gs.hc ? 0.60 : (gs.dark ? 0.30 : 0.18)
+        leavingScale: gs.seamless ? 1.0 : 1.05
+        scaleDuration: gs.leaving ? gs.leaveDur : gs.animBase
+        topVignetteAlpha: gs.leaving && gs.seamless ? 0.0 : (gs.hc ? 0.52 : (gs.dark ? 0.24 : 0.14))
+        bottomVignetteAlpha: gs.leaving && gs.seamless ? 0.0 : (gs.hc ? 0.60 : (gs.dark ? 0.30 : 0.18))
         topVignetteStop: 0.24
         bottomVignetteStop: 0.78
     }
@@ -184,7 +193,7 @@ Item {
         font.weight: Font.Medium
         opacity: gs.shown && !gs.leaving ? 0.92 : 0
         z: 10
-        Behavior on opacity { NumberAnimation { duration: gs.animBase; easing.type: Easing.OutQuint } }
+        Behavior on opacity { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
         layer.enabled: true
         layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 0.5; shadowOpacity: 0.35; shadowVerticalOffset: 1 }
     }
@@ -199,7 +208,7 @@ Item {
         spacing: 8 * gs.u
         opacity: gs.shown && !gs.leaving ? 0.96 : 0
         z: 10
-        Behavior on opacity { NumberAnimation { duration: gs.animBase; easing.type: Easing.OutQuint } }
+        Behavior on opacity { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
 
         Item {
             id: kbBtn
@@ -397,8 +406,12 @@ Item {
     GlassClock {
         id: clockBlock
         anchors.horizontalCenter: parent.horizontalCenter
-        y: gs.shown && !gs.leaving ? gs.clockTopY : Math.round(gs.clockTopY * 0.56)
-        Behavior on y { NumberAnimation { duration: gs.animBase; easing.type: Easing.OutQuint } }
+        y: gs.shown && !gs.leaving ? gs.clockTopY : (gs.leaving ? Math.round(gs.clockTopY - 24 * gs.u) : Math.round(gs.clockTopY * 0.56))
+        opacity: gs.shown && !gs.leaving ? 1.0 : 0.0
+        scale: gs.leaving ? 0.96 : 1.0
+        Behavior on y { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
 
         dateText: I18n.locale().toString(gs.st.now, gs.ckShortDate ? I18n.tr("ddd MMM d") : I18n.tr("dddd, MMMM d"))
         timeText: gs.clockOverride !== ""
@@ -438,9 +451,15 @@ Item {
         Behavior on anchors.bottomMargin { NumberAnimation { duration: gs.animFast; easing.type: Easing.OutCubic } }
         spacing: 9 * gs.u
         width: Math.max(272 * gs.u * (gs.st.largeText ? 1.12 : 1.0), userRow.implicitWidth)
+        opacity: gs.shown && !gs.leaving ? 1.0 : 0.0
+        scale: gs.leaving ? 0.96 : 1.0
+        Behavior on opacity { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
 
         property real shakeOffset: 0
-        transform: Translate { x: loginCluster.shakeOffset }
+        property real leaveOffset: gs.leaving ? 18 * gs.u : 0
+        Behavior on leaveOffset { NumberAnimation { duration: gs.leaveDur; easing.type: Easing.OutCubic } }
+        transform: Translate { x: loginCluster.shakeOffset; y: loginCluster.leaveOffset }
         SequentialAnimation {
             id: shakeAnim
             NumberAnimation { target: loginCluster; property: "shakeOffset"; to: -14 * gs.u; duration: 55; easing.type: Easing.OutQuint }
@@ -635,7 +654,7 @@ Item {
         height: Math.round(30 * gs.u * gs.ts)
         opacity: gs.shown && !gs.leaving ? 1 : 0
         z: 12
-        Behavior on opacity { NumberAnimation { duration: gs.animBase; easing.type: Easing.OutQuint } }
+        Behavior on opacity { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
 
         Glass {
             visible: !gs.hc
@@ -739,6 +758,17 @@ Item {
                 gs.submitAuth();
         }
         onCloseRequested: gs.st.toggleOsk()
+    }
+
+    // Hide the cursor while the login chrome fades out so seamless handover
+    // does not leave a stale greeter software cursor baked onto the wallpaper.
+    MouseArea {
+        anchors.fill: parent
+        visible: gs.leaving
+        z: 100
+        hoverEnabled: true
+        acceptedButtons: Qt.NoButton
+        cursorShape: Qt.BlankCursor
     }
 
     // Kernel LED / XKB state lags slightly behind Key_CapsLock press.

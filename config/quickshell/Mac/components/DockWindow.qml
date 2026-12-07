@@ -416,12 +416,20 @@ PanelWindow {
 
         Item {
             id: dock
-            readonly property real targetY: ui.height - win.dMargin - height + (ui.tucked ? height + win.dMargin + 6 : 0)
+            property bool introSettled: Quickshell.env("GREETD_SEAMLESS_HANDOVER") !== "1" || host.reduceMotionPolicy
+            readonly property real targetY: ui.height - win.dMargin - height + ((ui.tucked || !introSettled) ? height + win.dMargin + 6 : 0)
             width: row.width + host.hPad * 2 + win.dDockPluginsRoom + win.pinGap
             height: win.dBgHeight
             anchors.horizontalCenter: parent.horizontalCenter
             y: targetY
-            Behavior on y { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutCubic } }
+            opacity: introSettled ? 1.0 : 0.0
+            Behavior on y { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutQuint } }
+            Behavior on opacity { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
+            Timer {
+                interval: 16
+                running: !dock.introSettled
+                onTriggered: dock.introSettled = true
+            }
 
             DockGlassChrome {
                 anchors.fill: parent
