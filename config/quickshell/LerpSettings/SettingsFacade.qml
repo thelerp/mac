@@ -65,7 +65,14 @@ QtObject {
 
     function set(section, key, value) {
         if (value === undefined) return false;
-        return queueWrite(["setJson", section, "", key, stringify(value)]);
+        var encoded = stringify(value);
+        // CLI11 expands argv values wrapped in [...] as vector tokens on setJson; patch wraps in {...}.
+        if (encoded.charAt(0) === "[") {
+            var obj = ({});
+            obj[key] = value;
+            return patch(section, obj);
+        }
+        return queueWrite(["setJson", section, "", key, encoded]);
     }
 
     function setForScreen(section, screenName, key, value) {

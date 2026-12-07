@@ -152,6 +152,23 @@ QtObject {
         return target ? target.setBarWidget.apply(target, arguments) : undefined;
     }
 
+    readonly property var barRightOrder: target && target.barRightOrder ? target.barRightOrder : []
+
+    function setBarRightOrder() {
+        return target && typeof target.setBarRightOrder === "function" ? target.setBarRightOrder.apply(target, arguments) : undefined;
+    }
+
+    function resetBarRightOrder() {
+        return target && typeof target.resetBarRightOrder === "function" ? target.resetBarRightOrder.apply(target, arguments) : undefined;
+    }
+
+    readonly property var barTrayOrder: target && target.barTrayOrder ? target.barTrayOrder : []
+    readonly property var barTrayHidden: target && target.barTrayHidden ? target.barTrayHidden : []
+
+    function resetBarTray() {
+        return target && typeof target.resetBarTray === "function" ? target.resetBarTray.apply(target, arguments) : undefined;
+    }
+
     function pluginEnabled() {
         return target ? target.pluginEnabled.apply(target, arguments) : undefined;
     }

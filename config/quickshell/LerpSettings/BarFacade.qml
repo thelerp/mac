@@ -35,6 +35,78 @@ QtObject {
         "systemMenu", "appMenus", "workspaces", "volume", "keyboard",
         "notifications", "wifi", "bluetooth", "privacy", "controlCenter"
     ]
+    function _toList(v) {
+        if (!v || typeof v === "string" || v.length === undefined) return [];
+        var out = [];
+        for (var i = 0; i < v.length; i++) out.push(v[i]);
+        return out;
+    }
+
+    readonly property var defaultBarRightOrder: [
+        "tray", "rightBeginPlugins", "bluetooth", "volume", "keyboard",
+        "ime", "recording", "battery", "wifi", "search",
+        "controlCenter", "rightPlugins", "privacy"
+    ]
+    readonly property var barRightOrder: {
+        var raw = _toList(barData.barRightOrder);
+        if (raw.length === 0) raw = defaultBarRightOrder;
+        var out = [];
+        var seen = ({});
+        for (var i = 0; i < raw.length; i++) {
+            var k = String(raw[i] || "");
+            if (defaultBarRightOrder.indexOf(k) >= 0 && !seen[k]) {
+                seen[k] = true;
+                out.push(k);
+            }
+        }
+        for (var j = 0; j < defaultBarRightOrder.length; j++) {
+            var dk = defaultBarRightOrder[j];
+            if (!seen[dk]) out.push(dk);
+        }
+        return out;
+    }
+    function setBarRightOrder(list) {
+        var next = _toList(list);
+        if (next.length > 0) setBarValue("barRightOrder", next);
+    }
+    function resetBarRightOrder() {
+        setBarValue("barRightOrder", defaultBarRightOrder.slice());
+    }
+
+    readonly property var barTrayOrder: {
+        var raw = _toList(barData.barTrayOrder);
+        var out = [];
+        var seen = ({});
+        for (var i = 0; i < raw.length; i++) {
+            var k = String(raw[i] || "").trim().toLowerCase();
+            if (k !== "" && !seen[k]) {
+                seen[k] = true;
+                out.push(k);
+            }
+        }
+        return out;
+    }
+    readonly property var barTrayHidden: {
+        var raw = _toList(barData.barTrayHidden);
+        var out = [];
+        var seen = ({});
+        for (var i = 0; i < raw.length; i++) {
+            var k = String(raw[i] || "").trim().toLowerCase();
+            if (k !== "" && !seen[k]) {
+                seen[k] = true;
+                out.push(k);
+            }
+        }
+        return out;
+    }
+    function resetBarTray() {
+        if (store && typeof store.patch === "function")
+            store.patch("bar", { barTrayOrder: [], barTrayHidden: [] });
+        else {
+            setBarValue("barTrayOrder", []);
+            setBarValue("barTrayHidden", []);
+        }
+    }
 
     function barWidgetEnabled(id) {
         return barWidgets.indexOf(id) >= 0;
@@ -258,8 +330,22 @@ QtObject {
         return barPluginWidgets.find(w => w && w.id === id) || null;
     }
     function setBarPluginPlacement(id, section, index) {
+        var targetId = String(id);
+        var nextSec = String(section);
+        var nextIdx = Number(index);
+        var cur = _toList(barPluginWidgets);
+        var updated = [];
+        for (var i = 0; i < cur.length; i++) {
+            var w = cur[i];
+            if (!w) continue;
+            if (w.id === targetId)
+                updated.push({ id: w.id, name: w.name, section: nextSec, index: nextIdx });
+            else
+                updated.push(w);
+        }
+        barPluginWidgets = updated;
         Quickshell.execDetached(["qs", "-c", "Lerp", "ipc", "call", "plugins",
-                                 "place", String(id), String(section), String(index)]);
+                                 "place", targetId, nextSec, String(nextIdx)]);
         pluginRefresh.restart();
     }
 

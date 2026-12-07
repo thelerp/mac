@@ -97,7 +97,7 @@ var rows = [
     { id: "dock.trash", title: "Trash in the Dock", subtitle: "Show the Trash", route: "dock-behavior", keywords: "dock trash delete" },
     { id: "dock.monitor", title: "Dock monitor", subtitle: "Which display hosts the Dock", route: "dock-behavior", keywords: "dock monitor display primary" },
     { id: "menubar.size", title: "Menu bar size", subtitle: "Bar and widget scale", route: "menubar", keywords: "menu bar height size scale" },
-    { id: "menubar.scale", title: "UI scale", subtitle: "Scale the whole shell", route: "menubar", keywords: "ui scale hidpi zoom" },
+    { id: "menubar.scale", title: "UI scale", subtitle: "Scale the whole shell", route: "a11y-display", keywords: "ui scale hidpi zoom" },
     { id: "menubar.logo", title: "Menu bar logo", subtitle: "Arch, Lerp or a custom image", route: "menubar", keywords: "menu bar logo lerp arch image" },
     { id: "menubar.24h", title: "24-hour clock", subtitle: "Clock format", route: "menubar", keywords: "clock time 24 hour format" },
     { id: "menubar.date", title: "Show date", subtitle: "Date next to the clock", route: "menubar", keywords: "clock date day" },
