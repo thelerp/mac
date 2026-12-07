@@ -413,6 +413,33 @@ QtObject {
            "icon probed past a first iconPath hit");
     }
 
+    function checkWorkspaceScoping() {
+        reset();
+        var w1a = toplevel("org.term", "Term WS1", { workspace: { id: 1 } });
+        var w1b = toplevel("org.browser", "Browser WS1", { workspace: { id: 1 } });
+        var w2a = toplevel("org.term", "Term WS2", { workspace: { id: 2 } });
+        var w2c = toplevel("org.code", "Code WS2", { workspace: { id: 2 } });
+        ToplevelManager.toplevels = ({ values: [w1a, w1b, w2a, w2c] });
+        Hyprland.toplevels = ({ values: [
+            { wayland: w1a, address: "0x11", workspace: { id: 1 }, lastIpcObject: { "class": "org.term", title: "Term WS1", workspace: { id: 1 } } },
+            { wayland: w1b, address: "0x12", workspace: { id: 1 }, lastIpcObject: { "class": "org.browser", title: "Browser WS1", workspace: { id: 1 } } },
+            { wayland: w2a, address: "0x21", workspace: { id: 2 }, lastIpcObject: { "class": "org.term", title: "Term WS2", workspace: { id: 2 } } },
+            { wayland: w2c, address: "0x22", workspace: { id: 2 }, lastIpcObject: { "class": "org.code", title: "Code WS2", workspace: { id: 2 } } }
+        ] });
+
+        ToplevelManager.activeToplevel = w1a;
+        var ws1Apps = SwitcherService.build();
+        eq(ids(ws1Apps), ["org.term", "org.browser"],
+           "workspace 1 switcher leaked windows from workspace 2");
+        eq(ws1Apps[0].win, w1a, "workspace 1 switcher picked wrong same-app window");
+
+        ToplevelManager.activeToplevel = w2c;
+        var ws2Apps = SwitcherService.build();
+        eq(ids(ws2Apps), ["org.code", "org.term"],
+           "workspace 2 switcher leaked windows from workspace 1");
+        eq(ws2Apps[1].win, w2a, "workspace 2 switcher did not keep workspace 2's same-app window");
+    }
+
     function finish() {
         if (failures.length > 0) {
             console.error("backend-switcher: FAIL " + failures.length + " of " + checks + " checks");
@@ -437,6 +464,7 @@ QtObject {
         checkCommitFallback();
         checkFocus();
         checkIcon();
+        checkWorkspaceScoping();
         finish();
     }
 

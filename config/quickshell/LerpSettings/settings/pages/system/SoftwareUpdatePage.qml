@@ -23,6 +23,10 @@ PageBase {
     property int flatpakCount: 0
     property var flatpakItems: []
     property string desktopStatus: ""
+    property string desktopVersion: ""
+    property string desktopMode: "none"
+    property bool desktopAvailable: false
+    property bool desktopBehind: false
     property bool desktopChecking: false
     property bool systemdOk: false
     property string autoUnit: ""
@@ -50,6 +54,9 @@ PageBase {
     function checkDesktop() {
         page.desktopChecking = true;
         page.desktopStatus = I18n.tr("Checking\u2026");
+        desktopCheckProc.command = page.desktopMode === "release"
+            ? ["sh", "-c", "timeout 30 lerp update --dry-run 2>&1 || { [ $? -ne 124 ] || echo 'error: timed out'; }"]
+            : ["sh", "-c", "timeout 30 lerp-update --check 2>&1 || { [ $? -ne 124 ] || echo 'error: timed out'; }"];
         desktopCheckProc.running = true;
     }
 
@@ -72,8 +79,14 @@ PageBase {
 
     function runDesktopUpdate() {
         if (!page.ctx) return;
+        var cli = Paths.bin("lerp");
         var helper = Paths.bin("lerp-update");
-        page.ctx.openTerminal("if command -v lerp-update >/dev/null 2>&1; then lerp-update; else \"" + helper + "\"; fi");
+        page.ctx.openTerminal(
+            "if command -v lerp >/dev/null 2>&1; then lerp update; "
+            + "elif [ -x \"" + cli + "\" ]; then \"" + cli + "\" update; "
+            + "elif command -v lerp-update >/dev/null 2>&1; then lerp-update; "
+            + "else \"" + helper + "\"; fi"
+        );
     }
 
     function toggleAutoTimer(on) {
@@ -91,6 +104,10 @@ PageBase {
         if ("pkg_mgr" in kv) page.pkgMgr = kv.pkg_mgr;
         if ("pkg_count" in kv) page.pkgCount = Number(kv.pkg_count) || 0;
         if ("flatpak_count" in kv) page.flatpakCount = Number(kv.flatpak_count) || 0;
+        if ("lerp_version" in kv) page.desktopVersion = kv.lerp_version;
+        if ("lerp_mode" in kv) page.desktopMode = kv.lerp_mode;
+        if ("lerp_available" in kv) page.desktopAvailable = kv.lerp_available === "1";
+        if ("lerp_behind" in kv) page.desktopBehind = kv.lerp_behind === "1";
         if ("lerp_status" in kv) page.desktopStatus = kv.lerp_status;
         if ("systemd_ok" in kv) page.systemdOk = kv.systemd_ok === "1";
         if ("auto_unit" in kv) page.autoUnit = kv.auto_unit;
@@ -118,14 +135,19 @@ PageBase {
 
     Process {
         id: desktopCheckProc
-        command: ["sh", "-c", "timeout 30 lerp-update --check 2>&1 || { [ $? -ne 124 ] || echo 'error: timed out'; }"]
+        command: []
         stdout: StdioCollector {
             onStreamFinished: {
-                var lines = String(text || "").trim().split("\n"), reason = "";
+                var raw = String(text || "").trim();
+                var lines = raw.split("\n").filter(function(l) { return l.trim() !== ""; });
+                var reason = "";
                 for (var i = 0; i < lines.length; i++)
                     if (lines[i].indexOf("warning:") === 0 || lines[i].indexOf("error:") === 0) reason = lines[i];
                 if (reason === "error: timed out") reason = I18n.tr("The update check timed out.");
-                page.desktopStatus = reason || (lines.length ? lines[lines.length - 1] : "");
+                var lower = raw.toLowerCase();
+                var upToDate = lower.indexOf("up to date") >= 0 || lower.indexOf("already current") >= 0 || lower.indexOf("no update") >= 0;
+                page.desktopBehind = !upToDate && (lower.indexOf("behind") >= 0 || lower.indexOf("available") >= 0 || lower.indexOf("->") >= 0);
+                page.desktopStatus = reason || (lines.length ? lines[lines.length - 1] : I18n.tr("Up to date"));
                 page.desktopChecking = false;
             }
         }
@@ -224,19 +246,38 @@ PageBase {
     }
 
     Section {
-        title: I18n.tr("Lerp Checkout")
+        title: I18n.tr("Lerp Shell")
         Field {
-            title: I18n.tr("Lerp")
-            subtitle: page.desktopStatus !== "" ? page.desktopStatus
-                      : I18n.tr("Updates come from this git checkout, not a release server.")
+            title: page.desktopVersion !== "" ? (I18n.tr("Lerp") + " " + page.desktopVersion) : I18n.tr("Lerp")
+            subtitle: page.desktopStatus !== ""
+                ? page.desktopStatus
+                : (page.desktopMode === "release"
+                    ? I18n.tr("Managed by lerp-up.")
+                    : I18n.tr("Check for updates to the Lerp desktop shell."))
+            leading: Glyph {
+                width: 26; height: 26; radius: 7
+                wg: "update"
+                c1: page.desktopBehind ? Theme.accent : Theme.colors.ctrlSel
+                c2: page.desktopBehind ? Theme.accent : Theme.colors.surfaceHigh
+            }
             Row {
                 spacing: 8
+                Tag {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: page.desktopBehind && !page.desktopChecking
+                    text: I18n.tr("Update Available")
+                    variant: "accent"
+                }
                 Button {
-                    enabled: !page.desktopChecking
+                    anchors.verticalCenter: parent.verticalCenter
+                    enabled: page.desktopAvailable && !page.desktopChecking
                     text: I18n.tr("Check")
                     onClicked: page.checkDesktop()
                 }
                 Button {
+                    anchors.verticalCenter: parent.verticalCenter
+                    enabled: page.desktopAvailable
+                    variant: page.desktopBehind ? "primary" : "secondary"
                     text: I18n.tr("Update Now")
                     onClicked: page.runDesktopUpdate()
                 }

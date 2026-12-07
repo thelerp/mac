@@ -84,7 +84,6 @@ Item {
             font.variableAxes: root.timeWeight > 0 ? ({ "wght": root.timeWeight }) : ({})
             font.letterSpacing: root.timeLetterSpacing
             renderType: Text.QtRendering
-            visible: false
         }
 
         ShaderEffectSource {
@@ -105,12 +104,12 @@ Item {
             blurMax: 48
             blur: timeTxt.morphBlur
             autoPaddingEnabled: false
-            visible: false
         }
 
         ShaderEffectSource {
             id: timeMask
             sourceItem: timeMaskFx
+            hideSource: true
             visible: false
             smooth: true
         }
@@ -124,12 +123,12 @@ Item {
             blurMax: 16
             blur: Math.max(0.12, Math.min(0.6, root.clockPx * root.heightBlurFactor / 16))
             autoPaddingEnabled: false
-            visible: false
         }
 
         ShaderEffectSource {
             id: timeHeight
             sourceItem: timeHeightFx
+            hideSource: true
             visible: false
             smooth: true
         }

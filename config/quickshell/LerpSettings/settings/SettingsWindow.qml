@@ -526,15 +526,19 @@ Window {
             }
 
             // Plain clip (no MultiEffect layer mask) keeps sidebar text crisp at fractional scale.
+            // 3px gutter around navCol leaves room for NavRow's 2px outer FocusRing without clipping.
             ScrollArea {
                 id: navScroll
-                x: 10; y: acct.visible ? 150 : 94
-                width: parent.width - 21
-                height: parent.height - y - 8
+                x: 7; y: (acct.visible ? 150 : 94) - 3
+                width: parent.width - 15
+                height: parent.height - y - 5
                 showScrollBar: false
                 Column {
                     id: navCol
-                    width: parent.width
+                    x: 3
+                    width: parent.width - 6
+                    topPadding: 3
+                    bottomPadding: 3
                     spacing: 1
 
                     Repeater {
