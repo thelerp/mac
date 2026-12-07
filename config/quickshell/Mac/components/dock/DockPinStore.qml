@@ -9,7 +9,7 @@ Scope {
 
     readonly property var defaultPinned: [
         "org.gnome.Nautilus", "org.kde.dolphin", "thunar", "firefox", "zen", "chromium", "google-chrome",
-        "kitty", "com.mitchellh.ghostty", "Alacritty", "foot", "code", "discord", "spotify", "steam", "obsidian"
+        "kitty", "com.mitchellh.ghostty", "org.gnome.Console", "Alacritty", "foot", "code", "discord", "spotify", "steam", "obsidian"
     ]
     property var pinned: defaultPinned
     property bool writingPins: false
