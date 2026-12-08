@@ -260,6 +260,14 @@ Item {
         eq(Networking.wifiEnabled, true, "airplane off restored Wi-Fi");
         eq(NetworkHelpers.rfkillState.wlan, false, "airplane off unblocked rfkill");
 
+        // Hardware rfkill switch events update airplane immediately via rfkillChanged.
+        NetworkHelpers.rfkillState = { wlan: true, bluetooth: true };
+        NetworkHelpers.rfkillChanged();
+        eq(service.airplane, true, "rfkillChanged did not enable airplane mode");
+        NetworkHelpers.rfkillState = { wlan: false, bluetooth: false };
+        NetworkHelpers.rfkillChanged();
+        eq(service.airplane, false, "rfkillChanged did not clear airplane mode");
+
         // ── scan lifetime ───────────────────────────────────────────
         Networking.wifiEnabled = true;
         eq(service.scanning, false, "scanning must start false");

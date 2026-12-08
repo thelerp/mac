@@ -401,13 +401,13 @@ expect_calls
 add_get animations:enabled
 add_get decoration:blur:enabled
 add_get decoration:shadow:enabled
-add_eval 'hl.config({ animations = { enabled =  } })'
-add_eval 'hl.config({ decoration = { blur = { enabled =  } } })'
-add_eval 'hl.config({ decoration = { shadow = { enabled =  } } })'
+add_eval 'hl.config({ animations = { enabled = true } })'
+add_eval 'hl.config({ decoration = { blur = { enabled = true } } })'
+add_eval 'hl.config({ decoration = { shadow = { enabled = true } } })'
 run_appearance reduce-motion on
-assert_rc "reduce-motion on empty state exit 0 (current defect)" 0
+assert_rc "reduce-motion on empty state exit 0" 0
 assert_stdout_line "reduce-motion on empty state stdout" "reduce-motion restore"
-assert_calls_file "reduce-motion on empty state empty values" "$CASE/expected.calls"
+assert_calls_file "reduce-motion on empty state defaults to true" "$CASE/expected.calls"
 assert_file_empty "reduce-motion on empty state leaves empty file" "$STATE_FILE"
 
 new_case reduce-motion-off-mixed
@@ -578,9 +578,9 @@ expect_calls
 add_get general:gaps_in
 add_get general:gaps_out
 add_get general:border_size
-add_eval 'hl.config({ general = { gaps_in = , gaps_out = , border_size =  } })'
+add_eval 'hl.config({ general = { gaps_in = 4, gaps_out = 8, border_size = 2 } })'
 run_appearance gaps on
-assert_rc "gaps existing empty state uses empty values (defect)" 0
+assert_rc "gaps existing empty state falls back to defaults" 0
 assert_stdout_line "gaps empty state stdout" "gaps on"
 assert_calls_file "gaps empty state expression" "$CASE/expected.calls"
 assert_file_empty "gaps empty state stays empty" "$STATE_FILE"

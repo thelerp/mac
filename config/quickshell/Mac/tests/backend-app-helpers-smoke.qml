@@ -244,19 +244,20 @@ Item {
         eq(base[3], "sh", "keysCommand $0");
         eq(base[4], "", "active-window addr must be empty");
         eq(base[5], "ctrl+v", "ydotool key arg");
-        eq(base[6], "CTRL, v, activewindow", "targeted sendshortcut arg");
-        eq(base[7], "CTRL, v, activewindow", "active sendshortcut arg");
+        eq(base[6], 'hl.dsp.send_shortcut({ mods = "CTRL", key = "v" })', "targeted send_shortcut arg");
+        eq(base[7], 'hl.dsp.send_shortcut({ mods = "CTRL", key = "v" })', "active send_shortcut arg");
         jeq(base.slice(8), ["-M", "ctrl", "-k", "v", "-m", "ctrl"], "wtype args");
+        check(base[2].indexOf("hl.dsp.focus(") >= 0, "focuswindow was not migrated to hl.dsp.focus");
         check(base[2].indexOf("command -v wtype") < base[2].indexOf("command -v ydotool")
-              && base[2].indexOf("command -v ydotool") < base[2].indexOf("sendshortcut"),
-              "the wtype -> ydotool -> sendshortcut branch order changed");
+              && base[2].indexOf("command -v ydotool") < base[2].indexOf('hyprctl dispatch "$sarg"'),
+              "the wtype -> ydotool -> hyprctl dispatch branch order changed");
         check(base[2].indexOf("|| true") >= 0, "the final || true is missing");
 
         var target = AppHelpers.keysCommand(["ctrl", "shift"], "v", "0xabc");
         eq(target[4], "0xabc", "targeted addr arg");
         eq(target[5], "ctrl+shift+v", "targeted ydotool arg");
-        eq(target[6], "CTRL SHIFT, v, address:0xabc", "targeted sendshortcut arg");
-        eq(target[7], "CTRL SHIFT, v, activewindow", "fallback active sendshortcut arg");
+        eq(target[6], 'hl.dsp.send_shortcut({ mods = "CTRL SHIFT", key = "v", window = "address:0xabc" })', "targeted send_shortcut arg");
+        eq(target[7], 'hl.dsp.send_shortcut({ mods = "CTRL SHIFT", key = "v" })', "fallback active send_shortcut arg");
         jeq(target.slice(8), ["-M", "ctrl", "-M", "shift", "-k", "v", "-m", "shift", "-m", "ctrl"],
             "targeted wtype args");
 
@@ -269,33 +270,33 @@ Item {
             "the wtype modifier mapping/order or reverse release order changed");
         eq(mapped[5], "control+super+win+cmd+meta+SHIFT+comma",
            "ydotool must receive the original modifier spelling and case");
-        eq(mapped[6], "CONTROL SUPER WIN CMD META SHIFT, comma, address:0x1",
+        eq(mapped[6], 'hl.dsp.send_shortcut({ mods = "CONTROL SUPER WIN CMD META SHIFT", key = "comma", window = "address:0x1" })',
            "the targeted Hyprland modifier spelling changed");
-        eq(mapped[7], "CONTROL SUPER WIN CMD META SHIFT, comma, activewindow",
+        eq(mapped[7], 'hl.dsp.send_shortcut({ mods = "CONTROL SUPER WIN CMD META SHIFT", key = "comma" })',
            "the active-window fallback modifier spelling changed");
 
         var empty = AppHelpers.keysCommand([], "v", "");
         eq(empty[4], "", "empty-modifier addr");
         eq(empty[5], "v", "empty-modifier ydotool key");
-        eq(empty[6], "v, activewindow", "empty-modifier sendshortcut");
+        eq(empty[6], 'hl.dsp.send_shortcut({ mods = "", key = "v" })', "empty-modifier send_shortcut");
         jeq(empty.slice(8), ["-k", "v"], "empty-modifier wtype args");
 
         var duplicates = AppHelpers.keysCommand(["ctrl", "ctrl"], "v", "");
         jeq(duplicates.slice(8), ["-M", "ctrl", "-M", "ctrl", "-k", "v", "-m", "ctrl", "-m", "ctrl"],
             "duplicate modifiers were not preserved");
         eq(duplicates[5], "ctrl+ctrl+v", "duplicate ydotool modifiers were not preserved");
-        eq(duplicates[6], "CTRL CTRL, v, activewindow", "duplicate Hyprland modifiers were not preserved");
+        eq(duplicates[6], 'hl.dsp.send_shortcut({ mods = "CTRL CTRL", key = "v" })', "duplicate Hyprland modifiers were not preserved");
 
         var altMap = AppHelpers.keysCommand(["alt"], "v", "");
         jeq(altMap.slice(8), ["-M", "alt", "-k", "v", "-m", "alt"], "alt must map to wtype alt");
         eq(altMap[5], "alt+v", "alt must map to ydotool alt");
-        eq(altMap[6], "ALT, v, activewindow", "alt must map to Hyprland ALT");
+        eq(altMap[6], 'hl.dsp.send_shortcut({ mods = "ALT", key = "v" })', "alt must map to Hyprland ALT");
 
         var unknownMap = AppHelpers.keysCommand(["MeTa"], "x", "");
         jeq(unknownMap.slice(8), ["-M", "meta", "-k", "x", "-m", "meta"],
             "an unknown modifier must be lowercased for wtype");
         eq(unknownMap[5], "MeTa+x", "an unknown modifier must keep its original case for ydotool");
-        eq(unknownMap[6], "META, x, activewindow",
+        eq(unknownMap[6], 'hl.dsp.send_shortcut({ mods = "META", key = "x" })',
            "an unknown modifier must be uppercased for Hyprland");
 
         var tokens = ["comma", "equal", "minus", "period"];
@@ -304,19 +305,19 @@ Item {
             jeq(s.slice(8), ["-M", "ctrl", "-k", tokens[i], "-m", "ctrl"],
                 "key token " + tokens[i] + " was normalised for wtype");
             eq(s[5], "ctrl+" + tokens[i], "key token " + tokens[i] + " was normalised for ydotool");
-            eq(s[6], "CTRL, " + tokens[i] + ", activewindow",
+            eq(s[6], 'hl.dsp.send_shortcut({ mods = "CTRL", key = "' + tokens[i] + '" })',
                "key token " + tokens[i] + " was normalised for Hyprland");
         }
 
         var undefinedTarget = AppHelpers.keysCommand(["ctrl"], "v", undefined);
         eq(undefinedTarget[4], "", "undefined target must be ignored");
-        eq(undefinedTarget[6], "CTRL, v, activewindow", "undefined target must fall back to activewindow");
+        eq(undefinedTarget[6], 'hl.dsp.send_shortcut({ mods = "CTRL", key = "v" })', "undefined target must fall back to active window");
 
         jeq(AppHelpers.keysCommand(["ctrl"], "a b", "0x1; echo pwn"), ["true"],
             "invalid key with spaces must be rejected");
         var badTarget = AppHelpers.keysCommand(["ctrl"], "v", "0x1; echo pwn");
         eq(badTarget[4], "", "shell metacharacters in targetAddr must be rejected");
-        eq(badTarget[6], "CTRL, v, activewindow", "rejected targetAddr must fall back to activewindow");
+        eq(badTarget[6], 'hl.dsp.send_shortcut({ mods = "CTRL", key = "v" })', "rejected targetAddr must fall back to active window");
 
         var numericKey = AppHelpers.keysCommand(["ctrl"], 5, "");
         jeq(numericKey.slice(8), ["-M", "ctrl", "-k", "5", "-m", "ctrl"],
@@ -324,13 +325,13 @@ Item {
 
         var emptyMod = AppHelpers.keysCommand([""], "v", "");
         eq(emptyMod[5], "v", "an empty modifier must be skipped for ydotool");
-        eq(emptyMod[6], "v, activewindow", "an empty modifier must not add a \", \" Hyprland prefix");
+        eq(emptyMod[6], 'hl.dsp.send_shortcut({ mods = "", key = "v" })', "an empty modifier must produce empty mods string");
         jeq(emptyMod.slice(8), ["-k", "v"], "an empty modifier must be skipped for wtype");
 
         var emptyModTarget = AppHelpers.keysCommand([""], "v", "0x1");
         eq(emptyModTarget[4], "0x1", "valid target preserved when empty modifier skipped");
-        eq(emptyModTarget[6], "v, address:0x1",
-           "an empty modifier must not add a targeted \", \" Hyprland prefix");
+        eq(emptyModTarget[6], 'hl.dsp.send_shortcut({ mods = "", key = "v", window = "address:0x1" })',
+           "an empty modifier must produce targeted send_shortcut with empty mods");
     }
 
     function run() {

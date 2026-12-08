@@ -4,6 +4,7 @@ import UI
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
+import LerpCore
 
 PanelWindow {
     id: tearWin
@@ -73,7 +74,11 @@ PanelWindow {
         else if (tearing && tearAddr && tearGhost.liftRaw >= 1) handoff();
     }
 
-    function wsel() { return 'window = "address:' + tearAddr + '"'; }
+    function wsel() {
+        var addr = String(tearAddr || "");
+        if (AppHelpers.hasControlChars(addr)) return 'window = "address:"';
+        return 'window = "address:' + AppHelpers.luaEscape(addr) + '"';
+    }
 
     function realPos() {
         return {
@@ -94,7 +99,8 @@ PanelWindow {
         var monObj = Hyprland.monitorFor(tearWin.mon);
         var ws = (monObj && monObj.activeWorkspace) ? String(monObj.activeWorkspace.name) : "";
         var p = realPos(), sel = wsel();
-        if (ws) Hyprland.dispatch('hl.dsp.window.move({ workspace = "' + ws + '", follow = false, ' + sel + ' })');
+        if (ws && !AppHelpers.hasControlChars(ws))
+            Hyprland.dispatch('hl.dsp.window.move({ workspace = "' + AppHelpers.luaEscape(ws) + '", follow = false, ' + sel + ' })');
         Hyprland.dispatch('hl.dsp.window.fullscreen_state({ internal = 0, client = 0, ' + sel + ' })');
         Hyprland.dispatch('hl.dsp.window.float({ action = "enable", ' + sel + ' })');
         Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "no_anim", value = "1", ' + sel + ' })');

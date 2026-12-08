@@ -12,13 +12,14 @@ PanelWindow {
     required property var panel
 
     screen: screenInfo
+    readonly property int barH: host.barHFor(screenInfo)
     anchors { left: true; right: true; top: true }
-    implicitHeight: host.barH
+    implicitHeight: stripWin.barH
     color: "transparent"
     visible: host.barEnabled
 
     exclusionMode: ExclusionMode.Normal
-    exclusiveZone: host.barEnabled ? host.barH : 0
+    exclusiveZone: host.barEnabled ? stripWin.barH : 0
 
     WlrLayershell.namespace: "lerp-bar-strip"
     WlrLayershell.layer: WlrLayer.Top
@@ -35,7 +36,7 @@ PanelWindow {
         property bool introSettled: Quickshell.env("GREETD_SEAMLESS_HANDOVER") !== "1" || host.reduceMotion
         opacity: introSettled ? 1.0 : 0.0
         transform: Translate {
-            y: stripRoot.introSettled ? 0 : -stripWin.host.barH
+            y: stripRoot.introSettled ? 0 : -stripWin.barH
             Behavior on y { NumberAnimation { duration: 360; easing.type: Easing.OutQuint } }
         }
         Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
@@ -57,7 +58,7 @@ PanelWindow {
         Item {
             x: 0; y: 0
             width: stripWin.width
-            height: stripWin.host.barH
+            height: stripWin.barH
             HoverHandler {
                 onHoveredChanged: if (stripWin.panel) stripWin.panel.barStripHovered = hovered
             }
@@ -67,6 +68,6 @@ PanelWindow {
     Item {
         id: stripMask
         width: stripWin.width
-        height: stripWin.host.barH
+        height: stripWin.barH
     }
 }

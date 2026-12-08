@@ -24,7 +24,7 @@ MenuPopoverBase {
 
     shown: panel.pop === "tray"
     anchorX: panel.trayX
-    height: Math.min(menuCol.height + 14, Math.max(120, Math.min(panel.height - host.barH - 20, host.popRoom - 20)))
+    height: Math.min(menuCol.height + 14, Math.max(120, Math.min(panel.height - root.barH - 20, host.popRoom - 20)))
     rowCount: entries.length
     rowValidFn: function (i) {
         const e = entries[i];

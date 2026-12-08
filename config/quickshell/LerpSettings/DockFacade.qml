@@ -19,21 +19,28 @@ QtObject {
     readonly property var dockData: (store && store.dock) || ({})
     readonly property var barData: (store && store.bar) || ({})
 
-    // Match Bar's auto-scale: fit the smallest screen, then apply manual multiplier.
-    readonly property real autoUiScale: {
-        var screens = Quickshell.screens;
-        if (!screens || screens.length === 0) return 1;
-        var smallest = screens[0];
-        for (var i = 1; i < screens.length; i++) {
-            var s = screens[i];
-            if (s.width * s.height < smallest.width * smallest.height)
-                smallest = s;
-        }
-        return Math.max(0.7, Math.min(1, Math.min(smallest.width / 1024, smallest.height / 600)));
+    // Per-screen auto-scale; global autoUiScale tracks the primary screen so a small secondary display does not shrink it.
+    function autoUiScaleFor(screen) {
+        if (!screen || !(screen.width > 0) || !(screen.height > 0)) return 1;
+        return Math.max(0.7, Math.min(1, Math.min(screen.width / 1024, screen.height / 600)));
     }
-    readonly property real uiS: Math.max(0.5, Math.min(1.25,
-        (barData.uiScaleAuto !== false ? autoUiScale : 1)
-        * (barData.uiScaleManual !== undefined ? barData.uiScaleManual : 1)))
+    function primaryScreen() {
+        var screens = Quickshell.screens;
+        if (!screens || screens.length === 0) return null;
+        var primaryName = facade.monitorPrimary || "";
+        if (primaryName !== "") {
+            for (var i = 0; i < screens.length; i++) {
+                if (screens[i] && screens[i].name === primaryName) return screens[i];
+            }
+        }
+        return screens[0];
+    }
+    function uiScaleFor(screen) {
+        var autoS = barData.uiScaleAuto !== false ? autoUiScaleFor(screen || primaryScreen()) : 1;
+        return Math.max(0.5, Math.min(1.25, autoS * (barData.uiScaleManual !== undefined ? barData.uiScaleManual : 1)));
+    }
+    readonly property real autoUiScale: autoUiScaleFor(primaryScreen())
+    readonly property real uiS: uiScaleFor(primaryScreen())
     readonly property bool darkMode: barData.darkMode !== false
     readonly property string fontFamily: barData.fontFamily || "Inter"
     readonly property string accent: barData.accent || "#0a84ff"

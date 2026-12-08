@@ -13,6 +13,11 @@ Scope {
     property var winOwner: ({})
     property var dockRects: ({})
     property var lastClients: []
+    property int _monReqId: 0
+    property int _cliReqId: 0
+    property bool _haveMon: false
+    property bool _haveCli: false
+    property var _pendingClients: []
 
     onMonDataChanged: if (host) host.rebuild()
 
@@ -36,20 +41,58 @@ Scope {
     }
 
     function refreshBusy() {
-        var mt = HyprlandRequest.request(Hyprland.requestSocketPath, "j/monitors");
-        try { tracker.monData = JSON.parse(mt); } catch (err) { tracker.monData = []; }
-        var ct = HyprlandRequest.request(Hyprland.requestSocketPath, "j/clients");
-        try { tracker.computeBusy(JSON.parse(ct)); } catch (err2) { tracker.computeBusy([]); }
+        var sock = Hyprland.requestSocketPath;
+        if (!sock) return;
+        if (_monReqId > 0) HyprlandRequest.cancel(_monReqId);
+        if (_cliReqId > 0) HyprlandRequest.cancel(_cliReqId);
+        _haveMon = false;
+        _haveCli = false;
+        _pendingClients = [];
+        _monReqId = HyprlandRequest.requestAsync(sock, "j/monitors");
+        _cliReqId = HyprlandRequest.requestAsync(sock, "j/clients");
+    }
+
+    function _parseArray(ok, reply) {
+        if (!ok || !reply) return [];
+        try {
+            var parsed = JSON.parse(reply);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (err) {
+            return [];
+        }
+    }
+
+    Connections {
+        target: HyprlandRequest
+        function onFinished(requestId, reply, ok) {
+            if (requestId === tracker._monReqId) {
+                tracker._monReqId = 0;
+                tracker._haveMon = true;
+                tracker.monData = tracker._parseArray(ok, reply);
+                if (tracker._haveCli) tracker.computeBusy(tracker._pendingClients);
+            } else if (requestId === tracker._cliReqId) {
+                tracker._cliReqId = 0;
+                tracker._haveCli = true;
+                tracker._pendingClients = tracker._parseArray(ok, reply);
+                if (tracker._haveMon) tracker.computeBusy(tracker._pendingClients);
+            }
+        }
+    }
+
+    Component.onDestruction: {
+        if (_monReqId > 0) HyprlandRequest.cancel(_monReqId);
+        if (_cliReqId > 0) HyprlandRequest.cancel(_cliReqId);
     }
 
     function computeBusy(clients) {
         if (!Array.isArray(clients)) clients = [];
         lastClients = clients;
         var busy = ({});
-        var fallbackH = host ? Math.round((host.iconSize + host.vPad * 2 + host.margin) * host.uiS) : 72;
         for (var mi = 0; mi < monData.length; mi++) {
             var mon = monData[mi];
             if (!mon || mon.id === undefined || !mon.name) continue;
+            var scUi = (host && host.uiScaleFor) ? host.uiScaleFor(screenForName(mon.name)) : (host ? host.uiS : 1);
+            var fallbackH = host ? Math.round((host.bgHeight + host.margin) * scUi) : 72;
             var ids = [mon.activeWorkspace && mon.activeWorkspace.id !== undefined ? mon.activeWorkspace.id : -999];
             if (mon.specialWorkspace && mon.specialWorkspace.id !== undefined && mon.specialWorkspace.id !== 0)
                 ids.push(mon.specialWorkspace.id);

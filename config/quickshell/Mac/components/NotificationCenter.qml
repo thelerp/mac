@@ -87,10 +87,11 @@ Item {
         }
         return out;
     }
-    readonly property real ps: host.barPopupScale
+    readonly property real ps: panel.barPopupScale !== undefined ? panel.barPopupScale : host.barPopupScale
+    readonly property int barH: panel.barH !== undefined ? panel.barH : host.barH
     readonly property real fullW: 380
     readonly property real dstX: Math.max(6, panel.width - fullW * ps - 8)
-    readonly property real dstY: host.barH + 6
+    readonly property real dstY: notifPop.barH + 6
     readonly property real closedX: panel.width + 12
 
     readonly property bool merging: panel.toastsShown
@@ -260,7 +261,7 @@ Item {
                 opacity: 1
                 x: 4; y: 46
                 width: parent.width - 8
-                height: Math.min(ncol.height, Math.max(240, panel.height - host.barH - 160))
+                height: Math.min(ncol.height, Math.max(240, panel.height - notifPop.barH - 160))
                 contentHeight: ncol.height
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds

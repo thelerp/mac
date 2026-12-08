@@ -21,14 +21,17 @@ Item {
             anchorX = panel.menuX;
     }
 
+    readonly property real ps: panel.barPopupScale !== undefined ? panel.barPopupScale : host.barPopupScale
+    readonly property int barH: panel.barH !== undefined ? panel.barH : host.barH
+
     z: 10
     width: 250
     height: layoutList.height + 16
-    x: Math.max(6, Math.min(panel.width - width * host.barPopupScale - 8, anchorX - width / 2))
-    y: host.barH + 6
+    x: Math.max(6, Math.min(panel.width - width * root.ps - 8, anchorX - width / 2))
+    y: root.barH + 6
     opacity: mounted && open ? 1 : 0
     visible: opacity > 0
-    scale: host.barPopupScale * (mounted && open ? 1 : 0.96)
+    scale: root.ps * (mounted && open ? 1 : 0.96)
     transformOrigin: Item.Top
 
     Behavior on opacity {

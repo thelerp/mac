@@ -15,14 +15,17 @@ Item {
     property bool mounted: false
     Component.onCompleted: Qt.callLater(function () { root.mounted = true; })
 
+    readonly property real ps: panel.barPopupScale !== undefined ? panel.barPopupScale : host.barPopupScale
+    readonly property int barH: panel.barH !== undefined ? panel.barH : host.barH
+
     z: 10
     width: 310
     height: bodyCol.height + 28
     x: Math.max(6, panel.width - width - 8)
-    y: host.barH + 6
+    y: root.barH + 6
     opacity: mounted && open ? 1 : 0
     visible: opacity > 0
-    scale: host.barPopupScale * (mounted && open ? 1 : 0.96)
+    scale: root.ps * (mounted && open ? 1 : 0.96)
     transformOrigin: Item.TopRight
 
     Behavior on opacity {

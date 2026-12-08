@@ -2,6 +2,7 @@ import QtQuick
 import UI
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Services.Pipewire
 import Quickshell.Wayland
 import LerpCore
 import LerpSystem
@@ -15,10 +16,13 @@ PanelWindow {
     required property var pal
     required property var ccPal
     screen: screenInfo
+    readonly property int barH: host.barHFor(screenInfo)
+    readonly property real barPopupScale: host.barPopupScaleFor(screenInfo)
+    readonly property real uiScale: host.uiScaleFor(screenInfo)
 
     anchors { left: true; right: true; top: true }
     implicitWidth: screenInfo ? screenInfo.width : 0
-    implicitHeight: Math.min(host.barH + host.popRoom, screenInfo && screenInfo.height > 0 ? screenInfo.height : host.barH + host.popRoom)
+    implicitHeight: Math.min(win.barH + host.popRoom, screenInfo && screenInfo.height > 0 ? screenInfo.height : win.barH + host.popRoom)
     color: "transparent"
     visible: (ui.pop !== "" && ui.pop !== "spot") || (ui.toastsShown && host.notificationsEnabled) || ui.anyVisible
 
@@ -27,7 +31,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "lerp-bar"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.margins.top: -host.barH
+    WlrLayershell.margins.top: -win.barH
     WlrLayershell.keyboardFocus: ui.pop !== "" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     mask: Region {
@@ -70,6 +74,9 @@ PanelWindow {
         id: ui
         anchors.fill: parent
 
+        readonly property int barH: win.barH
+        readonly property real barPopupScale: win.barPopupScale
+        readonly property real uiScale: win.uiScale
         readonly property var cc: ccLoader.item
         readonly property var cal: calLoader.item
         readonly property var notifPop: notifPopLoader.item
@@ -116,13 +123,28 @@ PanelWindow {
         }
         property var trayItem: null
         property var trayStack: []
-        // Poll PipeWire graph only while the volume popover is open; triggeredOnStart avoids a stale first frame.
-        Timer { interval: 1500; repeat: true; triggeredOnStart: true; running: ui.pop === "vol"; onTriggered: AudioService.audioTick++ }
+        // Refresh app audio streams reactively when PipeWire nodes or AudioService devices change while open.
+        Connections {
+            target: Pipewire.nodes
+            enabled: ui.pop === "vol"
+            ignoreUnknownSignals: true
+            function onValuesChanged() { AudioService.audioTick++; }
+        }
+        Connections {
+            target: AudioService
+            enabled: ui.pop === "vol"
+            ignoreUnknownSignals: true
+            function onSinkChanged() { AudioService.audioTick++; }
+            function onAudioOutputsChanged() { AudioService.audioTick++; }
+            function onAudioInputsChanged() { AudioService.audioTick++; }
+        }
         readonly property bool toastScreen: Quickshell.screens.length === 1 || (Hyprland.focusedMonitor !== null && Hyprland.focusedMonitor.name === screenInfo.name)
         readonly property bool appsGridShown: ui.toastScreen && ui.pop === "spot" && ui.spMode === "apps"
         onAppsGridShownChanged: {
             if (!ui.toastScreen) return;
-            HyprlandRequest.request(Hyprland.requestSocketPath,
+            var sock = Hyprland.requestSocketPath;
+            if (!sock) return;
+            HyprlandRequest.requestAsync(sock,
                 "eval _G.lerp_apps_grid_open = " + (appsGridShown ? "true" : "false"));
         }
         readonly property bool menuKeys: pop === "system" || pop === "app" || pop === "tray"
@@ -385,6 +407,7 @@ PanelWindow {
             var notifShown = pop === "notif";
             host.notifSetOpen(notifShown);
             if (notifShown) host.notifMarkRead();
+            if (pop === "vol") AudioService.audioTick++;
             if (pop === "wifi") { host.clearWifiError(); host.scanWifi(); }
             if (pop === "bt") { host.clearBtError(); host.scanBt(); host.refreshBt(); }
             if (pop !== "bt" && !(pop === "cc" && ccPage === "bt")) host.stopBtScan();
@@ -450,7 +473,7 @@ PanelWindow {
         component PopoverMask: Item {
             property var target: null
             readonly property bool active: !!(target && target.visible)
-            readonly property real ps: win.host.barPopupScale
+            readonly property real ps: win.barPopupScale
             width: active ? Math.ceil(target.width * ps) : 0
             height: active ? Math.ceil(target.height * ps) : 0
             x: active ? Math.round(target.x + target.width - width) : 0

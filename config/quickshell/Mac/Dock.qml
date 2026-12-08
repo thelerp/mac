@@ -74,6 +74,9 @@ Scope {
     property int bottomPad: 9
     property int cornerRadius: 18
     readonly property real uiS: bar ? bar.uiScale : 1
+    function uiScaleFor(screen) {
+        return (bar && bar.uiScaleFor) ? bar.uiScaleFor(screen) : uiS;
+    }
     property int margin: 6
     readonly property bool darkMode: AppearanceService.darkMode
     readonly property bool dockDark: root.darkMode
@@ -198,8 +201,9 @@ Scope {
 
     function raiseWindow(tl) {
         if (!tl) return;
-        var h = hyprFor(tl), addr = h && h.address ? String(h.address).trim().toLowerCase() : "";
-        if (addr && addr.indexOf("0x") !== 0) addr = "0x" + addr;
+        var h = hyprFor(tl), raw = h && h.address ? String(h.address).trim().toLowerCase() : "";
+        if (raw && raw.indexOf("0x") !== 0) raw = "0x" + raw;
+        var addr = /^0x[0-9a-f]+$/.test(raw) ? raw : "";
         if (addr && (h.minimized === true || (h.lastIpcObject && h.lastIpcObject.minimized === true))) {
             Hyprland.dispatch('hl.dsp.focus({ window = "address:' + addr + '" })');
             return;
@@ -471,7 +475,8 @@ Scope {
         for (var i = 0; i < wins.length; i++) {
             var h = hyprFor(wins[i]);
             if (!h) continue;
-            var a = "0x" + String(h.address).replace(/^0x/i, "").toLowerCase();
+            var a = AppHelpers.normalizeAddress(h.address, true);
+            if (!a) continue;
             addrs.push(a); byAddr[a] = h;
             if (wins[i].activated) active = a;
         }

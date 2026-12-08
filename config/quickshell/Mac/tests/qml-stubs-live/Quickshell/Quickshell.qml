@@ -28,7 +28,7 @@ QtObject {
         typeNames: {},
         sizeNames: {}
     })
-    // Smallest screen drives DockFacade.autoUiScale (DockFacade.qml:29-39).
+    // Primary screen drives DockFacade.autoUiScale; per-screen callers use autoUiScaleFor(screen).
     property var screens: [
         { name: "DP-1", width: 2560, height: 1440 },
         { name: "HDMI-A-1", width: 1920, height: 1080 },

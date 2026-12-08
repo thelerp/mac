@@ -25,7 +25,7 @@ awk '{ print } /^pragma Singleton$/ && !done { print "import QtQml"; done = 1 }'
 awk '{ print } /^pragma Singleton$/ && !done { print "import QtQml"; done = 1 }' \
     "$core_qml/Paths.qml" > "$app/LerpTestServices/Paths.qml"
 printf 'singleton Paths 1.0 Paths.qml\n' >> "$app/LerpTestServices/qmldir"
-cp "$core_qml/assets/lerp-recorder.sh" "$app/LerpTestServices/assets/"
+cp "$core_qml/assets/_common.sh" "$core_qml/assets/lerp-recorder.sh" "$app/LerpTestServices/assets/"
 cp "$core_qml/lib/I18n.js" "$core_qml/lib/Recording.js" "$app/LerpTestServices/lib/"
 cp -R "$core_qml/lib/lang" "$app/LerpTestServices/lib/lang"
 cp "$root/tests/backend-privacy-smoke.qml" "$app/"
@@ -457,8 +457,10 @@ if (single.length >= 2 && fs.existsSync(single[1])) {
     const scriptText = fs.readFileSync(single[1], "utf8");
     check(scriptText.indexOf("setpriv --pdeathsig INT") >= 0,
           "the recorder helper does not use setpriv --pdeathsig INT");
-    check(scriptText.indexOf("${XDG_RUNTIME_DIR:-/tmp}") >= 0,
-          "the recorder helper does not use the XDG runtime fallback");
+    const commonPath = path.join(path.dirname(single[1]), "_common.sh");
+    const runtimeText = scriptText + (fs.existsSync(commonPath) ? "\n" + fs.readFileSync(commonPath, "utf8") : "");
+    check(runtimeText.indexOf("XDG_RUNTIME_DIR") >= 0 && runtimeText.indexOf(":-/tmp") < 0,
+          "the recorder helper must use a private XDG runtime fallback, not /tmp");
     check(scriptText.indexOf("eval ") < 0,
           "the recorder helper must not use eval");
     check(scriptText.indexOf("lerp-recorder.pid") >= 0,

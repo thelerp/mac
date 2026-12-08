@@ -281,7 +281,7 @@ Window {
     readonly property real screenHeight: screenDim("height", 1080)
     readonly property real screenWidth: screenDim("width", 1920)
     readonly property real screenComfort: 1.0
-    readonly property real uiScale: (dock ? dock.uiS : 1) * screenComfort
+    readonly property real uiScale: (dock ? (dock.uiScaleFor ? dock.uiScaleFor(prefsWindow.screen) : dock.uiS) : 1) * screenComfort
     readonly property int preferredWidth: Math.min(Math.round(screenWidth * 0.86), Math.round(860 * uiScale))
     readonly property int preferredHeight: Math.min(Math.round(screenHeight * 0.78), Math.round(640 * uiScale))
     readonly property int targetWidth: userWidth > 0
@@ -321,6 +321,14 @@ Window {
     // Edge grips resize once on release; left/top drags also shift to anchor the opposite edge.
     property var rs: null
     function rsBegin(edges, p) { windowSyncTimer.stop(); rs = { e: edges, x: p.x, y: p.y, w: width, h: height }; }
+    function _titleSelector(t) {
+        var raw = String(t || "");
+        if (/[\x00-\x1f\x7f]/.test(raw)) return "";
+        var rx = raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        var esc = rx.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+        return 'window = "title:^(' + esc + ')$"';
+    }
+
     function rsEnd(p) {
         if (!rs) return;
         var e = rs.e, dx = p.x - rs.x, dy = p.y - rs.y;
@@ -335,7 +343,8 @@ Window {
         nw = Math.max(minW, Math.round(nw)); nh = Math.max(minH, Math.round(nh));
         if (nw === width && nh === height) return;
         recordUserSize(nw, nh);
-        var sel = 'window = "title:^(' + title + ')$"';
+        var sel = _titleSelector(title);
+        if (!sel) return;
         Hyprland.dispatch('hl.dsp.window.resize({ x = ' + nw + ', y = ' + nh + ', "exact", ' + sel + ' })');
         if (e & (Qt.LeftEdge | Qt.TopEdge)) {
             var mx = (e & Qt.LeftEdge) ? width - nw : 0;
@@ -398,7 +407,8 @@ Window {
             // Compositor maps the window slightly after visible=true; retry briefly until applied.
             if (Hyprland.refreshToplevels) Hyprland.refreshToplevels();
             var cl = prefsWindow.syncFloatingState();
-            var sel = 'window = "title:^(' + prefsWindow.title + ')$"';
+            var sel = prefsWindow._titleSelector(prefsWindow.title);
+            if (!sel) { stop(); return; }
             Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "rounding", value = "' + Math.round(frame.radius * prefsWindow.uiScale) + '", ' + sel + ' })');
             if (prefsWindow.syncTries >= 1 && cl && !prefsWindow.positionedFloating) {
                 prefsWindow.positionedFloating = true;

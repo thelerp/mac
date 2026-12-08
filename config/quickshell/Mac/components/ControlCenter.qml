@@ -17,7 +17,7 @@ Item {
     width: grouped ? 312 : 292
     height: cc.activePage === "" ? ccCol.height : (cc.pageT >= 0.999 ? ccPageShell.settledH : Math.max(ccCol.height, ccPageShell.settledH))
     x: Math.max(8, panel.width - width - 12)
-    y: host.barH + 8
+    y: (panel.barH !== undefined ? panel.barH : host.barH) + 8
     focus: panel.pop === "cc"
 
     readonly property string demiFont: Theme.fontForWeight(Font.DemiBold, host.boldFontFamily)

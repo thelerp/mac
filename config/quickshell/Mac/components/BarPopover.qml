@@ -21,11 +21,12 @@ Item {
     z: 10
 
     readonly property bool shown: panel.pop === popKey
-    readonly property real ps: host.barPopupScale
+    readonly property real ps: panel.barPopupScale !== undefined ? panel.barPopupScale : host.barPopupScale
+    readonly property int barH: panel.barH !== undefined ? panel.barH : host.barH
     readonly property real fullW: 306
     readonly property real contentH: (contentLoader.item ? (contentLoader.item.implicitHeight || contentLoader.item.height) : fallbackHeight) + 12
     readonly property real rawH: clampToPanelHeight
-        ? Math.min(Math.max(minHeight, contentH), panel.height - host.barH - 40)
+        ? Math.min(Math.max(minHeight, contentH), panel.height - pop.barH - 40)
         : Math.max(minHeight, contentH)
     property real fullH: rawH
     Behavior on fullH {
@@ -56,7 +57,7 @@ Item {
     width: fullW
     height: fullH
     x: Math.max(6, Math.min(panel.width - fullW * ps - 8, mx + anchorOffset - fullW * ps / 2))
-    y: host.barH + 6
+    y: pop.barH + 6
     opacity: fadeT
     visible: fadeT > 0.005
     scale: ps

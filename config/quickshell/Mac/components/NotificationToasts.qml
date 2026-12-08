@@ -10,7 +10,7 @@ Item {
 
     z: 12
     width: 364
-    readonly property real targetY: panel.toastPopBottom > 0 ? panel.toastPopBottom + 12 : host.barH + 8
+    readonly property real targetY: panel.toastPopBottom > 0 ? panel.toastPopBottom + 12 : (panel.barH !== undefined ? panel.barH : host.barH) + 8
     x: panel.width - width - 10
     y: targetY
     height: stackCol.height

@@ -14,11 +14,13 @@ Rectangle {
     required property var pluginHost
     required property var screenInfo
     required property var screenBar
+    readonly property int barH: host.barHFor(screenInfo)
+    readonly property real barWidgetScale: host.barWidgetScaleFor(screenInfo)
     visible: host.barEnabled
     z: 20
     x: 0; y: 0
     width: parent ? parent.width : panel.width
-    height: host.barH
+    height: barBg.barH
     color: "transparent"
     MouseArea { anchors.fill: parent; onClicked: panel.pop = "" }
 
@@ -98,9 +100,9 @@ Rectangle {
         }
     }
 
-    readonly property real leftNatural: leftRow.implicitWidth * host.barWidgetScale
-    readonly property real centerNatural: centerRow.implicitWidth * host.barWidgetScale
-    readonly property real rightNatural: rightRow.implicitWidth * host.barWidgetScale
+    readonly property real leftNatural: leftRow.implicitWidth * barBg.barWidgetScale
+    readonly property real centerNatural: centerRow.implicitWidth * barBg.barWidgetScale
+    readonly property real rightNatural: rightRow.implicitWidth * barBg.barWidgetScale
     readonly property var fit: BarLayout.fit(width, leftNatural, centerNatural, rightNatural)
 
     readonly property string screenName: screenInfo ? screenInfo.name : ""
@@ -136,7 +138,7 @@ Rectangle {
             x: 0
             height: 28
             transformOrigin: Item.Left
-            scale: host.barWidgetScale
+            scale: barBg.barWidgetScale
             Repeater {
                 model: host.menuTitles.filter(function (item) {
                     return item.id === "system" ? screenBar.widgetEnabled("systemMenu")
@@ -313,7 +315,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             height: 28
             transformOrigin: Item.Center
-            scale: host.barWidgetScale
+            scale: barBg.barWidgetScale
             spacing: 2
 
             PluginSlot { id: centerBeginBarWidgets; widgets: Plugins.barWidgetsFor("centerBegin") }
@@ -337,7 +339,7 @@ Rectangle {
             height: 28
             width: implicitWidth
             transformOrigin: Item.Right
-            scale: host.barWidgetScale
+            scale: barBg.barWidgetScale
 
             readonly property int itemSpacing: 4
             readonly property var slotOrder: (host && host.barRightOrder && host.barRightOrder.length > 0)

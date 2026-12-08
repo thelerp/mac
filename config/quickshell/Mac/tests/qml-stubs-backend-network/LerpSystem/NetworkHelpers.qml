@@ -6,6 +6,7 @@ QtObject {
     property var rfkillState: ({})
     property var calls: []
     property bool setRfkillSucceeds: true
+    signal rfkillChanged()
 
     function ipv4Address(iface) {
         var key = String(iface || "");

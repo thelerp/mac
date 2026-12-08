@@ -50,4 +50,24 @@ QtObject {
         next.push(copy);
         runCalls = next;
     }
+
+    function hasControlChars(s) {
+        return /[\x00-\x1f\x7f]/.test(String(s || ""));
+    }
+
+    function luaEscape(s) {
+        return String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    }
+
+    function regexEscape(s) {
+        return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function normalizeAddress(raw, lower) {
+        var s = (raw === undefined || raw === null) ? "" : String(raw).trim();
+        if (!s) return "";
+        if (lower) s = s.toLowerCase();
+        if (s.indexOf("0x") !== 0 && s.indexOf("0X") !== 0) s = "0x" + s;
+        return /^0x[0-9a-fA-F]+$/.test(s) ? s : "";
+    }
 }

@@ -74,15 +74,21 @@ Item {
         var dock = host.dock;
         check(dock.monitor === "DP-1", "Dock monitor preference was not read from the store");
 
-        // Quickshell.screens drives DockFacade.autoUiScale; 1280x720 logical
-        // (e.g. 1080p at 1.5x HiDPI) stays at crisp 1.0, while sub-1024x600
-        // screens clamp down to 0.7.
-        check(dock.autoUiScale === 1, "1280x720 logical screen should not auto-shrink below 1.0");
+        // Per-screen autoUiScaleFor scales each screen independently; attaching a
+        // small secondary screen must not shrink the primary display's autoUiScale.
+        check(dock.autoUiScale === 1, "primary 2560x1440 screen should stay at 1.0");
         check(dock.uiS === 1, "uiS did not follow the automatic scale");
-        Quickshell.screens = Quickshell.screens.concat([{ name: "DSI-1", width: 700, height: 400 }]);
-        check(dock.autoUiScale === 0.7, "sub-1024x600 screen did not drive autoUiScale to 0.7");
-        check(dock.uiS === 0.7, "uiS did not follow clamped autoUiScale");
-        Quickshell.screens = Quickshell.screens.slice(0, 3);
+        var smallScreen = { name: "DSI-1", width: 700, height: 400 };
+        Quickshell.screens = Quickshell.screens.concat([smallScreen]);
+        check(dock.autoUiScale === 1, "attaching a small secondary screen shrank primary autoUiScale");
+        check(dock.uiS === 1, "attaching a small secondary screen shrank primary uiS");
+        check(dock.autoUiScaleFor(smallScreen) === 0.7, "autoUiScaleFor did not clamp sub-1024x600 screen to 0.7");
+        check(dock.uiScaleFor(smallScreen) === 0.7, "uiScaleFor did not follow clamped autoUiScaleFor");
+        var origScreens = Quickshell.screens.slice(0, 3);
+        Quickshell.screens = [smallScreen];
+        check(dock.autoUiScale === 0.7, "primary sub-1024x600 screen did not drive autoUiScale to 0.7");
+        check(dock.uiS === 0.7, "uiS did not follow primary clamped autoUiScale");
+        Quickshell.screens = origScreens;
 
         // The fixture SettingsCore module must resolve to its singleton.
         check(SettingsStore.schemaVersion === 1, "SettingsCore stub schemaVersion is wrong");

@@ -23,13 +23,16 @@ Item {
 
     default property alias content: body.data
 
+    readonly property real ps: panel.barPopupScale !== undefined ? panel.barPopupScale : host.barPopupScale
+    readonly property int barH: panel.barH !== undefined ? panel.barH : host.barH
+
     z: 10
     width: 260
-    x: Math.max(6, Math.min(panel.width - width * host.barPopupScale - 6, anchorX - 4))
-    y: host.barH + 3
+    x: Math.max(6, Math.min(panel.width - width * base.ps - 6, anchorX - 4))
+    y: base.barH + 3
     opacity: shown ? 1 : 0
     visible: opacity > 0
-    scale: host.barPopupScale * (shown ? 1 : 0.97)
+    scale: base.ps * (shown ? 1 : 0.97)
     transformOrigin: Item.TopLeft
     focus: shown
 

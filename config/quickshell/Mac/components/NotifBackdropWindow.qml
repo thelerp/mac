@@ -29,7 +29,8 @@ PanelWindow {
         }
     }
 
-    readonly property real ps: host.barPopupScale
+    readonly property int barH: host.barHFor(screenInfo)
+    readonly property real ps: host.barPopupScaleFor(screenInfo)
     readonly property real featherL: 44 * ps
     readonly property real featherB: 48 * ps
     readonly property real notifW: 388 * ps
@@ -57,7 +58,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "lerp-notif-bg"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.margins.top: host.barH
+    WlrLayershell.margins.top: win.barH
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     mask: Region { }
@@ -106,8 +107,8 @@ PanelWindow {
                 enabled: false
 
                 readonly property real regionLeft: Math.max(0, screenInfo.width - win.width)
-                readonly property real regionTop: host.barH
-                readonly property real regionBottom: host.barH + win.boxH
+                readonly property real regionTop: win.barH
+                readonly property real regionBottom: win.barH + win.boxH
 
                 Rectangle {
                     z: -3
@@ -269,7 +270,7 @@ PanelWindow {
                     sourceItem: liveScene
                     sourceRect: Qt.rect(
                         Math.max(0, screenInfo.width - blurWrap.width),
-                        host.barH,
+                        win.barH,
                         blurWrap.width,
                         blurWrap.height
                     )

@@ -18,10 +18,86 @@ Item {
     readonly property real pad: Math.max(4, Math.round(10 * uiScale))
     readonly property bool failed: fx.status === ShaderEffect.Error
 
+    // Track geometry/transforms up to `frame` since mapToItem() is not reactive.
+    property int _geoRev: 0
+    property var _watched: []
+    property bool _destroyed: false
+
+    function _bumpGeo() {
+        if (!_destroyed) _geoRev++;
+    }
+
+    function _clearWatches() {
+        for (var i = 0; i < _watched.length; i++) {
+            try { _watched[i].sig.disconnect(_watched[i].fn); } catch (e) {}
+        }
+        _watched = [];
+    }
+
+    function _watchSignal(obj, name, fn) {
+        if (!obj || !obj[name] || typeof obj[name].connect !== "function")
+            return;
+        obj[name].connect(fn);
+        _watched.push({ sig: obj[name], fn: fn });
+    }
+
+    function _watchProps(obj, names, fn) {
+        for (var i = 0; i < names.length; i++)
+            _watchSignal(obj, names[i], fn);
+    }
+
+    function _rebuildWatches() {
+        _clearWatches();
+        if (_destroyed) return;
+        if (!frame) { _bumpGeo(); return; }
+        var cur = gg;
+        for (var depth = 0; cur && cur !== frame && depth < 16; depth++, cur = cur.parent) {
+            if (cur !== gg) {
+                _watchProps(cur, ["xChanged", "yChanged", "widthChanged", "heightChanged", "scaleChanged"], _bumpGeo);
+                _watchSignal(cur, "parentChanged", _rebuildWatches);
+            }
+            _watchSignal(cur, "rotationChanged", _bumpGeo);
+            var ts = cur.transform;
+            if (ts && ts.length !== undefined) {
+                for (var t = 0; t < ts.length; t++)
+                    _watchProps(ts[t], ["xChanged", "yChanged", "xScaleChanged", "yScaleChanged"], _bumpGeo);
+            }
+        }
+        _bumpGeo();
+    }
+
+    onFrameChanged: _rebuildWatches()
+    onParentChanged: _rebuildWatches()
+    Component.onCompleted: _rebuildWatches()
+    Component.onDestruction: {
+        _destroyed = true;
+        _clearWatches();
+    }
+
     // Maps the slab into `frame`, including Translate/Scale transforms on animated ancestors.
-    readonly property point fp: frame ? gg.mapToItem(frame, 0, 0) : Qt.point(0, 0)
+    readonly property point fp: {
+        gg._geoRev;
+        gg.x;
+        gg.y;
+        gg.width;
+        gg.height;
+        gg.scale;
+        if (frame) {
+            frame.width;
+            frame.height;
+        }
+        return frame ? gg.mapToItem(frame, 0, 0) : Qt.point(0, 0);
+    }
     readonly property point fs: {
+        gg._geoRev;
+        gg.x;
+        gg.y;
+        gg.width;
+        gg.height;
+        gg.scale;
         if (!frame) return Qt.point(1, 1);
+        frame.width;
+        frame.height;
         var o = gg.mapToItem(frame, 0, 0);
         var ex = gg.mapToItem(frame, 1, 0);
         var ey = gg.mapToItem(frame, 0, 1);

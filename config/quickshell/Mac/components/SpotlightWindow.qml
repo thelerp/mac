@@ -176,7 +176,8 @@ PanelWindow {
                 return false;
             }
 
-            readonly property real maxPanelH: Math.max(240, (spotRoot.height - host.barH - 48) / Math.max(0.5, spot.uiS))
+            readonly property int barH: panel.barH !== undefined ? panel.barH : host.barH
+            readonly property real maxPanelH: Math.max(240, (spotRoot.height - spot.barH - 48) / Math.max(0.5, spot.uiS))
             readonly property real targetPanelH: {
                 var raw = spRow.height;
                 if (panel.spMode === "apps") raw = appsBody.preferredHeight;
@@ -193,7 +194,7 @@ PanelWindow {
             }
             height: panel.spFull ? fullCard.height : (resPanel.visible ? resPanel.y + resPanel.height : spRow.height)
             readonly property real openH: panel.spFull ? targetPanelH : (resPanel.visible ? resPanel.y + resPanel.targetH : spRow.height)
-            readonly property real targetY: Math.max(host.barH + 16, Math.min(Math.round(spotRoot.height * 0.24), Math.round((spotRoot.height - openH * uiS) / 2)))
+            readonly property real targetY: Math.max(spot.barH + 16, Math.min(Math.round(spotRoot.height * 0.24), Math.round((spotRoot.height - openH * uiS) / 2)))
             x: Math.round((spotRoot.width - width) / 2)
             y: targetY
             Behavior on y {
@@ -210,7 +211,7 @@ PanelWindow {
             onVisChanged: if (vis <= 0.001 && panel.pop !== "spot") { stopSplitMorph(true); panel.spResetClosed(); }
             opacity: vis
             visible: vis > 0.001
-            readonly property real uiS: host.barPopupScale
+            readonly property real uiS: panel.barPopupScale !== undefined ? panel.barPopupScale : host.barPopupScale
             scale: spotOpen ? uiS : uiS * (panel.spCalm ? 0.98 : 0.97)
             Behavior on scale { NumberAnimation { duration: spot.visMs; easing.type: spot.visEase } }
             transformOrigin: Item.Top

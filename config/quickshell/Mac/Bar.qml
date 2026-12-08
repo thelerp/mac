@@ -50,17 +50,39 @@ Scope {
     readonly property int barHeight: cfg.barHeight !== undefined ? cfg.barHeight : 28
     readonly property bool uiScaleAuto: cfg.uiScaleAuto !== false
     readonly property real uiScaleManual: cfg.uiScaleManual !== undefined ? cfg.uiScaleManual : 1.0
-    readonly property real autoUiScale: {
-        var sc = Quickshell.screens;
-        if (!sc || sc.length === 0) return 1;
-        var s = sc[0];
-        for (var i = 0; i < sc.length; i++) if (sc[i].width * sc[i].height < s.width * s.height) s = sc[i];
-        return Math.max(0.7, Math.min(1, Math.min(s.width / 1024, s.height / 600)));
+    function autoUiScaleFor(screen) {
+        if (!screen || !(screen.width > 0) || !(screen.height > 0)) return 1;
+        return Math.max(0.7, Math.min(1, Math.min(screen.width / 1024, screen.height / 600)));
     }
-    readonly property real uiScale: Math.max(0.5, Math.min(1.25, (uiScaleAuto ? autoUiScale : 1) * uiScaleManual))
-    readonly property int barH: Math.max(14, Math.round(barHeight * uiScale))
-    readonly property real barWidgetScale: Math.max(0.45, Math.min(1.55, barHeight / 28 * uiScale))
-    readonly property real barPopupScale: Math.max(0.5, Math.min(1.25, (1 + (barHeight - 28) / 60) * uiScale))
+    function primaryScreen() {
+        var sc = Quickshell.screens;
+        if (!sc || sc.length === 0) return null;
+        var primaryName = DisplayService.monitorPrimary || "";
+        if (primaryName !== "") {
+            for (var i = 0; i < sc.length; i++) {
+                if (sc[i] && sc[i].name === primaryName) return sc[i];
+            }
+        }
+        return sc[0];
+    }
+    function uiScaleFor(screen) {
+        var autoS = uiScaleAuto ? autoUiScaleFor(screen || primaryScreen()) : 1;
+        return Math.max(0.5, Math.min(1.25, autoS * uiScaleManual));
+    }
+    function barHFor(screen) {
+        return Math.max(14, Math.round(barHeight * uiScaleFor(screen)));
+    }
+    function barWidgetScaleFor(screen) {
+        return Math.max(0.45, Math.min(1.55, barHeight / 28 * uiScaleFor(screen)));
+    }
+    function barPopupScaleFor(screen) {
+        return Math.max(0.5, Math.min(1.25, (1 + (barHeight - 28) / 60) * uiScaleFor(screen)));
+    }
+    readonly property real autoUiScale: autoUiScaleFor(primaryScreen())
+    readonly property real uiScale: uiScaleFor(primaryScreen())
+    readonly property int barH: barHFor(primaryScreen())
+    readonly property real barWidgetScale: barWidgetScaleFor(primaryScreen())
+    readonly property real barPopupScale: barPopupScaleFor(primaryScreen())
 
     // Refresh captures and tone measurement after Hyprland settles re-tiling on bar resize.
     signal barRelayout()
@@ -868,7 +890,7 @@ Scope {
                     screen: perScreen.modelData
                     visible: true
                     anchors { left: true; right: true; top: true }
-                    implicitHeight: root.barH
+                    implicitHeight: root.barHFor(perScreen.modelData)
                     color: "transparent"
                     exclusionMode: ExclusionMode.Ignore
                     mask: Region {}

@@ -73,9 +73,7 @@ Scope {
     }
 
     function normalizeAddress(raw) {
-        var s = String(raw || "").trim().toLowerCase();
-        if (!s) return "";
-        return s.indexOf("0x") === 0 ? s : ("0x" + s);
+        return AppHelpers.normalizeAddress(raw, true);
     }
 
     function _dispatchFocus(addr) {
