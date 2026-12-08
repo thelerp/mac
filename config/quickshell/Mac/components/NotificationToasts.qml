@@ -37,7 +37,7 @@ Item {
         }
 
         Repeater {
-            model: area.host.notifToasts
+            model: area.panel.toastScreen ? area.host.notifToasts : null
 
             delegate: Item {
                 id: toast
@@ -85,7 +85,7 @@ Item {
                 Timer {
                     id: lifeTimer
                     interval: toast.lifeMs
-                    running: !toast.leaving && !toast.merged && !hoverHandler.hovered
+                    running: area.visible && !toast.leaving && !toast.merged && !hoverHandler.hovered
                     repeat: false
                     onTriggered: toast.dismiss()
                 }

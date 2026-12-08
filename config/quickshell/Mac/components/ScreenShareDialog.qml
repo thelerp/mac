@@ -30,6 +30,9 @@ Scope {
         || (activeTab === "windows" && selectedWindow !== "")
 
     function openPrompt(msg) {
+        pickingRegion = false;
+        slurpProc.running = false;
+        slurpProc.buf = "";
         requestId = String(msg && msg.requestId ? msg.requestId : "");
         appName = String(msg && msg.appName ? msg.appName : "");
         allowRestore = !(msg && msg.allowRestore === false);
@@ -76,6 +79,7 @@ Scope {
         var sel = accepted ? ShareModel.formatSelection(kind, target, allowRestore) : "";
         open = false;
         pickingRegion = false;
+        slurpProc.running = false;
         requestId = "";
         if (req !== "")
             PortalBridge.sendScreenShareResult(req, accepted && sel !== "", sel, allowRestore);
@@ -96,6 +100,7 @@ Scope {
         onExited: code => {
             var geom = slurpProc.buf.trim();
             slurpProc.buf = "";
+            if (!root.pickingRegion) return;
             if (code === 0 && geom !== "") {
                 root.finish(true, "region", geom);
             } else {
@@ -111,6 +116,8 @@ Scope {
         function onPromptClosed(reqId) {
             if (reqId !== "" && reqId === root.requestId) {
                 root.open = false;
+                root.pickingRegion = false;
+                slurpProc.running = false;
                 root.requestId = "";
             }
         }

@@ -124,7 +124,7 @@ Item {
                             width: rr.twoLine ? parent.width - 54 - 16
                                    : parent.width - 54 - 16 - Math.min(rowSub.implicitWidth, parent.width * 0.4) - 12
                             elide: Text.ElideRight
-                            text: rr.armedNow ? I18n.tr("Press Return again to confirm") : (rr.modelData ? rr.modelData.title : "")
+                            text: rr.armedNow ? I18n.tr("Press Return again to confirm") : ((rr.modelData && rr.modelData.title) ? rr.modelData.title : "")
                             color: rr.sel ? "white" : barPal.fg
                             font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 14
                         }
@@ -135,7 +135,7 @@ Item {
                             anchors.verticalCenterOffset: rr.twoLine ? 9 : 0
                             width: rr.twoLine ? parent.width - 54 - 16 : Math.min(implicitWidth, parent.width * 0.4)
                             elide: rr.twoLine ? Text.ElideMiddle : Text.ElideRight
-                            text: rr.modelData ? rr.modelData.sub : ""
+                            text: (rr.modelData && rr.modelData.sub) ? rr.modelData.sub : ""
                             color: rr.sel ? Qt.rgba(1, 1, 1, 0.8) : barPal.fg2
                             font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: rr.twoLine ? 11 : 12
                         }

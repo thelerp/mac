@@ -150,6 +150,22 @@ PanelWindow {
         tearY = y;
     }
 
+    function abortTear() {
+        if (!tearing) return;
+        if (following) {
+            finishFollow();
+            tearEnded();
+            return;
+        }
+        tearing = false;
+        tearAddr = "";
+        if (!oldOut.running) oldSv.captureSource = null;
+        tearEnded();
+        tearHome.restart();
+    }
+
+    Component.onDestruction: if (following && tearAddr) finishFollow()
+
     function endTear() {
         if (!tearing) return;
         if (tearAddr && (following || tearY < activeTop - 30)) {

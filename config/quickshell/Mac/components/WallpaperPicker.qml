@@ -50,12 +50,23 @@ PanelWindow {
             event.accepted = true;
         }
 
+        function resetForOpen() {
+            if (!host.wpOpen || !panel.toastScreen) return;
+            WallpaperService.wpQuery = "";
+            searchInput.text = "";
+            grid.currentIndex = 0;
+            grid.positionViewAtBeginning();
+            grid.forceActiveFocus();
+        }
+
+        Component.onCompleted: {
+            if (host.wpOpen && panel.toastScreen) Qt.callLater(resetForOpen);
+        }
+
         Connections {
             target: WallpaperService
             function onWpOpenChanged() {
-                if (!host.wpOpen) return;
-                WallpaperService.wpQuery = "";
-                grid.currentIndex = 0; grid.positionViewAtBeginning(); grid.forceActiveFocus();
+                if (host.wpOpen && panel.toastScreen) Qt.callLater(root.resetForOpen);
             }
             function onWpQueryChanged() {
                 if (searchInput.text !== host.wpQuery) {

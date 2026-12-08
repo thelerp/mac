@@ -45,6 +45,7 @@ Scope {
                 if (!wsSwitch && !winFocus) return;
                 if (ctxWin.open) ctxWin.item = undefined;
                 if (inlineRename.open) inlineRename.cancel();
+                if (linkSheet.open && !screenScope.app.picking) linkSheet.open = false;
                 if (wsSwitch && w.sheetOpen) w.closeSheets();
             }
         }

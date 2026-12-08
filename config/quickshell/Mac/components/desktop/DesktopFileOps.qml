@@ -122,7 +122,7 @@ Scope {
             + "  zip -qr -- \"$out\" \"$@\"; "
             + "else "
             + "  out=\"$base.tar.gz\"; i=2; while [ -e \"$out\" ]; do out=\"$base $i.tar.gz\"; i=$((i+1)); done; "
-            + "  tar -czf \"$out\" -- \"$@\"; "
+            + "  tar --force-local -czf \"./$out\" -- \"$@\"; "
             + "fi";
         runFileOp(script, [base].concat(names));
     }

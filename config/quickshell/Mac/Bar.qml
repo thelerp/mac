@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.SystemTray
 import LerpCore
+import LerpCore as LerpCoreNs
 import Quickshell.Wayland
 
 Scope {
@@ -146,7 +147,7 @@ Scope {
     readonly property string launcher: spotlightCfg.launcher || ""
     readonly property string filesCmd: systemCfg.filesCmd !== undefined ? systemCfg.filesCmd : "xdg-open \"$HOME\""
     readonly property string clipboardCmd: spotlightCfg.clipboardCmd !== undefined ? spotlightCfg.clipboardCmd : "cliphist list | (fuzzel --dmenu || wofi --dmenu || rofi -dmenu) | cliphist decode | wl-copy"
-    readonly property var appUsage: State.appUsage || ({})
+    readonly property var appUsage: LerpCoreNs.State.appUsage || ({})
     readonly property bool clipHistory: ClipboardService.clipHistory
     readonly property bool clipAutoPaste: ClipboardService.clipAutoPaste
     readonly property var emojiRecent: ClipboardService.emojiRecent
@@ -167,6 +168,7 @@ Scope {
     property int spotRequest: 0
     property string spotWant: "home"
     signal ccRequest(bool open)
+    signal popoverOpened(string screenName, string popName)
     signal spotQueryRequested(string query)
     signal spotCloseAppsRequested()
     signal notifPopToggleRequested()
@@ -1063,7 +1065,7 @@ Scope {
     IpcHandler {
         target: "state"
         function clearAppUsage(): void {
-            State.set("appUsage", ({}));
+            LerpCoreNs.State.set("appUsage", ({}));
         }
     }
 }

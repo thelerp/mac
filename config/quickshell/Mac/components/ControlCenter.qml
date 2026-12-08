@@ -38,10 +38,11 @@ Item {
     property real srcR: 20
     property real pageT: 0
 
+    readonly property real popupScale: panel.barPopupScale !== undefined ? panel.barPopupScale : host.barPopupScale
     visible: opening || openT > 0.001
     enabled: opening
     opacity: Math.max(0.0, Math.min(1.0, openT))
-    scale: host.barPopupScale * (0.95 + 0.05 * openT)
+    scale: popupScale * (0.95 + 0.05 * openT)
     transformOrigin: Item.TopRight
 
     // Whole-panel blur during open/close morph when native compositor material is off.

@@ -196,6 +196,11 @@ ModeBody {
                     const out = p.x < b.x || p.x > b.x + b.width || p.y < b.y || p.y > b.y + b.height;
                     clipBody.dragDropped(out);
                 }
+                onCanceled: {
+                    if (!dragged) return;
+                    dragged = false;
+                    clipBody.dragDropped(false);
+                }
                 onClicked: if (!dragged) {
                     panel.pop = "";
                     if (cr.modelData && cr.modelData.run) cr.modelData.run();

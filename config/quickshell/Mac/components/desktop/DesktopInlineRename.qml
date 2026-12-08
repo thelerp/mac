@@ -10,6 +10,7 @@ Rectangle {
     property bool open: false
     property var item: null
     readonly property var place: (item && surface.layoutMap[item.name]) ? surface.layoutMap[item.name] : null
+    onPlaceChanged: if (open && place === null) cancel()
     readonly property bool isPicture: item !== null && item.kind === "Image"
     readonly property int iconH: isPicture ? Math.round(surface.iconSize * 0.68) : surface.iconSize
     readonly property int boxH: iconH + 10
@@ -27,7 +28,7 @@ Rectangle {
     border.color: app.accent
 
     function begin(it) {
-        if (!it) return;
+        if (!it || !surface.layoutMap[it.name]) return;
         item = it;
         renameInput.text = it.name;
         open = true;

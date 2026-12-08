@@ -53,24 +53,37 @@ Scope {
         NumberAnimation { target: card; property: "shakeOffset"; to: 0; duration: Theme.fast; easing.type: Easing.OutQuad }
     }
 
-    property var latchedScreen: null
-    function pickScreen() {
+    property string latchedScreenName: ""
+    function pickScreenName() {
         var focused = Hyprland.focusedMonitor;
-        if (focused) {
+        if (focused && focused.name) {
             var all = Quickshell.screens;
             for (var i = 0; i < all.length; i++) {
-                if (all[i].name === focused.name) return all[i];
+                if (all[i] && all[i].name === focused.name) return all[i].name;
             }
         }
-        return Quickshell.screens.length > 0 ? Quickshell.screens[0] : null;
+        return (Quickshell.screens.length > 0 && Quickshell.screens[0]) ? Quickshell.screens[0].name : "";
     }
-    onOpenChanged: if (open) latchedScreen = pickScreen()
+    Component.onCompleted: if (open) latchedScreenName = pickScreenName()
+    onOpenChanged: {
+        if (open) latchedScreenName = pickScreenName();
+        else if (!overlay.visible) latchedScreenName = "";
+    }
 
     PanelWindow {
         id: overlay
 
         visible: root.open || dimBackdrop.opacity > 0.01 || card.opacity > 0.01
-        screen: root.latchedScreen || (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
+        onVisibleChanged: if (!visible && !root.open) root.latchedScreenName = ""
+        screen: {
+            var all = Quickshell.screens;
+            if (root.latchedScreenName !== "") {
+                for (var i = 0; i < all.length; i++) {
+                    if (all[i] && all[i].name === root.latchedScreenName) return all[i];
+                }
+            }
+            return all.length > 0 ? all[0] : null;
+        }
 
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore

@@ -68,6 +68,7 @@ const clipSrc = read('services/ClipboardService.qml');
     Quickshell: { execDetached() {}, env: () => '' },
     DesktopToolsService: { fileHits: [], openPath() {} },
     Settings: { patch(section, values) { patches.push({ section, values }); } },
+    Core: { State: { set(key, value) { stateSets.push({ key, value }); } } },
     State: { set(key, value) { stateSets.push({ key, value }); } },
     launchPending: null,
     launchTimer: { restart() {} },

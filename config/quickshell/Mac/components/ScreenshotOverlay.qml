@@ -26,13 +26,14 @@ PanelWindow {
     readonly property bool hasSel: selW > 0 && selH > 0
 
     function capture(x, y, w, h) {
-        if (grabbing)
+        if (grabbing || !(w > 0 && h > 0))
             return;
         grabbing = true;
         ax = x;
         ay = y;
         px = x + w;
         py = y + h;
+        grabFallbackTimer.restart();
         grabTimer.start();
     }
 
@@ -56,15 +57,44 @@ PanelWindow {
         interval: 40
         repeat: false
         onTriggered: {
+            if (!shotWin.grabbing || !shotWin.hasSel) {
+                grabFallbackTimer.stop();
+                shotWin.grabbing = false;
+                shotWin.host.shotClose();
+                return;
+            }
             const out = shotWin.host.shotTmp + "/lerp-screenshot-out-" + Date.now() + ".png";
             const tw = Math.max(1, Math.round(shotWin.selW * shotWin.k));
             const th = Math.max(1, Math.round(shotWin.selH * shotWin.k));
-            cut.grabToImage(function(res) {
+            const ok = cut.grabToImage(function(res) {
+                grabFallbackTimer.stop();
+                if (!shotWin.grabbing)
+                    return;
+                shotWin.grabbing = false;
                 const saved = res && res.saveToFile(out);
                 shotWin.host.shotClose();
                 if (saved)
                     shotWin.host.shotFinish("@", out);
             }, Qt.size(tw, th));
+            if (!ok) {
+                grabFallbackTimer.stop();
+                shotWin.grabbing = false;
+                shotWin.host.shotClose();
+            }
+        }
+    }
+
+    Timer {
+        id: grabFallbackTimer
+        // Safety fallback so a stalled grab cannot deadlock exclusive input.
+        interval: Math.max(1500, Theme.slow * 6)
+        repeat: false
+        onTriggered: {
+            if (!shotWin.grabbing)
+                return;
+            grabTimer.stop();
+            shotWin.grabbing = false;
+            shotWin.host.shotClose();
         }
     }
 

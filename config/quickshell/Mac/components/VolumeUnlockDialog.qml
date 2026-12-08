@@ -20,12 +20,20 @@ Scope {
         StorageService.submitPassphrase(pw, rememberPassphrase, mountReadOnly);
     }
 
+    function syncOpenFocus() {
+        passField.text = "";
+        if (StorageService.open && !root.isBusyMode) {
+            Qt.callLater(function () {
+                if (StorageService.open && !root.isBusyMode && passField) passField.focusInput();
+            });
+        }
+    }
+
+    Component.onCompleted: if (StorageService.open) syncOpenFocus()
+
     Connections {
         target: StorageService
-        function onOpenChanged() {
-            passField.text = "";
-            if (StorageService.open && !root.isBusyMode) passField.focusInput();
-        }
+        function onOpenChanged() { root.syncOpenFocus(); }
         function onUnlockFailed() {
             passField.text = "";
             modal.shake();

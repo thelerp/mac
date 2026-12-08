@@ -138,28 +138,55 @@ PanelWindow {
             function onAudioOutputsChanged() { AudioService.audioTick++; }
             function onAudioInputsChanged() { AudioService.audioTick++; }
         }
-        readonly property bool toastScreen: Quickshell.screens.length === 1 || (Hyprland.focusedMonitor !== null && Hyprland.focusedMonitor.name === screenInfo.name)
-        readonly property bool appsGridShown: ui.toastScreen && ui.pop === "spot" && ui.spMode === "apps"
-        onAppsGridShownChanged: {
-            if (!ui.toastScreen) return;
+        readonly property bool toastScreen: {
+            if (Quickshell.screens.length <= 1) return true;
+            var fm = Hyprland.focusedMonitor;
+            if (fm && fm.name) return fm.name === screenInfo.name;
+            var ps = host.primaryScreen();
+            return ps ? ps.name === screenInfo.name : (Quickshell.screens[0] === screenInfo);
+        }
+        readonly property bool appsGridShown: ui.pop === "spot" && ui.spMode === "apps"
+        property bool appsGridOwned: false
+        function syncAppsGridFlag(shown) {
+            if (shown === appsGridOwned) return;
+            appsGridOwned = shown;
             var sock = Hyprland.requestSocketPath;
             if (!sock) return;
             HyprlandRequest.requestAsync(sock,
-                "eval _G.lerp_apps_grid_open = " + (appsGridShown ? "true" : "false"));
+                "eval _G.lerp_apps_grid_open = " + (shown ? "true" : "false"));
         }
+        onAppsGridShownChanged: syncAppsGridFlag(appsGridShown)
+        Component.onDestruction: if (appsGridOwned) syncAppsGridFlag(false)
         readonly property bool menuKeys: pop === "system" || pop === "app" || pop === "tray"
         readonly property bool toastsShown: toastScreen && host.notifToasts.count > 0
 
         Connections {
             target: host
+            function onPopoverOpened(screenName, popName) {
+                if (screenName !== screenInfo.name && ui.pop !== "") ui.pop = "";
+            }
             function onCcRequest(open) {
-                if (!ui.toastScreen || !host.ccEnabled) return;
-                ui.pop = (open && ui.pop !== "cc") ? "cc" : "";
+                if (!host.ccEnabled) {
+                    if (ui.pop === "cc") ui.pop = "";
+                    return;
+                }
+                if (!ui.toastScreen) {
+                    if (ui.pop === "cc") ui.pop = "";
+                    return;
+                }
+                if (open && ui.pop !== "cc") {
+                    host.popoverOpened(screenInfo.name, "cc");
+                    ui.pop = "cc";
+                } else {
+                    ui.pop = "";
+                }
             }
             function onActiveWinChanged() { if (ui.isMenu) ui.menuModel = host.menuModelFor(ui.pop); }
             function onSpotRequestChanged() {
-                var fm = Hyprland.focusedMonitor;
-                if (!(!fm || fm.name === screenInfo.name || Quickshell.screens.length === 1)) return;
+                if (!ui.toastScreen) {
+                    if (ui.pop === "spot") ui.pop = "";
+                    return;
+                }
                 var want = host.spotWant;
                 if (ui.pop === "spot") {
                     if (want === "home" || want === ui.spMode) ui.pop = "";
@@ -172,8 +199,10 @@ PanelWindow {
                 }
             }
             function onSpotQueryRequested(q) {
-                var fm = Hyprland.focusedMonitor;
-                if (fm && fm.name !== screenInfo.name && Quickshell.screens.length > 1) return;
+                if (!ui.toastScreen) {
+                    if (ui.pop === "spot") ui.pop = "";
+                    return;
+                }
                 if (ui.pop !== "spot") { ui.spReqCalm = false; ui.spReqDirect = false; ui.openPop("spot", 0); }
                 ui.spDirect = false;
                 ui.spMode = "home";
@@ -183,16 +212,21 @@ PanelWindow {
                 ui.spSel = 0;
             }
             function onNotifPopRequest(open) {
-                if (!ui.toastScreen) return;
+                if (!ui.toastScreen) {
+                    if (ui.pop === "notif") ui.pop = "";
+                    return;
+                }
                 if (open) ui.openPop("notif", ui.width - 60); else if (ui.pop === "notif") ui.pop = "";
             }
             function onNotifPopToggleRequested() {
-                if (!ui.toastScreen) return;
+                if (!ui.toastScreen) {
+                    if (ui.pop === "notif") ui.pop = "";
+                    return;
+                }
                 if (ui.pop === "notif") ui.pop = "";
                 else ui.openPop("notif", ui.width - 60);
             }
             function onSpotCloseAppsRequested() {
-                if (!ui.toastScreen) return;
                 if (ui.pop === "spot" && ui.spMode === "apps") ui.pop = "";
             }
             function onWifiJoinRequested(ssid) {
@@ -208,6 +242,7 @@ PanelWindow {
             trayStack = [];
             trayItem = item;
             menuX = x; trayX = x;
+            host.popoverOpened(screenInfo.name, "tray");
             pop = "tray";
         }
 
@@ -245,7 +280,10 @@ PanelWindow {
             host.scanWifi();
             var useCc = (!host.barEnabled || pop === "cc") && host.ccEnabled;
             if (useCc) {
-                if (pop !== "cc") pop = "cc";
+                if (pop !== "cc") {
+                    host.popoverOpened(screenInfo.name, "cc");
+                    pop = "cc";
+                }
                 ccPage = "wifi";
             } else if (pop !== "wifi") {
                 var wx = ui.stripRef ? ui.stripRef.wifiAnchorX() : -1;
@@ -436,6 +474,7 @@ PanelWindow {
             if (["system", "app"].indexOf(name) >= 0) menuModel = host.menuModelFor(name);
             if (name === "cal") { var d = new Date(); calYear = d.getFullYear(); calMonth = d.getMonth(); }
             if (name === "kb") KeyboardLayoutService.refresh();
+            if (name !== "") host.popoverOpened(screenInfo.name, name);
             pop = name;
         }
         function hoverPop(name, x) {

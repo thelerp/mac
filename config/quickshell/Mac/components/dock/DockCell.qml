@@ -115,7 +115,23 @@ Item {
         }
         function onPressedChanged() { if (ma.pressed) cell.dockUi.clearTip(cell); }
     }
-    Component.onDestruction: cell.dockUi.clearTip(cell)
+    readonly property bool ownsTear: Boolean(dockUi && dockUi.tearing && tearOverlay && tearOverlay.tearItem && tearOverlay.tearItem.key === cell.key)
+    readonly property bool ownsDrag: Boolean(dockUi && dockUi.dragging && cell.key !== "" && dockUi.dragKey === cell.key)
+    function cancelGesture() {
+        if (ownsTear) {
+            if (tearOverlay.abortTear) tearOverlay.abortTear();
+            else tearOverlay.endTear();
+        }
+        if (ownsDrag) {
+            dockUi.dragTarget = dockUi.dragIndex;
+            dockUi.endDrag();
+        }
+    }
+
+    Component.onDestruction: {
+        cell.cancelGesture();
+        if (cell.dockUi) cell.dockUi.clearTip(cell);
+    }
 
     MouseArea {
         id: ma
@@ -157,6 +173,7 @@ Item {
             if (cell.dockUi.tearing) { cell.tearOverlay.endTear(); return; }
             if (cell.dockUi.dragging && cell.isDragged) cell.dockUi.endDrag();
         }
+        onCanceled: cell.cancelGesture()
         onWheel: wheel => { wheel.accepted = host.wheelCycle(cell.cellData, wheel, dockWindow.mon.name); }
         onClicked: mouse => {
             if (cell.dockUi.justDragged) return;
