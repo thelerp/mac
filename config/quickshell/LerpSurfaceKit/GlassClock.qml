@@ -34,6 +34,62 @@ Item {
 
     readonly property real dateImplicitHeight: dateTxt.implicitHeight
 
+    // Track geometry and ancestor/transform shifts up to `frame` since mapToItem() is not reactive.
+    property int _geoRev: 0
+    property var _watched: []
+    property bool _destroyed: false
+
+    function _bumpGeo() {
+        if (!_destroyed) _geoRev++;
+    }
+
+    function _clearWatches() {
+        for (var i = 0; i < _watched.length; i++) {
+            try { _watched[i].sig.disconnect(_watched[i].fn); } catch (e) {}
+        }
+        _watched = [];
+    }
+
+    function _watchSignal(obj, name, fn) {
+        if (!obj || !obj[name] || typeof obj[name].connect !== "function")
+            return;
+        obj[name].connect(fn);
+        _watched.push({ sig: obj[name], fn: fn });
+    }
+
+    function _watchProps(obj, names, fn) {
+        for (var i = 0; i < names.length; i++)
+            _watchSignal(obj, names[i], fn);
+    }
+
+    function _rebuildWatches() {
+        _clearWatches();
+        if (_destroyed) return;
+        if (!frame) { _bumpGeo(); return; }
+        var cur = root;
+        for (var depth = 0; cur && cur !== frame && depth < 16; depth++, cur = cur.parent) {
+            if (cur !== root) {
+                _watchProps(cur, ["xChanged", "yChanged", "widthChanged", "heightChanged", "scaleChanged"], _bumpGeo);
+                _watchSignal(cur, "parentChanged", _rebuildWatches);
+            }
+            _watchSignal(cur, "rotationChanged", _bumpGeo);
+            var ts = cur.transform;
+            if (ts && ts.length !== undefined) {
+                for (var t = 0; t < ts.length; t++)
+                    _watchProps(ts[t], ["xChanged", "yChanged", "xScaleChanged", "yScaleChanged", "originChanged"], _bumpGeo);
+            }
+        }
+        _bumpGeo();
+    }
+
+    onFrameChanged: _rebuildWatches()
+    onParentChanged: _rebuildWatches()
+    Component.onCompleted: _rebuildWatches()
+    Component.onDestruction: {
+        _destroyed = true;
+        _clearWatches();
+    }
+
     width: Math.max(dateTxt.implicitWidth, timeItem.width, bannerTxt.visible ? bannerTxt.implicitWidth : 0)
     height: dateTxt.implicitHeight + root.timeTopMargin + timeItem.height
         + (bannerTxt.visible ? bannerTxt.implicitHeight + 6 * root.u : 0)
@@ -157,20 +213,56 @@ Item {
             height: timeMaskFx.height
             fragmentShader: Qt.resolvedUrl("glasstext.frag.qsb")
             readonly property point fp: {
+                root._geoRev;
                 root.clockPx;
                 root.x;
                 root.y;
+                root.width;
+                root.height;
+                root.scale;
                 timeItem.x;
+                timeItem.y;
                 timeTxt.x;
+                timeTxt.y;
                 timeTxt.width;
+                timeTxt.height;
+                timeGlass.x;
+                timeGlass.y;
+                if (root.frame) {
+                    root.frame.width;
+                    root.frame.height;
+                }
                 return root.frame ? timeGlass.mapToItem(root.frame, 0, 0) : Qt.point(0, 0);
+            }
+            readonly property point fs: {
+                root._geoRev;
+                root.clockPx;
+                root.x;
+                root.y;
+                root.width;
+                root.height;
+                root.scale;
+                timeItem.x;
+                timeItem.y;
+                timeGlass.x;
+                timeGlass.y;
+                if (!root.frame) return Qt.point(1, 1);
+                root.frame.width;
+                root.frame.height;
+                var o = timeGlass.mapToItem(root.frame, 0, 0);
+                var ex = timeGlass.mapToItem(root.frame, 1, 0);
+                var ey = timeGlass.mapToItem(root.frame, 0, 1);
+                return Qt.point(Math.abs(ex.x - o.x) > 0.0001 ? ex.x - o.x : 1,
+                                Math.abs(ey.y - o.y) > 0.0001 ? ey.y - o.y : 1);
             }
             property variant src: root.glassSrc
             property variant mask: timeMask
             property variant hmap: timeHeight
             property vector2d itemSize: Qt.vector2d(width, height)
-            property vector2d srcSize: Qt.vector2d(root.frame ? root.frame.width : 1, root.frame ? root.frame.height : 1)
-            property vector2d srcOffset: Qt.vector2d(fp.x, fp.y)
+            property vector2d srcSize: Qt.vector2d(
+                Math.max(1, root.frame ? root.frame.width / fs.x : 1),
+                Math.max(1, root.frame ? root.frame.height / fs.y : 1))
+            property vector2d srcOffset: Qt.vector2d(fp.x / fs.x, fp.y / fs.y)
             property real mode: root.glassMode ? 1 : 0
             property real intensity: root.glassMode ? root.glassIntensity : 0.55 + 0.4 * root.glassIntensity
             property real refract: (6 + 4 * (1 - root.glassIntensity)) * root.u

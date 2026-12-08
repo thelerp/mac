@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 
 Item {
     id: r
@@ -60,7 +61,7 @@ Item {
         sourceSize: Qt.size(Math.ceil(24 * dpr), Math.ceil(24 * dpr))
         fillMode: Image.PreserveAspectFit
         smooth: true
-        readonly property real dpr: r.window ? r.window.devicePixelRatio : 1
+        readonly property real dpr: Window.window ? Window.window.devicePixelRatio : 1
     }
     Item {
         id: lead

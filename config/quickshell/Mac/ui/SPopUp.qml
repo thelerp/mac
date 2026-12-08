@@ -24,7 +24,7 @@ Item {
     activeFocusOnTab: true
 
     Accessible.role: Accessible.ComboBox
-    Accessible.name: label || (model[current] !== undefined ? String(model[current]) : "Options")
+    Accessible.name: label || currentText || "Options"
     Accessible.description: description
     Accessible.focusable: true
     Accessible.focused: activeFocus

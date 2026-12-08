@@ -60,7 +60,7 @@ Item {
             var ts = cur.transform;
             if (ts && ts.length !== undefined) {
                 for (var t = 0; t < ts.length; t++)
-                    _watchProps(ts[t], ["xChanged", "yChanged", "xScaleChanged", "yScaleChanged"], _bumpGeo);
+                    _watchProps(ts[t], ["xChanged", "yChanged", "xScaleChanged", "yScaleChanged", "originChanged"], _bumpGeo);
             }
         }
         _bumpGeo();
@@ -128,7 +128,7 @@ Item {
         property vector2d glassSize: Qt.vector2d(gg.width, gg.height)
         property vector2d srcSize: Qt.vector2d(gg.frame ? gg.frame.width / gg.fs.x : 1,
                                               gg.frame ? gg.frame.height / gg.fs.y : 1)
-        property vector2d srcOffset: Qt.vector2d(gg.fp.x / gg.fs.x - gg.pad, gg.fp.y / gg.fs.y - gg.pad)
+        property vector2d srcOffset: Qt.vector2d(gg.fp.x / gg.fs.x, gg.fp.y / gg.fs.y)
         property real pad: gg.pad
         property real radius: gg.cornerR
         property real bezel: Math.min(Math.min(gg.width, gg.height) * 0.42, 36 * gg.uiScale)

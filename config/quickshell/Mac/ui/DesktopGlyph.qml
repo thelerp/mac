@@ -109,7 +109,7 @@ Canvas {
             break;
         case "globe":
             CD.circ(ctx, 9, 9, 6.6, false);
-            ctx.beginPath(); ctx.ellipse(9, 9, 3.0, 6.6, 0, 0, PI * 2); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(6.0, 2.4, 6.0, 13.2); ctx.stroke();
             CD.line(ctx, 2.6, 9, 15.4, 9);
             break;
         case "briefcase":
@@ -223,7 +223,7 @@ Canvas {
         case "paw":
             CD.circ(ctx, 5.0, 6.6, 1.4, true); CD.circ(ctx, 7.6, 4.8, 1.4, true);
             CD.circ(ctx, 10.6, 4.8, 1.4, true); CD.circ(ctx, 13.2, 6.6, 1.4, true);
-            ctx.beginPath(); ctx.ellipse(9.1, 11.6, 3.4, 2.8, 0, 0, PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(5.7, 8.8, 6.8, 5.6); ctx.fill();
             break;
         }
     }

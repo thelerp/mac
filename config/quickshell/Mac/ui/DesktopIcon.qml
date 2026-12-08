@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 
 Item {
     id: ic
@@ -8,7 +9,7 @@ Item {
     property string fam: Theme.fontFamily
     property color accent: Theme.accent
     property int iconSize: 64
-    readonly property real dpr: ic.window ? ic.window.devicePixelRatio : 1
+    readonly property real dpr: Window.window ? Window.window.devicePixelRatio : 1
     readonly property int sourcePx: Math.max(1, Math.ceil(ic.iconSize * ic.dpr * 1.25))
     property bool selected: false
     property bool renaming: false

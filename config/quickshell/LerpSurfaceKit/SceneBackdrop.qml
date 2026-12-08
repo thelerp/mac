@@ -72,10 +72,21 @@ Item {
             active: root.wallpaperVideo !== "" && !root.reduceMotion
             sourceComponent: Item {
                 MediaPlayer {
+                    id: player
                     source: "file://" + root.wallpaperVideo
                     loops: MediaPlayer.Infinite
                     videoOutput: vo
-                    Component.onCompleted: play()
+                    Component.onCompleted: if (root.visible) play()
+                    onSourceChanged: if (root.visible) play()
+                }
+                Connections {
+                    target: root
+                    function onVisibleChanged() {
+                        if (root.visible)
+                            player.play();
+                        else
+                            player.pause();
+                    }
                 }
                 VideoOutput {
                     id: vo
@@ -120,13 +131,15 @@ Item {
         live: !wallVideo.active
         visible: false
         textureSize: Qt.size(Math.max(1, Math.round(root.width / 2)), Math.max(1, Math.round(root.height / 2)))
+        onLiveChanged: if (!live) scheduleUpdate()
+        Component.onCompleted: if (!live) scheduleUpdate()
     }
 
     // Video wallpapers skip live FBO updates to cap GPU work at ~12 fps.
     Timer {
         interval: 83
         repeat: true
-        running: wallVideo.active && root.shown && !root.leaving
+        running: root.visible && wallVideo.active && root.shown && !root.leaving
         onTriggered: {
             sceneTex.scheduleUpdate();
             glassTex.scheduleUpdate();

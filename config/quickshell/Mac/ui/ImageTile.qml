@@ -121,7 +121,7 @@ Item {
                 anchors.fill: parent
                 source: root.showPreview ? root.previewSource : ""
                 visible: root.showPreview
-                playing: visible
+                playing: root.showPreview && root.visible
                 cache: false
                 asynchronous: true
                 smooth: true

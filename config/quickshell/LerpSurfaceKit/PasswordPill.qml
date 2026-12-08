@@ -260,6 +260,7 @@ Item {
             }
 
             Canvas {
+                id: spinner
                 anchors.fill: parent
                 visible: pill.busy
                 onWidthChanged: requestPaint()
@@ -280,7 +281,7 @@ Item {
                     to: 360
                     duration: 800
                     loops: Animation.Infinite
-                    running: pill.busy
+                    running: spinner.visible && pill.busy && pill.animOn
                 }
             }
 
@@ -323,6 +324,8 @@ Item {
         font.pixelSize: pill.placeholderPixelSize
     }
 
+    property int _nextDotUid: 0
+
     ListModel {
         id: dotModel
     }
@@ -334,7 +337,7 @@ Item {
             if (!dotModel.get(i).dying) alive++;
         }
         while (alive < want) {
-            dotModel.append({ dying: false });
+            dotModel.append({ uid: ++pill._nextDotUid, dying: false });
             alive++;
         }
         for (var k = dotModel.count - 1; k >= 0 && alive > want; k--) {
@@ -368,6 +371,7 @@ Item {
                 model: dotModel
                 delegate: Item {
                     id: dotCell
+                    required property int uid
                     required property bool dying
                     property real grow: 0
                     width: 11.5 * pill.u * pill.textScale * grow
@@ -393,7 +397,7 @@ Item {
                         running: false
                         onTriggered: {
                             for (var j = dotModel.count - 1; j >= 0; j--) {
-                                if (dotModel.get(j).dying) {
+                                if (dotModel.get(j).uid === dotCell.uid) {
                                     dotModel.remove(j);
                                     break;
                                 }

@@ -24,7 +24,7 @@ layout(binding = 2) uniform sampler2D mask;
 layout(binding = 3) uniform sampler2D hmap;
 
 float H(vec2 uv) { return texture(hmap, uv).a; }
-vec3 bgAt(vec2 p, float lod) { return textureLod(src, clamp(p / srcSize, vec2(0.001), vec2(0.999)), lod).rgb; }
+vec3 bgAt(vec2 p, float lod) { return textureLod(src, clamp(p / max(srcSize, vec2(1.0)), vec2(0.001), vec2(0.999)), lod).rgb; }
 
 void main()
 {
@@ -32,7 +32,8 @@ void main()
     float a = texture(mask, uv).a;
     if (a <= 0.002) { fragColor = vec4(0.0); return; }
 
-    vec2 p = uv * itemSize + srcOffset;
+    vec2 safeItem = max(itemSize, vec2(1.0));
+    vec2 p = uv * safeItem + srcOffset;
     vec3 tintC = tint.rgb;
 
     // Solid vibrancy
@@ -42,7 +43,7 @@ void main()
     vec3 solid = mix(bgS, tintC, clamp(intensity, 0.0, 1.0)) + 0.04;
 
     // Glass refraction through the glyph height field
-    vec2 d = 2.0 / itemSize;
+    vec2 d = 2.0 / safeItem;
     vec2 g = vec2(H(uv + vec2(d.x, 0.0)) - H(uv - vec2(d.x, 0.0)),
                   H(uv + vec2(0.0, d.y)) - H(uv - vec2(0.0, d.y))) * 0.5;
     float slope = length(g) * bevel;

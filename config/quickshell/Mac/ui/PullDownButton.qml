@@ -23,13 +23,20 @@ Item {
     Accessible.onPressAction: pd.openMenu()
 
     function entry(i) {
+        if (!pd.model || i < 0 || i >= pd.model.length)
+            return { text: "", separator: false, enabled: false, checked: false };
         var e = pd.model[i];
         if (e === "-" || (e && e.separator)) return { text: "", separator: true, enabled: false, checked: false };
         if (typeof e === "string") return { text: e, separator: false, enabled: true, checked: false };
         return { text: String(e && e.text !== undefined ? e.text : ""), separator: false,
                  enabled: !(e && e.enabled === false), checked: !!(e && e.checked) };
     }
-    function openMenu() { if (pd.enabled && pd.model.length > 0) menu.open(); }
+    function openMenu() {
+        if (!pd.enabled || !pd.model || pd.model.length === 0)
+            return;
+        menu.updateMaxWidth();
+        menu.open();
+    }
     function choose(i) {
         if (!pd.entry(i).enabled) return;
         menu.close();
@@ -109,14 +116,26 @@ Item {
         readonly property real rowH: 24
         readonly property real sepH: 11
         property int activeIndex: -1
+        property real maxItemWidth: 0
+        function updateMaxWidth() {
+            var widest = 0;
+            for (var i = 0; i < rep.count; i++) {
+                var it = rep.itemAt(i);
+                if (it && it.naturalWidth > widest)
+                    widest = it.naturalWidth;
+            }
+            maxItemWidth = Math.ceil(widest);
+        }
         function step(d) {
-            var i = activeIndex;
-            for (var n = 0; n < pd.model.length; n++) {
-                i = (i + d + pd.model.length) % pd.model.length;
+            var len = pd.model ? pd.model.length : 0;
+            if (len <= 0) return;
+            var i = activeIndex < 0 ? (d < 0 ? 0 : -1) : activeIndex;
+            for (var n = 0; n < len; n++) {
+                i = (i + d + len) % len;
                 if (pd.entry(i).enabled) { activeIndex = i; return; }
             }
         }
-        width: Math.max(200, menuCol.implicitWidth + 12)
+        width: Math.max(200, menu.maxItemWidth + 12)
         x: pd.circle ? pd.width - width : -10
         y: pd.height + 4
         padding: 6
@@ -145,15 +164,20 @@ Item {
                 id: menuCol
                 width: parent.width
                 Repeater {
-                    model: pd.model.length
+                    id: rep
+                    model: pd.model ? pd.model.length : 0
+                    onItemAdded: menu.updateMaxWidth()
+                    onItemRemoved: menu.updateMaxWidth()
                     delegate: Item {
                         id: row
                         required property int index
                         readonly property var e: pd.entry(row.index)
                         readonly property bool active: row.index === menu.activeIndex && row.e.enabled
+                        readonly property real naturalWidth: row.e.separator ? 0 : label.implicitWidth + 40
+                        onNaturalWidthChanged: menu.updateMaxWidth()
                         width: menuCol.width
                         height: row.e.separator ? menu.sepH : menu.rowH
-                        implicitWidth: row.e.separator ? 0 : label.implicitWidth + 40
+                        implicitWidth: row.naturalWidth
                         Accessible.role: row.e.separator ? Accessible.Separator : Accessible.MenuItem
                         Accessible.name: row.e.text
                         Accessible.checked: row.e.checked
@@ -182,7 +206,7 @@ Item {
                             id: label
                             visible: !row.e.separator
                             x: 24; anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - 32; elide: Text.ElideRight
+                            width: Math.max(0, parent.width - 32); elide: Text.ElideRight
                             text: row.e.text
                             color: row.active ? Theme.colors.selectedText
                                  : (row.e.enabled ? Theme.colors.text : Theme.colors.text3)

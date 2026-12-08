@@ -10,6 +10,7 @@ Item {
     property string description: ""
     property int echoMode: TextInput.Normal
     property string passwordCharacter: "\u2022"
+    property bool consumeEscape: false
 
     readonly property bool focused: input.activeFocus
 
@@ -87,7 +88,10 @@ Item {
             root.editingFinished();
         }
         onActiveFocusChanged: if (!activeFocus) root.editingFinished()
-        Keys.onEscapePressed: root.escapePressed()
+        Keys.onEscapePressed: function(event) {
+            event.accepted = root.consumeEscape;
+            root.escapePressed();
+        }
     }
 
     Text {
