@@ -1,2 +1,3 @@
 module LerpSystem
 singleton HyprlandRequest 1.0 HyprlandRequest.qml
+singleton CapsLock 1.0 CapsLock.qml

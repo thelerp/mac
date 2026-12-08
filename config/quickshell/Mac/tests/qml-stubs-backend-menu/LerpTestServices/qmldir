@@ -1,6 +1,7 @@
 module LerpTestServices
 singleton MenuService 1.0 MenuService.qml
 singleton Settings 1.0 Settings.qml
+singleton State 1.0 State.qml
 singleton Paths 1.0 Paths.qml
 singleton AppHelpers 1.0 AppHelpers.qml
 singleton AudioService 1.0 AudioService.qml

@@ -6,7 +6,9 @@ import QtQml
 
 QtObject {
     id: settings
-    property var bar: ({ nightTemp: 4000, nightOn: false, keepAwake: false })
+    property var bar: ({})
+    property var power: ({ keepAwake: false })
+    property var system: ({ nightTemp: 4000, nightOn: false })
     property var dock: ({})
     property int generation: 1
     property var calls: []
@@ -17,18 +19,12 @@ QtObject {
         next.push({ section: section, key: key, value: value });
         calls = next;
         if (!setResult) return false;
-        if (section === "bar") {
-            var b = {};
-            var now = bar || {};
-            for (var k in now) b[k] = now[k];
-            b[key] = value;
-            bar = b;
-        }
-        if (section === "dock") {
-            var d = {};
-            var dockNow = dock || {};
-            for (var dk in dockNow) d[dk] = dockNow[dk];
-            dock = d;
+        if (section === "bar" || section === "power" || section === "system" || section === "dock") {
+            var out = {};
+            var now = settings[section] || {};
+            for (var k in now) out[k] = now[k];
+            out[key] = value;
+            settings[section] = out;
         }
         generation++;
         return true;
@@ -44,7 +40,9 @@ QtObject {
     }
 
     function reset() {
-        bar = ({ nightTemp: 4000, nightOn: false, keepAwake: false });
+        bar = ({});
+        power = ({ keepAwake: false });
+        system = ({ nightTemp: 4000, nightOn: false });
         dock = ({});
         generation = 1;
         calls = [];

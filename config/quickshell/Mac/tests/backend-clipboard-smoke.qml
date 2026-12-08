@@ -217,15 +217,15 @@ QtObject {
         Settings.ready = true;
         answerProbe("ok\n");
 
-        Settings.bar = ({ clipHistory: false });
+        Settings.spotlight = ({ clipHistory: false });
         eq(ClipboardService.clipWanted, false, "clipWanted ignored clipHistory false");
         eq(ClipboardService.barEnabled, true, "clipHistory false changed barEnabled");
         eq(textWatch().running, false, "the text watcher ran with history off");
-        Settings.bar = ({});
+        Settings.spotlight = ({});
 
-        Settings.bar = ({
-            barEnabled: false, clipHistory: false, clipAutoPaste: false,
-            use24h: false, emojiRecent: ["😀"]
+        Settings.bar = ({ barEnabled: false, use24h: false });
+        Settings.spotlight = ({
+            clipHistory: false, clipAutoPaste: false, emojiRecent: ["😀"]
         });
         eq(ClipboardService.barEnabled, false, "barEnabled did not read false");
         eq(ClipboardService.clipHistory, false, "clipHistory did not read false");
@@ -235,13 +235,14 @@ QtObject {
 
         Settings.patches = [];
         ClipboardService.setAutoPaste(true);
-        eq(Settings.patches, [{ section: "bar", values: { clipAutoPaste: true } }],
+        eq(Settings.patches, [{ section: "spotlight", values: { clipAutoPaste: true } }],
            "setAutoPaste did not persist exactly clipAutoPaste");
         ClipboardService.setAutoPaste(0);
         eq(last(Settings.patches).values, { clipAutoPaste: false },
            "setAutoPaste did not coerce to a boolean");
 
         Settings.bar = ({});
+        Settings.spotlight = ({});
         eq(ClipboardService.clipWanted, true, "the gate did not return to the default");
         answerProbe("ok\n");
     }
@@ -435,7 +436,7 @@ QtObject {
            "clipFiltered did not keep the first 150 matches in order");
         ClipboardService.clipEntries = entries;
 
-        Settings.bar = ({ clipAutoPaste: false });
+        Settings.spotlight = ({ clipAutoPaste: false });
         AppHelpers.shCalls = [];
         Quickshell.calls = [];
         var runnerEntry = { id: "7", text: "runner", label: "Text", kind: "text" };
@@ -457,16 +458,16 @@ QtObject {
         ClipboardService.clipEntries[1].label = "Needle Label";
         eq(ClipboardService.clipFiltered("needle").length, 2,
            "clipFiltered did not match the label");
-        Settings.bar = ({ clipAutoPaste: false });
+        Settings.spotlight = ({ clipAutoPaste: false });
         AppHelpers.shCalls = [];
         ClipboardService.clipFiltered("needle")[0].run();
         eq(last(AppHelpers.shCalls), "cliphist decode 0 | wl-copy",
            "a filtered row run did not copy its entry");
-        Settings.bar = ({});
+        Settings.spotlight = ({});
     }
 
     function checkPickAndPaste() {
-        Settings.bar = ({ clipAutoPaste: true });
+        Settings.spotlight = ({ clipAutoPaste: true });
         AppHelpers.kinds = ({ "org.terminal": "terminal" });
         ToplevelManager.activeToplevel = { appId: "org.terminal" };
 
@@ -497,7 +498,7 @@ QtObject {
         TestClock.advance(300);
         eq(Quickshell.calls.length, 1, "paste=false still ran a chord");
 
-        Settings.bar = ({ clipAutoPaste: false });
+        Settings.spotlight = ({ clipAutoPaste: false });
         ClipboardService.pasteCmd = null;
         ClipboardService.clipPick({ id: "14" }, true);
         check(ClipboardService.pasteCmd !== null, "an explicit paste=true did not queue a paste");
@@ -505,7 +506,7 @@ QtObject {
         eq(last(Quickshell.calls), ClipboardService.pasteCmd,
            "an explicit paste=true chord did not run");
 
-        Settings.bar = ({ clipAutoPaste: true });
+        Settings.spotlight = ({ clipAutoPaste: true });
         ToplevelManager.activeToplevel = null;
         ClipboardService.pasteCmd = null;
         ClipboardService.clipPick({ id: "15" }, true);
@@ -668,7 +669,7 @@ QtObject {
            "emoji search did not cap at 240");
 
         ClipboardService.emojiList = baseEmoji();
-        Settings.bar = ({ emojiRecent: ["🐶", "missing", "😀"] });
+        Settings.spotlight = ({ emojiRecent: ["🐶", "missing", "😀"] });
         var recents = ClipboardService.emojiItems("", 0);
         eq(recents.length, 2, "recents did not skip an unknown glyph");
         eq(recents[0][0], "🐶", "recents lost their stored order");
@@ -680,18 +681,18 @@ QtObject {
            "category 3 did not select stored category 2");
         eq(ClipboardService.emojiItems("", 99), [],
            "an unknown category returned rows");
-        Settings.bar = ({});
+        Settings.spotlight = ({});
         eq(ClipboardService.emojiItems("", 0), [], "empty recents produced rows");
     }
 
     function checkEmojiPick() {
-        Settings.bar = ({});
+        Settings.spotlight = ({});
         ClipboardService.emojiList = baseEmoji();
         var patches = Settings.patches.length;
         ClipboardService.emojiPick(null);
         eq(Settings.patches.length, patches, "emojiPick acted on null");
 
-        Settings.bar = ({ emojiRecent: ["😀", "😀", "🐶"] });
+        Settings.spotlight = ({ emojiRecent: ["😀", "😀", "🐶"] });
         Settings.patches = [];
         Quickshell.calls = [];
         ClipboardService.pasteCmd = null;
@@ -708,7 +709,7 @@ QtObject {
         eq(ClipboardService.pasteCmd, ["lerp-keys", "ctrl", "v", ""],
            "emojiPick did not paste when auto-paste is on");
 
-        Settings.bar = ({ emojiRecent: [], clipAutoPaste: false });
+        Settings.spotlight = ({ emojiRecent: [], clipAutoPaste: false });
         ClipboardService.pasteCmd = null;
         ClipboardService.emojiPick(picked);
         eq(ClipboardService.pasteCmd, null,
@@ -716,7 +717,7 @@ QtObject {
 
         var recent30 = [];
         for (var i = 0; i < 30; i++) recent30.push("g" + i);
-        Settings.bar = ({ emojiRecent: recent30, clipAutoPaste: false });
+        Settings.spotlight = ({ emojiRecent: recent30, clipAutoPaste: false });
         ClipboardService.emojiPick(picked);
         var saved = last(Settings.patches).values.emojiRecent;
         eq(saved.length, 24, "emoji recents were not capped at 24");

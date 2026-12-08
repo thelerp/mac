@@ -4,8 +4,11 @@ pragma Singleton
 import QtQml
 
 QtObject {
-    id: request
+    id: root
     property var calls: []
+    property int _nextId: 0
+
+    signal finished(int requestId, string reply, bool ok)
 
     function request(socketPath, command) {
         var next = calls.slice();
@@ -14,5 +17,16 @@ QtObject {
         return "ok";
     }
 
-    function reset() { calls = []; }
+    function requestAsync(socketPath, command) {
+        var id = ++_nextId;
+        root.request(socketPath, command);
+        return id;
+    }
+
+    function cancel(requestId) {}
+
+    function reset() {
+        calls = [];
+        _nextId = 0;
+    }
 }

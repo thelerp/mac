@@ -71,6 +71,18 @@ if (mode === 'boot') {
   process.stderr.write(r.stderr);
   process.exit(r.status === 0 ? 0 : 1);
 }
+if (mode === 'settings') {
+  const call = calls.find(c => c.argv[3] === 'lerp-lock-settings');
+  if (!call) { console.log('no settings call'); process.exit(1); }
+  const argv = call.argv.slice();
+  if (arg) argv[4] = arg;
+  argv[5] = '';
+  argv[6] = '1';
+  const r = run(argv);
+  process.stdout.write(r.stdout);
+  process.stderr.write(r.stderr);
+  process.exit(r.status === 0 ? 0 : 1);
+}
 for (const c of calls.filter(c => c.kind === 'detached' && c.argv[3] === mode)) {
   const r = run(c.argv);
   console.log('replay-status ' + r.status + ' ' + c.argv[5]);
@@ -366,6 +378,42 @@ ln -s "$d/s3/target" "$rundir/lerp-lock/locked"
 go boot-only
 expect_sentinel present
 [ ! -e "$d/s3/target" ] || fail "sentinel followed a symlink"
+
+# Schema v1 config.power/config.system and compositor-authenticated startup without WAYLAND_DISPLAY.
+begin compositor-auth
+F_ENV="{ HOME: \"$HOME\", LERP_LOCK_COMPOSITOR_AUTH: \"1\", LERP_LOCK_DEBUG: \"1\", LERP_LOCK_PREVIEW: \"1\" }"
+go boot-only
+expect_sentinel present
+
+if command -v jq >/dev/null 2>&1; then
+    v1_cfg=$d/cfg-v1
+    mkdir -p "$v1_cfg/lerp"
+    cat >"$v1_cfg/lerp/config.json" <<'JSON'
+{
+  "_version": 1,
+  "bar": { "use24h": false, "uiScaleAuto": true, "uiScaleManual": 1 },
+  "power": {
+    "lockArtBackground": false,
+    "lockClockFont": "serif",
+    "lockClockWeight": 400,
+    "lockClockMaterial": "solid",
+    "lockClockDate": "short",
+    "lockClockIntensity": 0.25,
+    "lockClockTint": "#112233"
+  },
+  "system": { "uiSounds": false, "language": "ru" },
+  "appearance": { "variant": "mac" }
+}
+JSON
+    out=$(node "$replay" "$log" settings "$v1_cfg") || fail "settingsScript (v1) failed"
+    [ "$(printf '%s\n' "$out" | sed -n 6p)" = "-" ] || fail "settingsScript (v1) uiSounds wrong"
+    [ "$(printf '%s\n' "$out" | sed -n 7p)" = "false" ] || fail "settingsScript (v1) lockArtBackground wrong"
+    [ "$(printf '%s\n' "$out" | sed -n 8p)" = "false" ] || fail "settingsScript (v1) use24h wrong"
+    [ "$(printf '%s\n' "$out" | sed -n 9p)" = "ru" ] || fail "settingsScript (v1) language wrong"
+    ck=$(printf '%s\n' "$out" | sed -n 10p)
+    printf '%s' "$ck" | jq -e '.f == "serif" and .w == 400 and .m == "solid" and .d == "short" and .i == 0.25 and .c == "#112233"' >/dev/null \
+        || fail "settingsScript (v1) lockClock JSON wrong: $ck"
+fi
 
 if [ "$failed" -ne 0 ]; then
     echo "lock-core: FAILED" >&2

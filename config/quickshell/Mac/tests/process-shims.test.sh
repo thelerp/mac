@@ -196,7 +196,7 @@ runp() {
 }
 
 runp_bash() {
-  run_env bash -c 'p=$1; shift; enable -n kill; . "$p"' bash "$profile" "$@"
+  run_env bash -c 'enable -n kill; . "$0"' "$profile" "$@"
 }
 
 runp_unset() { # "VAR..." profile-args...
@@ -370,17 +370,18 @@ assert_text() { # file want label
   cmp -s "$c/want" "$1" || fail "$3: got '$(cat "$1")', want '$2'"
 }
 
-assert_restart_path() { # prefix n expected label
+assert_restart_path() { # prefix n expected label [expected-name]
   _p=$1
   _n=$2
   _want=$3
   _label=$4
+  _name=${5:-Lerp}
   _argc=$(/bin/cat "$_p.$_n.argc" 2>/dev/null || printf '0\n')
-  [ "$_argc" -ge 1 ] || fail "$_label: no relaunch argv"
-  _last=$((_argc - 1))
-  assert_arg "$_p" "$_n" "$_last" "$_want" "$_label path"
-  if [ "$_argc" -gt 2 ]; then fail "$_label: relaunch argv too long ($_argc)"; fi
-  if [ "$_argc" -eq 2 ]; then assert_arg "$_p" "$_n" 0 sh "$_label shell word"; fi
+  [ "$_argc" -ge 2 ] || fail "$_label: no relaunch argv"
+  if [ "$_argc" -gt 3 ]; then fail "$_label: relaunch argv too long ($_argc)"; fi
+  assert_arg "$_p" "$_n" 0 sh "$_label shell word"
+  assert_arg "$_p" "$_n" 1 "$_want" "$_label path"
+  if [ "$_argc" -eq 3 ]; then assert_arg "$_p" "$_n" 2 "$_name" "$_label name"; fi
 }
 
 assert_restart_fds() { # prefix n label
@@ -597,7 +598,7 @@ assert_invocations "$LOG/qs" 3 flush-failure-qs
 assert_none "$LOG/sleep" flush-failure-sleep
 assert_none "$LOG/setsid" flush-failure-setsid
 
-# Exact IPC argv, event order, the fixed 2 s request, and the detached launch.
+# Exact IPC argv, event order, and the detached launch.
 new_case
 QS_SHOW_OUT=ignored-show-out
 QS_SHOW_ERR=ignored-show-err
@@ -610,10 +611,9 @@ assert_invocations "$LOG/qs" 3 success-qs
 assert_argv "$LOG/qs" 1 success-show -c Lerp ipc show
 assert_argv "$LOG/qs" 2 success-set -c Lerp ipc call config set bar profile lite
 assert_argv "$LOG/qs" 3 success-flush -c Lerp ipc call config flush
-assert_invocations "$LOG/sleep" 1 success-sleep
-assert_argv "$LOG/sleep" 1 success-sleep-arg 2
+assert_none "$LOG/sleep" success-sleep
 wait_for "$LOG/setsid.count" success-setsid
-expect_events success qs-show qs-set qs-flush pgrep pgrep sleep setsid
+expect_events success qs-show qs-set qs-flush pgrep pgrep setsid
 assert_invocations "$LOG/setsid" 1 success-setsid-count
 assert_restart_path "$LOG/setsid" 1 "$BIN_C/lerp-start" success-relaunch
 assert_restart_fds "$LOG/setsid" 1 success-relaunch
@@ -647,33 +647,33 @@ EOF
 invoke_profile_bash full
 expect_rc 0 match-set
 expect_line "$OUT" 'profile: full' match-set-stdout
-assert_invocations "$LOG/pgrep" 2 match-set-pgrep
-assert_arg_count "$LOG/pgrep" 1 4 match-set-shell
-assert_arg "$LOG/pgrep" 1 0 -u match-set-shell
-assert_arg "$LOG/pgrep" 1 1 4242 match-set-shell
-assert_arg "$LOG/pgrep" 1 2 -f match-set-shell
-assert_arg_nonempty "$LOG/pgrep" 1 3 match-set-shell
-assert_arg_count "$LOG/pgrep" 2 4 match-set-supervisor
-assert_arg "$LOG/pgrep" 2 0 -u match-set-supervisor
-assert_arg "$LOG/pgrep" 2 1 4242 match-set-supervisor
-assert_arg "$LOG/pgrep" 2 2 -f match-set-supervisor
-assert_arg_nonempty "$LOG/pgrep" 2 3 match-set-supervisor
-assert_pattern "$LOG/pgrep" 1 'qs -c Lerp' yes match-set-shell
-assert_pattern "$LOG/pgrep" 1 '/usr/bin/qs -c Lerp' yes match-set-shell
-assert_pattern "$LOG/pgrep" 1 'quickshell --config Lerp' yes match-set-shell
-assert_pattern "$LOG/pgrep" 1 'qs --no-color -c Lerp --extra' yes match-set-shell
-assert_pattern "$LOG/pgrep" 1 'qs -c LerpSettings' no match-set-shell
-assert_pattern "$LOG/pgrep" 1 'qs -c LerpLock' no match-set-shell
-assert_pattern "$LOG/pgrep" 1 'notqs -c Lerp' no match-set-shell
-assert_pattern "$LOG/pgrep" 2 'lerp-start' yes match-set-supervisor
-assert_pattern "$LOG/pgrep" 2 'sh /path/lerp-start' yes match-set-supervisor
-assert_pattern "$LOG/pgrep" 2 'lerp-start LerpAlt' yes match-set-supervisor
-assert_pattern "$LOG/pgrep" 2 'notlerp-start' no match-set-supervisor
-assert_pattern "$LOG/pgrep" 2 'lerp-startx' no match-set-supervisor
+# lerp_restart_shell queries supervisor (1), confirms gone (2), queries shell (3), confirms gone (4).
+assert_invocations "$LOG/pgrep" 4 match-set-pgrep
+assert_arg_count "$LOG/pgrep" 1 4 match-set-supervisor
+assert_arg "$LOG/pgrep" 1 0 -u match-set-supervisor
+assert_arg "$LOG/pgrep" 1 1 4242 match-set-supervisor
+assert_arg "$LOG/pgrep" 1 2 -f match-set-supervisor
+assert_arg_nonempty "$LOG/pgrep" 1 3 match-set-supervisor
+assert_arg_count "$LOG/pgrep" 3 4 match-set-shell
+assert_arg "$LOG/pgrep" 3 0 -u match-set-shell
+assert_arg "$LOG/pgrep" 3 1 4242 match-set-shell
+assert_arg "$LOG/pgrep" 3 2 -f match-set-shell
+assert_arg_nonempty "$LOG/pgrep" 3 3 match-set-shell
+assert_pattern "$LOG/pgrep" 1 'lerp-start' yes match-set-supervisor
+assert_pattern "$LOG/pgrep" 1 'sh /path/lerp-start' yes match-set-supervisor
+assert_pattern "$LOG/pgrep" 1 'lerp-start LerpAlt' yes match-set-supervisor
+assert_pattern "$LOG/pgrep" 1 'notlerp-start' no match-set-supervisor
+assert_pattern "$LOG/pgrep" 1 'lerp-startx' no match-set-supervisor
+assert_pattern "$LOG/pgrep" 3 'qs -c Lerp' yes match-set-shell
+assert_pattern "$LOG/pgrep" 3 '/usr/bin/qs -c Lerp' yes match-set-shell
+assert_pattern "$LOG/pgrep" 3 'quickshell --config Lerp' yes match-set-shell
+assert_pattern "$LOG/pgrep" 3 'qs --no-color -c Lerp --extra' yes match-set-shell
+assert_pattern "$LOG/pgrep" 3 'qs -c LerpSettings' no match-set-shell
+assert_pattern "$LOG/pgrep" 3 'qs -c LerpLock' no match-set-shell
+assert_pattern "$LOG/pgrep" 3 'notqs -c Lerp' no match-set-shell
 assert_kill_sequence '9999300 9999301 9999302 9999303 9999100 9999101 9999102 9999103' match-set-term
 assert_none "$LOG/pkill" match-set-pkill
-assert_invocations "$LOG/sleep" 1 match-set-sleep
-assert_argv "$LOG/sleep" 1 match-set-sleep-arg 2
+assert_none "$LOG/sleep" match-set-sleep
 wait_for "$LOG/setsid.count" match-set-setsid
 assert_restart_path "$LOG/setsid" 1 "$BIN_C/lerp-start" match-set-relaunch
 assert_argv "$LOG/qs" 2 match-set-ipc -c Lerp ipc call config set bar profile full
@@ -692,10 +692,12 @@ expect_rc 0 lerp-name
 expect_line "$OUT" 'profile: lite' lerp-name-stdout
 assert_kill_sequence '9999300 9999101 9999102' lerp-name-term
 assert_argv "$LOG/qs" 2 lerp-name-ipc -c Lerp ipc call config set bar profile lite
-assert_invocations "$LOG/pgrep" 2 lerp-name-pgrep
-assert_pattern "$LOG/pgrep" 1 'qs -c Lerp' no lerp-name-pattern
-assert_pattern "$LOG/pgrep" 1 'qs -c LerpAlt' yes lerp-name-pattern
-assert_pattern "$LOG/pgrep" 2 'lerp-start LerpAlt' yes lerp-name-supervisor
+assert_invocations "$LOG/pgrep" 4 lerp-name-pgrep
+assert_pattern "$LOG/pgrep" 1 'lerp-start LerpAlt' yes lerp-name-supervisor
+assert_pattern "$LOG/pgrep" 3 'qs -c Lerp' no lerp-name-pattern
+assert_pattern "$LOG/pgrep" 3 'qs -c LerpAlt' yes lerp-name-pattern
+wait_for "$LOG/setsid.count" lerp-name-setsid
+assert_restart_path "$LOG/setsid" 1 "$BIN_C/lerp-start" lerp-name-relaunch LerpAlt
 
 new_case
 LERP_NAME_C=
@@ -712,11 +714,10 @@ invoke_profile_bash full
 expect_rc 0 no-match
 expect_line "$OUT" 'profile: full' no-match-stdout
 assert_kill_sequence '' no-match-term
-assert_invocations "$LOG/sleep" 1 no-match-sleep
-assert_argv "$LOG/sleep" 1 no-match-sleep-arg 2
+assert_none "$LOG/sleep" no-match-sleep
 wait_for "$LOG/setsid.count" no-match-setsid
 wait_for "$FAKE_START_LOG" no-match-start
-expect_events no-match qs-show qs-set qs-flush pgrep pgrep sleep setsid
+expect_events no-match qs-show qs-set qs-flush pgrep pgrep setsid
 
 # ---------------------------------------------------------------------------
 # lerp-profile: missing tools, failed signalling and relaunch failures
@@ -730,7 +731,7 @@ expect_rc 0 missing-pgrep
 expect_line "$OUT" 'profile: full' missing-pgrep-stdout
 assert_none "$LOG/pgrep" missing-pgrep-tool
 assert_none "$LOG/kill" missing-pgrep-kill
-assert_invocations "$LOG/sleep" 1 missing-pgrep-sleep
+assert_none "$LOG/sleep" missing-pgrep-sleep
 wait_for "$LOG/setsid.count" missing-pgrep-setsid
 
 for st in 1 127; do
@@ -741,7 +742,7 @@ for st in 1 127; do
   expect_rc 0 "pgrep-status-$st"
   expect_line "$OUT" 'profile: full' "pgrep-status-$st stdout"
   assert_kill_sequence '' "pgrep-status-$st term"
-  assert_invocations "$LOG/sleep" 1 "pgrep-status-$st sleep"
+  assert_none "$LOG/sleep" "pgrep-status-$st sleep"
   wait_for "$LOG/setsid.count" "pgrep-status-$st setsid"
 done
 
@@ -752,26 +753,7 @@ invoke_profile full
 expect_rc 0 missing-setsid
 expect_line "$OUT" 'profile: full' missing-setsid-stdout
 assert_none "$LOG/setsid" missing-setsid-tool
-assert_invocations "$LOG/sleep" 1 missing-setsid-sleep
-
-new_case
-FAKE_SLEEP_STATUS=3
-invoke_profile full
-[ "$rc" -ne 0 ] || fail 'failing-sleep: exited 0'
-expect_line "$OUT" 'profile: full' failing-sleep-stdout
-assert_invocations "$LOG/sleep" 1 failing-sleep-request
-assert_argv "$LOG/sleep" 1 failing-sleep-arg 2
-assert_none "$LOG/setsid" failing-sleep-setsid
-[ ! -e "$FAKE_START_LOG" ] || fail 'failing-sleep: relaunch ran after sleep failure'
-
-new_case
-make_tools qs pgrep id setsid
-RPATH=$c/tools
-invoke_profile full
-[ "$rc" -ne 0 ] || fail 'missing-sleep: exited 0'
-assert_none "$LOG/sleep" missing-sleep-tool
-assert_none "$LOG/setsid" missing-sleep-setsid
-[ ! -e "$FAKE_START_LOG" ] || fail 'missing-sleep: relaunch ran without sleep'
+assert_none "$LOG/sleep" missing-setsid-sleep
 
 new_case
 FAKE_SETSID_STATUS=3
@@ -784,10 +766,12 @@ assert_invocations "$LOG/setsid" 1 failing-setsid-tool
 
 new_case
 rm -f "$BIN_C/lerp-start"
+make_tools qs pgrep id sleep setsid
+RPATH=$c/tools
 invoke_profile full
 expect_rc 0 absent-lerp-start
 expect_line "$OUT" 'profile: full' absent-lerp-start-stdout
-wait_for "$LOG/setsid.count" absent-lerp-start-setsid
+assert_none "$LOG/setsid" absent-lerp-start-setsid
 [ ! -e "$FAKE_START_LOG" ] || fail 'absent-lerp-start: marker appeared without a launcher'
 
 new_case
@@ -798,15 +782,16 @@ expect_line "$OUT" 'profile: full' failing-lerp-start-stdout
 wait_for "$FAKE_START_LOG" failing-lerp-start-marker
 assert_invocations "$LOG/setsid" 1 failing-lerp-start-setsid
 
+# When kill fails to terminate the running shell, lerp_restart_shell escalates to SIGKILL and aborts relaunch.
 new_case
 printf '4242|9999100|qs -c Lerp\n' >"$PROC"
 FAKE_KILL_STATUS=1
 invoke_profile_bash full
-expect_rc 0 failing-kill
-expect_line "$OUT" 'profile: full' failing-kill-stdout
-assert_invocations "$LOG/kill" 1 failing-kill-tool
-assert_invocations "$LOG/sleep" 1 failing-kill-sleep
-wait_for "$LOG/setsid.count" failing-kill-setsid
+expect_rc 1 failing-kill
+assert_invocations "$LOG/kill" 2 failing-kill-tool
+assert_arg "$LOG/kill" 1 0 -TERM failing-kill-term
+assert_arg "$LOG/kill" 2 0 -KILL failing-kill-sigkill
+assert_none "$LOG/setsid" failing-kill-setsid
 
 # XDG_BIN_HOME set, empty, unset; HOME fallback; both unset.
 new_case
@@ -833,11 +818,11 @@ assert_restart_path "$LOG/setsid" 1 "$HOME_C/.local/bin/lerp-start" xdg-unset-re
 wait_for "$FAKE_START_LOG" xdg-unset-start
 
 new_case
+make_tools qs pgrep id sleep setsid
+RPATH=$c/tools
 invoke_profile_unset 'HOME XDG_BIN_HOME' full
 expect_rc 0 home-unset
 expect_line "$OUT" 'profile: full' home-unset-stdout
-grep -q 'HOME' "$ERR" || fail 'home-unset: no HOME diagnostic'
-grep -q 'unbound variable' "$ERR" || fail 'home-unset: not a nounset abort'
 assert_none "$LOG/setsid" home-unset-setsid
 fi
 

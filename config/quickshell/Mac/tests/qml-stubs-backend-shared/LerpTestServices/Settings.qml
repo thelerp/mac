@@ -7,6 +7,11 @@ import QtQml
 QtObject {
     id: settings
     property var bar: ({})
+    property var input: ({})
+    property var power: ({})
+    property var notifications: ({})
+    property var spotlight: ({})
+    property var system: ({})
     property bool ready: true
     property var patches: []
 
@@ -15,11 +20,14 @@ QtObject {
         log.push({ section: String(section), values: values });
         patches = log;
 
-        if (section === "bar") {
+        var sec = String(section);
+        if (sec === "bar" || sec === "input" || sec === "power"
+                || sec === "notifications" || sec === "spotlight" || sec === "system") {
+            var cur = settings[sec] || ({});
             var next = {};
-            for (var key in bar) next[key] = bar[key];
+            for (var key in cur) next[key] = cur[key];
             for (var added in values) next[added] = values[added];
-            bar = next;
+            settings[sec] = next;
         }
         return true;
     }

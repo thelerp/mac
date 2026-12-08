@@ -9,6 +9,11 @@ QtObject {
     property var plugins: ({ theme: "theme.selected" })
     property var widgets: ({ widgets: ["w1", "w2"], widgetScale: 2 })
     property var barDefaults: ({ clock: true, showSeconds: false })
+    property var inputDefaults: ({ kbRepeatRate: 35 })
+    property var powerDefaults: ({ keepAwake: false })
+    property var notificationsDefaults: ({ notifDnd: false })
+    property var spotlightDefaults: ({ spotlightEnabled: true })
+    property var systemDefaults: ({ language: "auto", terminal: "kitty" })
     property var dockDefaults: ({ iconSize: 48, magnification: true })
     property var titlebarDefaults: ({ hidden: false, forced: false })
     property bool setResult: true
@@ -17,6 +22,25 @@ QtObject {
 
     function defaultsBar() {
         return barDefaults;
+    }
+    function defaultsInput() {
+        return inputDefaults;
+    }
+    function defaultsPower() {
+        return powerDefaults;
+    }
+    function defaultsNotifications() {
+        return notificationsDefaults;
+    }
+    function defaultsSpotlight() {
+        return spotlightDefaults;
+    }
+    function defaultsSystem() {
+        return systemDefaults;
+    }
+    function setState(key, value) {
+        Probe.call("setState", [key, value]);
+        return setResult;
     }
     function defaultsDock() {
         return dockDefaults;

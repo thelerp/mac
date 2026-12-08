@@ -38,10 +38,13 @@ Item {
     }
     function calls() { return HyprlandRequest.calls; }
     function command(index) { return String(HyprlandRequest.calls[index].command); }
-    function hiddenFor(text) { return 'eval hl.plugin.hyprdecor.hidden_for("' + text + '")'; }
-    function forcedFor(text) { return 'eval hl.plugin.hyprdecor.forced_for("' + text + '")'; }
-    function styleFor(style) { return "eval hl.config({ plugin = { hyprdecor = { buttons_style = " + style + " } } })"; }
-    function advance(ms) { FakeClock.advance(ms); }
+    function hiddenFor(text) { return 'eval hl.lerp.decor.hidden_for("' + text + '")'; }
+    function forcedFor(text) { return 'eval hl.lerp.decor.forced_for("' + text + '")'; }
+    function styleFor(style, color) {
+        var c = color || "rgba(1c1c1cff)";
+        return 'eval hl.config({ decoration = { lerp_titlebars = { buttons_style = ' + style + ', bar_color = "' + c + '" } } })';
+    }
+    function advance(ms) { FakeClock.advance(ms); HyprlandRequest.flush(); }
     function retryDue() {
         for (var i = 0; i < FakeClock.timers.length; i++) {
             var t = FakeClock.timers[i];
@@ -49,8 +52,8 @@ Item {
         }
         return -1;
     }
-    function hiddenPath() { return Paths.config("lerp/titlebars-hidden"); }
-    function forcedPath() { return Paths.config("lerp/titlebars-forced"); }
+    function hiddenPath() { return Paths.state("lerp/titlebars-hidden"); }
+    function forcedPath() { return Paths.state("lerp/titlebars-forced"); }
     function setLists(hidden, forced) { Settings.titlebars = { hidden: hidden, forced: forced }; }
     function setup() {
         Settings.ready = true;
@@ -171,13 +174,13 @@ Item {
         HyprlandRequest.replies = ["fail"];
         var before = calls().length;
         advance(80);
-        eq(calls().length, before + 1, "failed hidden_for stops the sequence");
+        eq(calls().length, before + 3, "parallel async batch dispatches all three requests");
 
         advance(5000);
-        eq(calls().length, before + 4, "the 5 s timer retries the whole sequence");
-        eq(command(before + 1), hiddenFor("retry-first"), "retry starts with hidden_for again");
-        eq(command(before + 2), forcedFor(""), "retry sends forced_for");
-        eq(command(before + 3), styleFor(0), "retry sends the config call");
+        eq(calls().length, before + 6, "the 5 s timer retries the whole sequence");
+        eq(command(before + 3), hiddenFor("retry-first"), "retry starts with hidden_for again");
+        eq(command(before + 4), forcedFor(""), "retry sends forced_for");
+        eq(command(before + 5), styleFor(0), "retry sends the config call");
         before = calls().length;
         advance(5000);
         eq(calls().length, before, "after a successful retry the timer is quiet");
@@ -186,7 +189,7 @@ Item {
         HyprlandRequest.replies = ["ok", "ok", "fail"];
         before = calls().length;
         advance(80);
-        eq(calls().length, before + 3, "failure at the config call still ran all three requests");
+        eq(calls().length, before + 3, "failure at the config call ran all three requests");
         advance(5000);
         eq(calls().length, before + 6, "config failure retries all three");
         before = calls().length;
@@ -197,9 +200,9 @@ Item {
         HyprlandRequest.replies = ["ok", "fail"];
         before = calls().length;
         advance(80);
-        eq(calls().length, before + 2, "failure at forced_for stops before config");
+        eq(calls().length, before + 3, "failure at forced_for ran all three requests");
         advance(5000);
-        eq(calls().length, before + 5, "forced_for failure retries all three");
+        eq(calls().length, before + 6, "forced_for failure retries all three");
         before = calls().length;
         advance(5000);
         eq(calls().length, before, "successful forced retry stops further retries");

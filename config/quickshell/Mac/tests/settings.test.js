@@ -140,15 +140,22 @@ const settingsSrc = read('services/Settings.qml');
 const coreRoot = coreDir() || path.join(root, '..', '..', '..');
 const coreSrc = fs.readFileSync(path.join(coreRoot, 'settings-core/src/SettingsStore.cpp'), 'utf8');
 const defaultsDoc = JSON.parse(read('settings/schema/defaults.json'));
-if (defaultsDoc.defaults.bar.fontFamily !== 'Inter' || defaultsDoc.defaults.dock.fontFamily !== 'Inter') {
+if (defaultsDoc.defaults.bar.fontFamily !== 'Inter') {
   fail('defaults.json: the default UI font is not Inter');
+}
+for (const dedup of ['darkMode', 'appearanceMode', 'accent', 'fontFamily', 'wallpaperPath']) {
+  if (Object.prototype.hasOwnProperty.call(defaultsDoc.defaults.dock, dedup)) {
+    fail('defaults.json: dock still duplicates canonical bar key: ' + dedup);
+  }
 }
 const allDefaults = defaultsDoc.defaults;
 function defaultsOf(name) {
   const sectionOf = {
     defaultsBar: 'bar', defaultsDock: 'dock', defaultsWidgets: 'widgets',
     defaultGlass: 'glass', defaultTokens: 'tokens', defaultsPlugins: 'plugins',
-    defaultsTitlebars: 'titlebars'
+    defaultsTitlebars: 'titlebars', defaultsInput: 'input', defaultsPower: 'power',
+    defaultsNotifications: 'notifications', defaultsSpotlight: 'spotlight',
+    defaultsSystem: 'system'
   };
   const section = sectionOf[name];
   if (!section || !allDefaults[section]) {
@@ -208,48 +215,32 @@ for (let i = 1; i < barOwnerSrcs.length; i++) {
   for (const f of extra.fns) barApi.fns.add(f);
 }
 
-// Dock: saveSettings()/applySettings() keys and live API
+// Dock: _dockKeys / dirty-key saveSettings() / applySettings() and live API
 const shellDockSrc = read('Dock.qml');
-// saveSettings() assigns `var o = { … }`; parse the object it patches.
-function savedDockKeys() {
-  const at = afterFunction(shellDockSrc, 'saveSettings');
-  if (at < 0) { fail('Dock.qml: missing saveSettings()'); return []; }
-  const body = extractBalanced(shellDockSrc, at);
-  const bodyStart = at + body.indexOf('{');
-  const varAt = shellDockSrc.indexOf('var o', bodyStart);
-  if (varAt < 0 || varAt > bodyStart + body.length) { fail('Dock.qml: saveSettings() has no object'); return []; }
-  const obj = extractBalanced(shellDockSrc, varAt);
-  if (!obj) { fail('Dock.qml: cannot parse saveSettings() object'); return []; }
-  const keys = [];
-  const re = /(?:^|[,{\s])([A-Za-z_]\w*)\s*:/g;
-  let m;
-  while ((m = re.exec(obj))) if (!keys.includes(m[1])) keys.push(m[1]);
-  return keys;
+function dockKeyList() {
+  const m = /readonly\s+property\s+var\s+_dockKeys\s*:\s*/.exec(shellDockSrc);
+  if (!m) { fail('Dock.qml: missing _dockKeys'); return []; }
+  const arr = extractBalanced(shellDockSrc, m.index + m[0].length, '[', ']');
+  if (!arr) { fail('Dock.qml: cannot parse _dockKeys'); return []; }
+  try { return evalArray(arr); } catch (e) { fail('Dock.qml: _dockKeys is not valid JS'); return []; }
 }
-function arrayKeysAfterFunction(src, name, variable) {
-  const at = afterFunction(src, name);
-  if (at < 0) { fail('Dock.qml: missing ' + name + '()'); return []; }
-  const body = extractBalanced(src, at);
-  if (!body) { fail('Dock.qml: cannot parse ' + name + '()'); return []; }
-  const bodyStart = at + body.indexOf('{');
-  const varAt = src.indexOf(variable, bodyStart);
-  if (varAt < 0 || varAt > bodyStart + body.length) { fail('Dock.qml: ' + name + '() has no ' + variable); return []; }
-  const arr = extractBalanced(src, varAt, '[', ']');
-  if (!arr) { fail('Dock.qml: cannot parse ' + name + '() key list'); return []; }
-  try { return evalArray(arr); } catch (e) { fail('Dock.qml: ' + name + '() key list is not valid JS'); return []; }
+const dockSaved = dockKeyList();
+const dockApplied = dockSaved;
+if (!/function\s+saveSettings\s*\([\s\S]*?_dirtyKeys[\s\S]*?Settings\.patch\("dock",\s*o\)/.test(shellDockSrc)) {
+  fail('Dock.qml: saveSettings() must patch only _dirtyKeys');
 }
-const dockSaved = savedDockKeys();
-const dockApplied = arrayKeysAfterFunction(shellDockSrc, 'applySettings', 'var keys');
+if (!/function\s+applySettings\s*\([\s\S]*?_dockKeys/.test(shellDockSrc)) {
+  fail('Dock.qml: applySettings() must iterate _dockKeys');
+}
 const dockApi = qmlMembers(shellDockSrc);
-for (const k of dockSaved.concat(dockApplied)) {
+for (const k of dockSaved) {
   if (!Object.prototype.hasOwnProperty.call(defaultsDock, k)) fail('Settings.defaultsDock misses a Dock key: ' + k);
   if (!dockApi.props.has(k)) fail('Dock key is not a live property: ' + k);
 }
 // The policy-affected values stay user-owned: saveSettings()/applySettings()
 // always carry them, while the effective policy is applied on read.
 for (const k of ['desktopIcons', 'showThumbs', 'windowCapture', 'magnificationEnabled', 'bounceOnLaunch']) {
-  if (!dockSaved.includes(k)) fail('Dock.saveSettings() no longer persists user-owned ' + k);
-  if (!dockApplied.includes(k)) fail('Dock.applySettings() no longer applies user-owned ' + k);
+  if (!dockSaved.includes(k)) fail('Dock._dockKeys no longer persists user-owned ' + k);
 }
 
 // defaults mirror the live surfaces
@@ -257,8 +248,8 @@ checkDefaultsMatch('Bar', defaultsBar, barOwnerSrcs, 'Bar.qml');
 checkDefaultsMatch('Dock', defaultsDock, shellDockSrc, 'Dock.qml');
 
 // one Liquid Glass policy, no per-surface duplicates
-// The old per-surface style/quality keys are migration input only. None of them
-// may reappear in a persisted schema, or two surfaces could disagree again.
+// Retired per-surface style/quality keys must not reappear in a persisted
+// schema, or two surfaces could disagree again.
 const retiredGlass = ['barStyle', 'barGlass', 'glassOpacity', 'glassRim', 'glassGrain',
   'glassLiquid', 'glassBlur', 'barBgOpacity', 'glassRealtime', 'liveWallGlass',
   'glassDebug', 'wallGlass', 'material', 'reduceTransparency'];
@@ -275,8 +266,8 @@ for (const k of retiredDockGlass) {
 if (!Object.prototype.hasOwnProperty.call(defaultsGlass, 'enabled')) fail('Settings.defaultGlass has no enabled master');
 if (defaultsGlass.enabled !== true) fail('Liquid Glass must default to on');
 if (defaultsGlass.reduceTransparency !== false) fail('defaultGlass.reduceTransparency must default to false');
-if (defaultsDoc.schemaVersion !== 4) {
-  fail('settings/schema/defaults.json schemaVersion is not 4 (the v4 store generation)');
+if (defaultsDoc.schemaVersion !== 1) {
+  fail('settings/schema/defaults.json schemaVersion is not 1');
 }
 if (!/QJsonObject SettingsStore::buildObject\(\) const[\s\S]*?_version[\s\S]*?Defaults::instance\(\)\.schemaVersion\(\)/.test(coreSrc)) {
   fail('the C++ SettingsStore does not persist the glass section with _version');
@@ -292,14 +283,15 @@ if (!/import SettingsCore/.test(settingsSrc) || !/SettingsStore\.patch\(section,
   fail('services/Settings.qml is not a facade over the SettingsCore store');
 }
 for (const fn of ['defaultsBar', 'defaultsDock', 'defaultGlass', 'defaultsWidgets',
-  'defaultsTitlebars', 'defaultsPlugins', 'defaultTokens', 'get', 'set', 'patch',
-  'reset', 'reload']) {
+  'defaultsTitlebars', 'defaultsPlugins', 'defaultTokens', 'defaultsInput',
+  'defaultsPower', 'defaultsNotifications', 'defaultsSpotlight', 'defaultsSystem',
+  'get', 'set', 'patch', 'reset', 'reload']) {
   if (!new RegExp('function\\s+' + fn + '\\s*\\(').test(settingsSrc)) {
     fail('Settings facade is missing ' + fn + '()');
   }
 }
 
-// derivation + migration are behavioural, not just strings
+// derivation is behavioural, not just strings
 function qmlFunction(name) {
   const at = afterFunction(settingsSrc, name);
   if (at < 0) { fail('Settings.qml: missing ' + name + '()'); return ''; }
@@ -323,16 +315,13 @@ eq(modeOf(null, 'full'), 'none', 'a missing policy must not enable glass');
 eq(modeOf({ enabled: true, style: 'frost' }, 'full'), 'frost', 'explicit frost style must resolve to frost');
 eq(modeOf({ enabled: true, style: 'nonsense' }, 'full'), 'liquid', 'unknown styles fall back to liquid');
 
-// Clamping and normalization are C++ store responsibilities. Keeping a second
-// QML copy is what made migrations drift; assert it is gone and that the C++
-// migration suite exists.
+// Clamping and normalization are C++ store responsibilities; assert no second
+// QML copy exists in Settings.qml.
 for (const gone of ['clampNum', 'merge', 'normalizeGlass', 'migrateGlass']) {
   if (new RegExp('function\\s+' + gone + '\\s*\\(').test(settingsSrc)) {
     fail('Settings.qml still carries a second ' + gone + '() implementation');
   }
 }
-const cppMigration = path.join(coreRoot, 'settings-core', 'tests', 'tst_migration.cpp');
-if (!fs.existsSync(cppMigration)) fail('settings-core/tests/tst_migration.cpp is missing');
 
 // page access audit
 const paneDir = path.join(appSettings, 'panes');
@@ -340,9 +329,26 @@ const panes = fs.readdirSync(paneDir).filter(f => f.endsWith('.qml'));
 const barModel = modelMembers(readApp('BarModel.qml'));
 const dockModel = modelMembers(readApp('DockModel.qml'));
 const modelFor = { bar: barModel, dock: dockModel };
-const defaultsFor = { bar: defaultsBar, dock: defaultsDock };
+const defaultsFor = {
+  bar: defaultsBar,
+  dock: defaultsDock,
+  input: defaultsOf('defaultsInput'),
+  power: defaultsOf('defaultsPower'),
+  notifications: defaultsOf('defaultsNotifications'),
+  spotlight: defaultsOf('defaultsSpotlight'),
+  system: defaultsOf('defaultsSystem'),
+  titlebars: defaultsOf('defaultsTitlebars')
+};
 const apiFor = { bar: barApi, dock: dockApi };
-const setKeys = { bar: new Set(), dock: new Set() };
+const setKeys = {
+  bar: new Set(), dock: new Set(), input: new Set(), power: new Set(),
+  notifications: new Set(), spotlight: new Set(), system: new Set(), titlebars: new Set()
+};
+const setterSection = {
+  setBar: 'bar', setDock: 'dock', setInput: 'input', setPower: 'power',
+  setNotifications: 'notifications', setSpotlight: 'spotlight',
+  setSystem: 'system', setTitlebars: 'titlebars'
+};
 
 // Every facade member must reach a real property/function on the live surface;
 // the two DockModel-owned helpers are the only exceptions. This is what keeps a
@@ -384,13 +390,13 @@ for (const entry of audited) {
   const src = entry.src;
 
   // Every write/read goes through the facade.
-  const setRe = /ctx\.(setBar|setDock)\s*\(\s*(?!["'])/g;
-  if (setRe.test(src)) fail(`${entry.label}: ctx.setBar/setDock called with a non-literal key`);
-  for (const m of src.matchAll(/ctx\.(setBar|setDock)\s*\(\s*["']([^"']+)["']/g)) {
-    setKeys[m[1] === 'setBar' ? 'bar' : 'dock'].add(m[2]);
+  const setRe = /ctx\.(setBar|setDock|setInput|setPower|setNotifications|setSpotlight|setSystem|setTitlebars|setState)\s*\(\s*(?!["'])/g;
+  if (setRe.test(src)) fail(`${entry.label}: ctx.set* called with a non-literal key`);
+  for (const m of src.matchAll(/ctx\.(setBar|setDock|setInput|setPower|setNotifications|setSpotlight|setSystem|setTitlebars)\s*\(\s*["']([^"']+)["']/g)) {
+    setKeys[setterSection[m[1]]].add(m[2]);
   }
-  // setLook() writes a dock (and menu-bar) property too.
-  for (const m of src.matchAll(/ctx\.dock\.setLook\(\s*["']([^"']+)["']/g)) setKeys.dock.add(m[1]);
+  // setLook() writes canonical bar look properties (accent/fontFamily).
+  for (const m of src.matchAll(/ctx\.dock\.setLook\(\s*["']([^"']+)["']/g)) setKeys.bar.add(m[1]);
   if (/ctx\.dock\.setLook\(\s*(?!["'])/.test(src)) fail(`${entry.label}: ctx.dock.setLook called with a non-literal key`);
   for (const m of src.matchAll(/ctx\.(bar|dock)\.([A-Za-z_]\w*)/g)) {
     const section = m[1], member = m[2];
@@ -476,14 +482,15 @@ for (const entry of audited) {
   }
 }
 
-// Every page write has a default and a live host property.
-for (const section of ['bar', 'dock']) {
-  for (const key of setKeys[section]) {
+// Every page write has a default and (for bar/dock) a live host property.
+for (const [section, keys] of Object.entries(setKeys)) {
+  const cap = section.charAt(0).toUpperCase() + section.slice(1);
+  for (const key of keys) {
     if (!Object.prototype.hasOwnProperty.call(defaultsFor[section], key)) {
-      fail(`ctx.set${section === 'bar' ? 'Bar' : 'Dock'}("${key}") has no default in defaults${section === 'bar' ? 'Bar' : 'Dock'}`);
+      fail(`ctx.set${cap}("${key}") has no default in defaults.${section}`);
     }
-    if (!apiFor[section].props.has(key)) {
-      fail(`ctx.set${section === 'bar' ? 'Bar' : 'Dock'}("${key}") is not a live ${section === 'bar' ? 'Bar' : 'Dock'} property`);
+    if (apiFor[section] && !apiFor[section].props.has(key)) {
+      fail(`ctx.set${cap}("${key}") is not a live ${cap} property`);
     }
   }
 }

@@ -46,6 +46,9 @@ matched=0
 while IFS='|' read -r cuid pid cmd; do
   [ "$cuid" = "$uid" ] || continue
   [ -n "$cmd" ] || continue
+  if [ -n "$log" ] && [ -f "$log/killed.pids" ] && /bin/grep -Fxq -- "$pid" "$log/killed.pids"; then
+    continue
+  fi
   if printf '%s\n' "$cmd" | /bin/grep -Eq -- "$pat"; then
     printf '%s\n' "$pid"
     matched=$((matched + 1))

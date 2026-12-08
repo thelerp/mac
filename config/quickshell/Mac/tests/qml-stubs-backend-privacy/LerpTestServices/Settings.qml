@@ -4,4 +4,5 @@ import QtQml
 
 QtObject {
     property var bar: ({})
+    property var system: ({})
 }

@@ -16,4 +16,15 @@ if [ -n "$log" ]; then
   done
   [ -n "${LERP_FAKE_EVENTS:-}" ] && printf 'kill\n' >>"$LERP_FAKE_EVENTS"
 fi
-exit "${FAKE_KILL_STATUS:-0}"
+status=${FAKE_KILL_STATUS:-0}
+if [ "$status" -eq 0 ] && [ -n "$log" ]; then
+  # Record terminated PIDs so fake pgrep sees processes exit after SIGTERM/SIGKILL.
+  for a in "$@"; do
+    case "$a" in
+      -*) ;;
+      *[!0-9]*|'') ;;
+      *) printf '%s\n' "$a" >>"$log/killed.pids" ;;
+    esac
+  done
+fi
+exit "$status"

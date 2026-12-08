@@ -2,5 +2,6 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    property var bar: ({ uiSounds: true })
+    property var bar: ({})
+    property var system: ({ uiSounds: true })
 }

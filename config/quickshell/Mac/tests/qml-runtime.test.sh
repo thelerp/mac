@@ -300,7 +300,12 @@ QtObject {
         widgets: { tempUnit: "celsius", widgets: [] },
         tokens: { radius: 12, space: 8 },
         plugins: { enabled: true, disabled: [] },
-        titlebars: { hidden: [], forced: [] }
+        titlebars: { hidden: [], forced: [] },
+        input: { kbRepeatRate: 35 },
+        power: { keepAwake: false },
+        notifications: { notificationsEnabled: true },
+        spotlight: { spotlightEnabled: true },
+        system: { language: "auto" }
     })
     // The shell facade's live section properties.
     property var appearance: live.appearance
@@ -311,6 +316,11 @@ QtObject {
     property var tokens: live.tokens
     property var plugins: live.plugins
     property var titlebars: live.titlebars
+    property var input: live.input
+    property var power: live.power
+    property var notifications: live.notifications
+    property var spotlight: live.spotlight
+    property var system: live.system
     // Embedded defaults with deliberately unsorted keys.
     property var defaultsMap: ({
         appearance: { trafficLights: "liquid", variant: "mac" },
@@ -320,7 +330,12 @@ QtObject {
         widgets: { widgets: [], tempUnit: "celsius" },
         tokens: { radius: 12, space: 8 },
         plugins: { disabled: [], enabled: true },
-        titlebars: { hidden: [], forced: [] }
+        titlebars: { hidden: [], forced: [] },
+        input: { tpTap: true, kbRepeatRate: 35 },
+        power: { keepAwake: false, idleLockMinutes: 10 },
+        notifications: { notifDnd: false, notificationsEnabled: true },
+        spotlight: { spotlightEnabled: true, clipHistory: true },
+        system: { terminal: "kitty", language: "auto" }
     })
     property bool setResult: true
     property bool patchResult: true
@@ -374,6 +389,11 @@ QtObject {
     function defaultTokens() { return defaultsMap.tokens; }
     function defaultsPlugins() { return defaultsMap.plugins; }
     function defaultsTitlebars() { return defaultsMap.titlebars; }
+    function defaultsInput() { return defaultsMap.input; }
+    function defaultsPower() { return defaultsMap.power; }
+    function defaultsNotifications() { return defaultsMap.notifications; }
+    function defaultsSpotlight() { return defaultsMap.spotlight; }
+    function defaultsSystem() { return defaultsMap.system; }
 }
 EOF2
 cat > "$tmp/settings-ipc/services/AppearanceService.qml" <<'EOF2'

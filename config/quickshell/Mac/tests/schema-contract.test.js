@@ -15,13 +15,13 @@ const sections = schemaDoc.sections || {};
 let bad = 0;
 const ok = (cond, msg) => { if (!cond) { console.error(msg); bad++; } };
 
-const expectedSections = ['appearance', 'glass', 'bar', 'dock', 'widgets', 'tokens', 'plugins', 'titlebars'];
+const expectedSections = ['appearance', 'glass', 'bar', 'input', 'power', 'notifications', 'spotlight', 'system', 'dock', 'widgets', 'tokens', 'plugins', 'titlebars'];
 ok(JSON.stringify(Object.keys(defaults).sort()) === JSON.stringify(expectedSections.slice().sort()),
    'defaults.json sections changed: ' + Object.keys(defaults).join(', '));
 ok(JSON.stringify(Object.keys(sections).sort()) === JSON.stringify(expectedSections.slice().sort()),
    'schema.json sections changed: ' + Object.keys(sections).join(', '));
-ok(Number.isInteger(defaultsDoc.schemaVersion) && defaultsDoc.schemaVersion > 0,
-   'defaults.json has no positive schemaVersion');
+ok(defaultsDoc.schemaVersion === 1,
+   'defaults.json schemaVersion is not 1');
 ok(!/Generated from services\/Settings\.qml/.test(defaultsDoc._comment || ''),
    'defaults.json still claims it was generated from the retired QML implementation');
 
@@ -100,7 +100,7 @@ for (const section of expectedSections) {
 
 // Pin the two shapes the store actually consumes, so a missing/renamed policy
 // flag cannot turn a whole section per-monitor by accident.
-for (const section of ['appearance', 'glass', 'widgets', 'tokens', 'plugins', 'titlebars']) {
+for (const section of ['appearance', 'glass', 'input', 'power', 'notifications', 'spotlight', 'system', 'widgets', 'tokens', 'plugins', 'titlebars']) {
   ok(sections[section] && sections[section].globalOnly === true,
      'schema.json: ' + section + ' is no longer a whole global-only section');
 }

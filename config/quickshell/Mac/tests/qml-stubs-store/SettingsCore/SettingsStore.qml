@@ -12,13 +12,18 @@ QtObject {
 
     readonly property string configHome: B5Env.configHome
     readonly property string path: configHome + "/lerp/config.json"
-    readonly property int schemaVersion: 4
+    readonly property int schemaVersion: 1
     property bool ready: true
     property int generation: 0
 
     property var appearance: ({})
     property var glass: ({})
     property var bar: ({})
+    property var input: ({})
+    property var power: ({})
+    property var notifications: ({})
+    property var spotlight: ({})
+    property var system: ({})
     property var dock: ({})
     property var widgets: ({})
     property var tokens: ({})
@@ -27,6 +32,7 @@ QtObject {
     property var diagnostics: []
 
     property bool readOnly: true
+    property bool writeOk: true
     property int reloadCalls: 0
     property int totalMutations: 0
     property var mutatorCalls: []
@@ -39,6 +45,11 @@ QtObject {
         appearance: { variant: "mac", accent: "#0a84ff" },
         glass: { enabled: true, style: "liquid", blurEnabled: true },
         bar: { showSeconds: false, profile: "full" },
+        input: { kbRepeatRate: 35, tpTap: true },
+        power: { keepAwake: false, idleLockMinutes: 10 },
+        notifications: { notificationsEnabled: true, notifDnd: false },
+        spotlight: { spotlightEnabled: true, clipHistory: true },
+        system: { language: "auto", terminal: "kitty" },
         dock: { iconSize: 48, pins: [] },
         widgets: { tempUnit: "celsius", widgets: [] },
         tokens: { radius: 12, space: 8 },
@@ -51,9 +62,15 @@ QtObject {
         generation = 0;
         reloadCalls = 0;
         readOnly = true;
+        writeOk = true;
         appearance = ({});
         glass = ({});
         bar = ({});
+        input = ({});
+        power = ({});
+        notifications = ({});
+        spotlight = ({});
+        system = ({});
         dock = ({});
         widgets = ({});
         tokens = ({});
@@ -61,6 +78,7 @@ QtObject {
         titlebars = ({});
         diagnostics = [];
         mutatorCalls = [];
+        totalMutations = 0;
         readCalls = [];
         values = ({});
         overlays = ({});
@@ -108,6 +126,12 @@ QtObject {
         next.push(call);
         readCalls = next;
     }
+    function pushDiagnostic(code, diagPath, message) {
+        var next = diagnostics.slice();
+        next.push({ code: code, path: diagPath, message: message });
+        diagnostics = next;
+    }
+
     function _mutate(name, args) {
         totalMutations++;
         var call = [name];
@@ -115,7 +139,7 @@ QtObject {
         var next = mutatorCalls.slice();
         next.push(call);
         mutatorCalls = next;
-        return readOnly ? false : true;
+        return writeOk;
     }
 
     function get(section, key) {
@@ -146,6 +170,7 @@ QtObject {
 
     function set(section, key, value) { return _mutate("set", [section, key, value]); }
     function patch(section, values) { return _mutate("patch", [section, values]); }
+    function patchBatch(sectionPatches) { return _mutate("patchBatch", [sectionPatches]); }
     function reset(section) { return _mutate("reset", [section]); }
     function setForScreen(section, screen, key, value) {
         return _mutate("setForScreen", [section, screen, key, value]);

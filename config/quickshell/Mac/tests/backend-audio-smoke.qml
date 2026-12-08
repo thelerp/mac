@@ -364,39 +364,39 @@ Item {
         eq(quiet.length, q0, "null/no-nodes setAppVolume must return before the quiet hook");
 
         // ── default-device selection ─────────────────────────────────
+        Pipewire.nodes.values = [sinkA, sourceA, fallbackOut, fallbackIn];
+        Pipewire.preferredDefaultAudioSink = null;
+        Pipewire.preferredDefaultAudioSource = null;
         q0 = quiet.length;
         var calls0 = Quickshell.calls.length;
         s.chooseAudio(null);
         eq(quiet.length, q0, "null chooseAudio must not open the quiet window");
         eq(Quickshell.calls.length, calls0, "null chooseAudio ran a command");
-        var preferredWas = Pipewire.preferredDefaultAudioSink;
         s.chooseAudio(sinkA);
         eq(quiet.length, q0 + 1, "chooseAudio quiet calls");
         eq(json(lastQuiet()), json(["volume", 1500]), "chooseAudio quiet window");
-        eq(Quickshell.calls.length, calls0 + 1, "chooseAudio command count");
-        eq(json(Quickshell.calls[calls0]),
-           json(["sh", "-c", "wpctl set-default \"$1\" 2>/dev/null || pactl \"$3\" \"$2\"",
-                 "sh", "10", "sink-a", "set-default-sink"]),
-           "chooseAudio sink command");
-        eq(Pipewire.defaultAudioSink, sink, "chooseAudio changed the default directly");
-        eq(Pipewire.preferredDefaultAudioSink, preferredWas,
-           "chooseAudio wrote the preferred default");
+        eq(Quickshell.calls.length, calls0, "in-graph chooseAudio sink spawned a process");
+        eq(Pipewire.preferredDefaultAudioSink, sinkA, "chooseAudio did not set preferredDefaultAudioSink");
         s.chooseAudio(sourceA);
-        eq(json(Quickshell.calls[Quickshell.calls.length - 1].slice(-1)), json(["set-default-source"]),
-           "chooseAudio source command");
+        eq(Quickshell.calls.length, calls0, "in-graph chooseAudio source spawned a process");
+        eq(Pipewire.preferredDefaultAudioSource, sourceA, "chooseAudio did not set preferredDefaultAudioSource");
         s.chooseAudio(fallbackOut);
-        eq(json(Quickshell.calls[Quickshell.calls.length - 1].slice(-1)), json(["set-default-sink"]),
-           "type-absent isSink chooseAudio");
+        eq(Pipewire.preferredDefaultAudioSink, fallbackOut, "type-absent isSink chooseAudio");
         s.chooseAudio(fallbackIn);
-        eq(json(Quickshell.calls[Quickshell.calls.length - 1].slice(-1)), json(["set-default-source"]),
-           "type-absent non-sink chooseAudio");
+        eq(Pipewire.preferredDefaultAudioSource, fallbackIn, "type-absent non-sink chooseAudio");
 
-        // No persistence or shell IPC: the only detached commands are wpctl/pactl.
+        // Off-graph node falls back to wpctl set-default.
+        var offGraph = makeNode({ id: 99, name: "off-graph", description: "Off Graph",
+                                  type: PwNodeType.Sink, isSink: true });
+        s.chooseAudio(offGraph);
+        eq(Quickshell.calls.length, calls0 + 1, "off-graph chooseAudio did not fall back to wpctl");
+        eq(json(Quickshell.calls[calls0]), json(["wpctl", "set-default", "99"]),
+           "off-graph chooseAudio wpctl command");
+
+        // No persistence or shell IPC: the only detached commands are wpctl fallback.
         for (var c = 0; c < Quickshell.calls.length; c++) {
             var call = Quickshell.calls[c];
-            check(call[0] === "sh" && call[1] === "-c"
-                  && /wpctl set-default/.test(call[2])
-                  && /pactl/.test(call[2]),
+            check(call[0] === "wpctl" && call[1] === "set-default",
                   "unexpected detached command: " + json(call));
         }
     }

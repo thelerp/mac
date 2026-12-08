@@ -356,15 +356,18 @@ QtObject {
 
         HyprlandRequest.devicesReply = "{ this is not json";
         s.refresh();
+        HyprlandRequest.flush();
         eq(snapshot(s), before, "malformed JSON changed observable state");
 
         HyprlandRequest.devicesReply = "{\"keyboards\":[{\"name\":\"x\",\"layout\":\"de\"}]}";
         HyprlandRequest.throwNext = true;
         s.refresh();
-        eq(snapshot(s), before, "a throwing request changed observable state");
+        HyprlandRequest.flush();
+        eq(snapshot(s), before, "a failing request changed observable state");
 
         HyprlandRequest.devicesReply = "{\"keyboards\":[{\"name\":\"no-layout\"}]}";
         s.refresh();
+        HyprlandRequest.flush();
         eq(s.layouts, [], "a keyboard with an empty layout did not clear the list");
         eq(s.main, "no-layout", "a successful empty snapshot did not update main");
         eq(s.label, "RU", "an empty layout list changed the label");
@@ -374,6 +377,7 @@ QtObject {
         var afterEmpty = snapshot(s);
         HyprlandRequest.devicesReply = "{\"keyboards\":[]}";
         s.refresh();
+        HyprlandRequest.flush();
         eq(snapshot(s), afterEmpty, "a missing keyboard changed observable state");
     }
 
@@ -390,6 +394,23 @@ QtObject {
         Qt.exit(0);
     }
 
+    function checkCapsLock(s) {
+        CapsLock.available = true;
+        CapsLock.active = true;
+        eq(s.capsLockAvailable, true, "capsLockAvailable did not fall back to CapsLock.available");
+        eq(s.capsLock, true, "capsLock did not fall back to CapsLock.active");
+        CapsLock.active = false;
+        eq(s.capsLock, false, "capsLock did not follow CapsLock.active off");
+
+        Hyprland.emit("capslock", "1");
+        eq(s.capsLock, true, "Socket2 capslock>>1 did not set capsLock");
+        eq(s.capsLockAvailable, true, "Socket2 capslock did not mark capsLockAvailable");
+        CapsLock.active = false;
+        eq(s.capsLock, true, "CapsLock fallback overwrote Socket2 capslock state");
+        Hyprland.emit("capslock", "0");
+        eq(s.capsLock, false, "Socket2 capslock>>0 did not clear capsLock");
+    }
+
     function run() {
         var s = KeyboardLayoutService;
         checkStartup(s);
@@ -401,6 +422,7 @@ QtObject {
         checkEvents(s);
         checkPoll(s);
         checkFailures(s);
+        checkCapsLock(s);
         finish();
     }
 

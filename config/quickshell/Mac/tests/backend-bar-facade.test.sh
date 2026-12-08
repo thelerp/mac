@@ -14,18 +14,23 @@ app="$tmp/app"
 mkdir -p "$app"
 cp -R "$root/tests/qml-stubs-backend-audio/Quickshell" "$app/"
 cp -R "$root/tests/qml-stubs-backend-network/Quickshell/." "$app/Quickshell/"
-mkdir -p "$app/Quickshell/Bluetooth"
-cat > "$app/Quickshell/Bluetooth/qmldir" <<'EOF'
-module Quickshell.Bluetooth
-singleton Bluetooth 1.0 Bluetooth.qml
-EOF
-cat > "$app/Quickshell/Bluetooth/Bluetooth.qml" <<'EOF'
+cp -R "$root/tests/qml-stubs-backend-network/LerpSystem" "$app/"
+cp -R "$root/tests/qml-stubs-backend-bluetooth/Quickshell/Bluetooth" "$app/Quickshell/"
+mkdir -p "$app/LerpCore"
+cp "$core_qml/AudioService.qml" "$core_qml/NetworkService.qml" "$core_qml/BluetoothService.qml" "$app/LerpCore/"
+cat > "$app/LerpCore/AppHelpers.qml" <<'EOF'
 pragma Singleton
 import QtQuick
 QtObject {
-    property var defaultAdapter: null
-    property QtObject devices: QtObject { property var values: [] }
+    function sh(cmd) {}
 }
+EOF
+cat > "$app/LerpCore/qmldir" <<'EOF'
+module LerpCore
+singleton AppHelpers 1.0 AppHelpers.qml
+singleton AudioService 1.0 AudioService.qml
+singleton NetworkService 1.0 NetworkService.qml
+singleton BluetoothService 1.0 BluetoothService.qml
 EOF
 cp "$root/../LerpSettings/BarFacade.qml" "$app/"
 mkdir -p "$app/settings"
@@ -44,7 +49,7 @@ esac
 
 log="$app/backend-bar-facade.log"
 if QT_ASSUME_STDERR_HAS_CONSOLE=1 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
-     QML_IMPORT_PATH="$app:$core_dir/qml" timeout 30 "$qml" -I "$app" -I "$core_dir/qml" \
+     QML_IMPORT_PATH="$app" timeout 30 "$qml" -I "$app" \
      "$app/backend-bar-facade-smoke.qml" >"$log" 2>&1; then
     sed -n 's/^qml: \(backend-bar-facade:.*\)/  \1/p' "$log"
     echo "backend-bar-facade: ok"

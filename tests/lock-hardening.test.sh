@@ -17,7 +17,7 @@ export HOME="$tmp/home"
 export XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data"
 export TMPDIR="$tmp/tmpdir"
 mkdir -p "$HOME" "$TMPDIR" "$tmp/bin"
-unset XDG_RUNTIME_DIR XDG_STATE_HOME
+unset XDG_RUNTIME_DIR XDG_STATE_HOME HYPRLAND_INSTANCE_SIGNATURE
 
 fail() {
     echo "lock-hardening: $*" >&2

@@ -6,6 +6,19 @@
       },
       "reason": "Bar theme crossfade keeps its 320/360 ms cadence next to generated app-theme writes."
     },
+    "config/quickshell/Mac/RestartCover.qml": {
+      "durations": {
+        "340": 1
+      },
+      "reason": "Standalone reload cover ShellRoot does not import Theme; fades out over 340 ms (skips under LERP_REDUCE_MOTION)."
+    },
+    "config/quickshell/Mac/components/BarStripWindow.qml": {
+      "durations": {
+        "320": 1,
+        "360": 1
+      },
+      "reason": "Seamless greeter handover bar slide-in uses a tuned 360/320 ms cadence (skips under reduceMotion)."
+    },
     "config/quickshell/Mac/components/ControlCenter.qml": {
       "durations": {
         "420": 1,
@@ -42,9 +55,9 @@
     },
     "config/quickshell/Mac/components/SpotlightWindow.qml": {
       "durations": {
-        "460": 2
+        "460": 1
       },
-      "reason": "Spotlight ghost fly-back and wobble use tuned multi-stage timings."
+      "reason": "Spotlight split-morph transition uses a tuned 460 ms timing."
     },
     "config/quickshell/Mac/components/controlcenter/CCMediaButton.qml": {
       "durations": {
@@ -86,6 +99,12 @@
         "90": 2
       },
       "reason": "Spotlight clipboard drag ghost wiggle and fly-back use tuned multi-stage timings."
+    },
+    "config/quickshell/Mac/components/spotlight/SpotlightSearchRow.qml": {
+      "durations": {
+        "460": 1
+      },
+      "reason": "Spotlight placeholder MorphText uses a tuned 460 ms morph duration."
     },
     "config/quickshell/Mac/ui/Dissolve.qml": {
       "durations": {

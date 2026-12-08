@@ -157,6 +157,8 @@ Item {
         Hyprland.reset();
 
         var gp = GlassPolicy;
+        HyprlandRequest.flush();
+        gp.flushCompositor();
         eq(gp.shaderReady, false, "shaderReady must start false");
         eq(String(gp.shaderUrl), "", "shaderUrl must start empty");
         eq(gp.gaming, false, "gaming must start false");
@@ -698,8 +700,10 @@ Item {
         eq(gp.hyprBlurSize, 4, "supported off blur size");
 
         Settings.apply(glassWith({ windowBlur: 5 }), barWith({}));
+        gp.flushCompositor();
         resetLogs();
         Settings.setGlass("windowBlur", 20);
+        gp.flushCompositor();
         check(blurLog().length >= 1, "a windowBlur change did not push window blur");
         jeq(parseBlur(lastOf(blurLog())), [4, 3],
             "the automatic windowBlur push must use the new size/passes");
@@ -711,20 +715,27 @@ Item {
         HyprlandRequest.throwNext = false;
         HyprlandRequest.reply = "bool: true";
         gp.detectNativeLiquid();
+        HyprlandRequest.flush();
         eq(gp.nativeLiquidSupported, true, "bool: true must be supported");
         jeq(HyprlandRequest.calls[0],
             [Hyprland.requestSocketPath, "getoption decoration:lerp_liquid:enabled"],
             "detection command");
         HyprlandRequest.reply = "bool: false";
         gp.detectNativeLiquid();
+        HyprlandRequest.flush();
         eq(gp.nativeLiquidSupported, true, "bool: false still means the option exists");
         HyprlandRequest.reply = "unknown option";
         gp.detectNativeLiquid();
+        HyprlandRequest.flush();
         eq(gp.nativeLiquidSupported, false, "a reply without bool: is unsupported");
         HyprlandRequest.throwNext = true;
         gp.detectNativeLiquid();
-        eq(gp.nativeLiquidSupported, false, "a throwing request must be unsupported");
-        eq(HyprlandRequest.calls.length, 4, "detection request count");
+        HyprlandRequest.flush();
+        eq(gp.nativeLiquidSupported, false, "a failing request must be unsupported");
+        var detectCalls = HyprlandRequest.calls.filter(function (c) {
+            return c[1] === "getoption decoration:lerp_liquid:enabled";
+        });
+        eq(detectCalls.length, 4, "detection request count");
     }
 
     function lifecycle() {
@@ -732,9 +743,11 @@ Item {
         setSupported(true);
         gp.gaming = false;
         Settings.apply(glassWith({ style: "liquid" }), barWith({}));
+        gp.flushCompositor();
         resetLogs();
         gp.shaderReady = true;
         gp.shaderUrl = "file:///tmp/lerp-backend-glass-policy.frag";
+        gp.flushCompositor();
         eq(Hyprland.dispatches.length, 0, "shader inputs must not dispatch");
         eq(HyprlandRequest.calls.length, 0, "shader inputs must not detect");
         eq(gp.enabled, true, "a ready shader must enable glass");
@@ -742,40 +755,52 @@ Item {
         resetLogs();
         var blurBefore = blurLog().length;
         Settings.generation++;
+        gp.flushCompositor();
         eq(HyprlandRequest.calls.length, 0, "a generation bump must not detect");
         eq(blurLog().length, blurBefore, "a generation bump must not push window blur");
-        check(materialLog().length >= 1, "a generation bump must re-push the material");
+        eq(materialLog().length, 0, "an unrelated generation bump must not re-push the material");
 
         var keys = [["opacity", 0.5], ["rim", 0.6], ["grain", 0.02],
                     ["blur", 10], ["liquid", 1.2], ["tintColor", "#112233"]];
         for (var i = 0; i < keys.length; i++) {
             resetLogs();
             Settings.setGlass(keys[i][0], keys[i][1]);
+            gp.flushCompositor();
             check(materialLog().length >= 1,
                   "changing " + keys[i][0] + " did not re-push the material");
         }
 
         Settings.apply(glassWith({ tintColor: "#AABBCC" }), barWith({ darkMode: false }));
+        gp.flushCompositor();
         resetLogs();
         Settings.bar = barWith({ darkMode: true });
+        gp.flushCompositor();
         eq(gp.nativeDark, true, "explicit tint dark switch updated nativeDark");
         eq(gp.nativeTintColor, "rgba(aabbccff)", "explicit tint dark switch kept the colour");
         check(materialLog().length >= 1,
               "explicit tint dark switch did not re-push the material");
 
         Settings.apply(glassWith({ tintColor: "auto" }), barWith({ darkMode: false }));
+        gp.flushCompositor();
         resetLogs();
         Settings.bar = barWith({ darkMode: true });
+        gp.flushCompositor();
         eq(gp.nativeTintColor, "rgba(17171aff)", "auto tint dark switch updated the colour");
         check(materialLog().length >= 1,
               "auto tint dark switch did not re-push the material");
 
         setSupported(true);
         Settings.apply(glassWith({ style: "liquid", windowBlur: 40 }), barWith({}));
+        gp.flushCompositor();
         resetLogs();
         HyprlandRequest.reply = "bool: true";
         Hyprland.rawEvent({ name: "configreloaded" });
-        eq(HyprlandRequest.calls.length, 1, "configreloaded must re-detect");
+        HyprlandRequest.flush();
+        gp.flushCompositor();
+        var reloadDetect = HyprlandRequest.calls.filter(function (c) {
+            return c[1] === "getoption decoration:lerp_liquid:enabled";
+        });
+        eq(reloadDetect.length, 1, "configreloaded must re-detect");
         check(blurLog().length >= 1, "configreloaded must re-push window blur");
         check(materialLog().length >= 1, "configreloaded must re-push the material");
         jeq(parseBlur(lastOf(blurLog())), [8, 3], "configreloaded window blur");

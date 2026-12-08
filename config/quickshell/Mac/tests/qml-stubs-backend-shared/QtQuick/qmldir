@@ -1,3 +1,4 @@
 module QtQuick
 Timer 1.0 Timer.qml
+Connections 1.0 Connections.qml
 singleton TestClock 1.0 TestClock.qml

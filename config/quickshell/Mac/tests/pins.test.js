@@ -245,7 +245,7 @@ ok(/onEntered:[\s\S]{0,400}dropSpring\.restart\(\)/.test(dockUi) &&
 ok(/var tail = \[\];\s*for \(var pf = 0; pf < pinnedFolders\.length; pf\+\+\)/.test(src) &&
    !/prefix\.push\(\{ kind: isFile/.test(src),
    'pinned folders/files live right of the separator, before Apps and Trash');
-ok(/function onGenerationChanged\(\) \{\s*if \(!root\.settingsReady\) return;\s*if \(saveTimer\.running\) \{ saveTimer\.stop\(\); root\.saveSettings\(\); \}\s*root\.applyFromStore\(\);/.test(src),
+ok(/function onDockChanged\(\)\s*\{[\s\S]*?if \(saveTimer\.running\)[\s\S]*?saveTimer\.stop\(\);[\s\S]*?root\.saveSettings\(\);[\s\S]*?root\.applyFromStore\(\);/.test(src),
    'a store reload writes pending local Dock edits first, so a fresh pin is never reverted');
 const spotlight = fs.readFileSync(path.join(root, 'components/SpotlightWindow.qml'), 'utf8');
 ok(/appPinGhost\.start\(cell\.e/.test(spotlight) && /dock\.dropPin\(screenInfo\.name\)/.test(spotlight) &&
@@ -308,7 +308,7 @@ ok(/^import LerpFiles$/m.test(src) && /PathInfo\.info\(p\)/.test(src) && /target
 
 // ── spring-loading & file drop onto dock items ───────────────────────────
 {
-  const activated = [], execs = [], launched = [];
+  const activated = [], execs = [], dispatches = [], launched = [];
   const winA = { activated: true, activate() { activated.push('A'); } };
   const winB = { activated: false, activate() { activated.push('B'); } };
   const winMin = { activated: false, activate() { activated.push('MIN'); } };
@@ -316,6 +316,7 @@ ok(/^import LerpFiles$/m.test(src) && /PathInfo\.info\(p\)/.test(src) && /target
     launching: {},
     pruneTimer: { restart() {} },
     Quickshell: { execDetached(args) { execs.push(args); } },
+    Hyprland: { dispatch(cmd) { dispatches.push(cmd); } },
     Paths: { bin(n) { return '/bin/' + n; } },
     pinKey: s => String(s || '').replace(/\.desktop$/i, '').toLowerCase(),
     hyprFor: tl => tl === winMin ? { address: '0x123', minimized: true } : null,
@@ -334,11 +335,12 @@ ok(/^import LerpFiles$/m.test(src) && /PathInfo\.info\(p\)/.test(src) && /target
   springCtx.springApp({ kind: 'app', key: 'nautilus', entry: { id: 'nautilus' } }, 'DP-1');
   eq(activated, ['B', 'B'], 'springApp switches to another window when the first window of that app is already active');
   springCtx.springApp({ kind: 'win', tl: winMin }, 'DP-1');
-  eq(execs[0], ['/bin/dock-app-click', '0x123'], 'springApp restores a minimized window tile');
+  eq(dispatches[0], 'hl.dsp.focus({ window = "address:0x123" })', 'springApp restores a minimized window tile via Hyprland.dispatch');
+  eq(execs.length, 0, 'springApp restores a minimized window without spawning a subprocess');
   springCtx.springApp({ kind: 'app', key: 'kitty', entry: { id: 'kitty' } }, 'DP-1');
   eq(launched, ['kitty'], 'springApp launches an unlaunched app cell using its desktop entry');
   springCtx.openDroppedFiles({ kind: 'app', key: 'firefox', entry: { id: 'firefox' } }, ['file:///tmp/a.pdf']);
-  eq(execs[1], ['firefox', '/tmp/a.pdf'], 'openDroppedFiles unwraps the dock cell desktop entry');
+  eq(execs[0], ['firefox', '/tmp/a.pdf'], 'openDroppedFiles unwraps the dock cell desktop entry');
 }
 
 if (bad) { console.error('pins: ' + bad + ' failure(s)'); process.exit(1); }

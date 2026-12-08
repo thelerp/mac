@@ -14,44 +14,15 @@ Item {
     PwObjectTracker { id: nodesTracker; objects: Pipewire.nodes.values }
     // SoundPage assigns the default source too, which is null in this stub.
     PwObjectTracker { id: sinkTracker; objects: [Pipewire.defaultAudioSink, Pipewire.defaultAudioSource] }
-    Timer {
-        id: afterFirst
-        interval: 1
-        onTriggered: {
-            var facade = App.SettingsFacade;
-            check(facade.writer.command[6] === "setJson", "latest slider value was not dispatched");
-            check(facade.writer.command[9] === "true", "pending slider value was not coalesced");
-            facade.writer.running = false;
-            afterSecond.start();
-        }
-    }
-    Timer {
-        id: afterSecond
-        interval: 1
-        onTriggered: {
-            var facade = App.SettingsFacade;
-            check(facade.writer.command[6] === "patch", "queued patch was not dispatched");
-            check(facade.writer.command[7] === "dock", "queued patch lost its section");
-            check(facade.writeQueue.length === 0, "write queue did not drain");
-            // Per-display slider traffic needs the same coalescing as global
-            // sliders: a drag must not queue one shell process per pixel.
-            facade.setForScreen("dock", "DP-1", "iconSize", 60);
-            facade.setForScreen("dock", "DP-1", "iconSize", 64);
-            facade.setForScreen("dock", "DP-2", "iconSize", 70);
-            check(facade.writeQueue.length === 2, "per-display slider writes were not coalesced");
-            check(facade.writeQueue[0][4] === "64" && facade.writeQueue[1][4] === "70",
-                  "per-display coalescing kept the wrong (or the wrong screen's) value");
-            console.log("settings-write: ok");
-            Qt.quit();
-        }
-    }
+
     Component.onCompleted: {
         // The stub's public properties must match SettingsCore's Q_PROPERTY
         // surface (settings-core/src/SettingsStore.h:34-48). Fixture-only
         // `_` members and generated change signals/functions are skipped.
         var declared = {
-            appearance: "object", glass: "object", bar: "object", dock: "object",
-            widgets: "object", tokens: "object", plugins: "object", titlebars: "object",
+            appearance: "object", glass: "object", bar: "object", input: "object",
+            power: "object", notifications: "object", spotlight: "object", system: "object",
+            dock: "object", widgets: "object", tokens: "object", plugins: "object", titlebars: "object",
             configHome: "string", path: "string", ready: "boolean",
             generation: "number", schemaVersion: "number", diagnostics: "object"
         };
@@ -104,8 +75,6 @@ Item {
         check(dev && dev.percentage === 0.55
               && dev.isPresent === true && dev.state === 1,
               "UPower stub has no present fake display device");
-        // BatteryPage.qml:16 must see the charging branch; the raw int alone
-        // does not prove UPowerDeviceState.Charging resolves to it.
         var charging = dev && (dev.state === UPowerDeviceState.Charging
             || dev.state === UPowerDeviceState.FullyCharged);
         check(charging === true, "fake display device does not exercise BatteryPage's charging branch");
@@ -114,16 +83,34 @@ Item {
         check(Array.isArray(UPower.devices.values) && UPower.devices.values.length === 0,
               "UPower devices stub should expose an empty values list");
         check(UPower.onBattery === false, "UPower onBattery should match the charging fake");
+
         var facade = App.SettingsFacade;
-        facade.set("bar", "showSeconds", true);
-        check(facade.writer.running, "first write was not dispatched");
-        check(facade.writer.command.join(" ") === "qs -c Lerp ipc call config setJson bar showSeconds true",
-              "Settings write bypassed the shell IPC");
-        facade.set("bar", "showSeconds", false);
-        facade.set("bar", "showSeconds", true);
-        facade.patch("dock", { iconSize: 64 });
-        check(facade.writeQueue.length === 2, "pending slider writes were not coalesced");
-        facade.writer.running = false;
-        afterFirst.start();
+        check(facade.writer === undefined, "SettingsFacade should not own a subprocess writer");
+        check(facade.set("bar", "showSeconds", true) === true, "set did not forward to SettingsStore");
+        check(facade.patch("dock", { iconSize: 64 }) === true, "patch did not forward to SettingsStore");
+        check(facade.patchBatch({ bar: { showDate: false }, dock: { margin: 8 } }) === true,
+              "patchBatch did not forward to SettingsStore");
+        check(facade.setForScreen("dock", "DP-1", "iconSize", 60) === true,
+              "setForScreen did not forward to SettingsStore");
+        check(facade.reset("dock") === true, "reset did not forward to SettingsStore");
+        facade.flush();
+        check(SettingsStore._calls.length === 6, "expected 6 forwarded SettingsStore calls");
+        check(SettingsStore._calls[0][0] === "set" && SettingsStore._calls[0][2] === "showSeconds",
+              "set call arguments mismatch");
+        check(SettingsStore._calls[2][0] === "patchBatch", "patchBatch call missing");
+        check(SettingsStore._calls[3][0] === "setForScreen" && SettingsStore._calls[3][2] === "DP-1",
+              "setForScreen call arguments mismatch");
+        check(SettingsStore._calls[5][0] === "flush", "flush call missing");
+        check(facade.writeError === "", "successful writes set writeError");
+
+        SettingsStore._writeOk = false;
+        check(facade.set("bar", "showSeconds", false) === false, "failed write returned true");
+        check(facade.writeError === "shell-unavailable", "failed write did not set writeError");
+        SettingsStore._writeOk = true;
+        check(facade.set("bar", "showSeconds", true) === true, "recovery write failed");
+        check(facade.writeError === "", "recovery write did not clear writeError");
+
+        console.log("settings-write: ok");
+        Qt.quit();
     }
 }

@@ -162,32 +162,38 @@ Scope {
         check(DesktopToolsService.openPathScript.charAt(0) === "/",
               "openPathScript is not an absolute path");
 
-        Settings.bar = null;
-        eq(DesktopToolsService.nightTemp, 4000, "a missing Settings.bar lost the 4000 default");
-        eq(DesktopToolsService.nightOn, false, "a missing Settings.bar made nightOn true");
-        eq(DesktopToolsService.keepAwake, false, "a missing Settings.bar made keepAwake true");
+        Settings.system = null;
+        Settings.power = null;
+        eq(DesktopToolsService.nightTemp, 4000, "a missing Settings.system lost the 4000 default");
+        eq(DesktopToolsService.nightOn, false, "a missing Settings.system made nightOn true");
+        eq(DesktopToolsService.keepAwake, false, "a missing Settings.power made keepAwake true");
 
-        Settings.bar = ({ nightTemp: 2500, nightOn: false, keepAwake: false });
+        Settings.system = ({ nightTemp: 2500, nightOn: false });
+        Settings.power = ({ keepAwake: false });
         eq(DesktopToolsService.nightTemp, 2500, "nightTemp did not read 2500");
-        Settings.bar = ({ nightTemp: 6000, nightOn: false, keepAwake: false });
+        Settings.system = ({ nightTemp: 6000, nightOn: false });
         eq(DesktopToolsService.nightTemp, 6000, "nightTemp did not read 6000");
-        Settings.bar = ({ nightTemp: null, nightOn: false, keepAwake: false });
+        Settings.system = ({ nightTemp: null, nightOn: false });
         eq(DesktopToolsService.nightTemp, 0, "a null nightTemp was not coerced by Number");
-        Settings.bar = ({ nightOn: false, keepAwake: false });
+        Settings.system = ({ nightOn: false });
         eq(DesktopToolsService.nightTemp, 4000, "an absent nightTemp lost the 4000 default");
 
-        Settings.bar = ({ nightTemp: 4000, nightOn: 1, keepAwake: 1 });
+        Settings.system = ({ nightTemp: 4000, nightOn: 1 });
+        Settings.power = ({ keepAwake: 1 });
         eq(DesktopToolsService.nightOn, false, "nightOn 1 was treated as true");
         eq(DesktopToolsService.keepAwake, false, "keepAwake 1 was treated as true");
-        Settings.bar = ({ nightTemp: 4000, nightOn: "true", keepAwake: "true" });
+        Settings.system = ({ nightTemp: 4000, nightOn: "true" });
+        Settings.power = ({ keepAwake: "true" });
         eq(DesktopToolsService.nightOn, false, "nightOn \"true\" was treated as true");
         eq(DesktopToolsService.keepAwake, false, "keepAwake \"true\" was treated as true");
-        Settings.bar = ({ nightTemp: 4000, nightOn: null, keepAwake: null });
+        Settings.system = ({ nightTemp: 4000, nightOn: null });
+        Settings.power = ({ keepAwake: null });
         eq(DesktopToolsService.nightOn, false, "a null nightOn was treated as true");
         eq(DesktopToolsService.keepAwake, false, "a null keepAwake was treated as true");
-        Settings.bar = ({ nightTemp: 4000, nightOn: true, keepAwake: false });
+        Settings.system = ({ nightTemp: 4000, nightOn: true });
+        Settings.power = ({ keepAwake: false });
         eq(DesktopToolsService.nightOn, true, "a strict true nightOn was not read");
-        Settings.bar = ({ nightTemp: 4000, nightOn: false, keepAwake: false });
+        Settings.system = ({ nightTemp: 4000, nightOn: false });
         eq(DesktopToolsService.nightOn, false, "nightOn did not follow the store back to false");
     }
 
@@ -552,7 +558,7 @@ Scope {
         eq(inhibitor.active, false, "the inhibitor is not initially inactive");
 
         DesktopToolsService.setKeepAwake(true);
-        eq(lastWrite(), { section: "bar", key: "keepAwake", value: true },
+        eq(lastWrite(), { section: "power", key: "keepAwake", value: true },
            "setKeepAwake(true) did not write the strict boolean");
         eq(DesktopToolsService.keepAwake, true, "keepAwake did not follow the store");
         eq(inhibitor.active, true, "the inhibitor did not follow keepAwake");
@@ -566,7 +572,7 @@ Scope {
         eq(inhibitor.active, true, "a same-state setKeepAwake changed the inhibitor");
 
         DesktopToolsService.setKeepAwake(false);
-        eq(lastWrite(), { section: "bar", key: "keepAwake", value: false },
+        eq(lastWrite(), { section: "power", key: "keepAwake", value: false },
            "setKeepAwake(false) did not write false");
         eq(DesktopToolsService.keepAwake, false, "keepAwake did not follow false");
         eq(inhibitor.active, false, "the inhibitor did not follow false");
@@ -598,7 +604,7 @@ Scope {
         eq(NotificationService.posts,
            [{ title: "Keep Awake", body: awakeMessage }],
            "an inhibitor error did not post the exact Keep Awake notification");
-        eq(lastWrite(), { section: "bar", key: "keepAwake", value: false },
+        eq(lastWrite(), { section: "power", key: "keepAwake", value: false },
            "an inhibitor error did not write keepAwake false");
         eq(Settings.calls.length, writes + 1,
            "an inhibitor error wrote the store more than once");
@@ -619,7 +625,7 @@ Scope {
         DesktopToolsService.setKeepAwake(false);
         writes = Settings.calls.length;
         DesktopToolsService.setKeepAwake(true);
-        eq(lastWrite(), { section: "bar", key: "keepAwake", value: true },
+        eq(lastWrite(), { section: "power", key: "keepAwake", value: true },
            "a rejected Keep Awake write was not attempted");
         eq(Settings.calls.length, writes + 1,
            "a rejected Keep Awake write produced more than one Settings call");
@@ -649,7 +655,7 @@ Scope {
         eq(p.running, false, "the night process is initially running");
 
         DesktopToolsService.setNightOn(true);
-        eq(lastWrite(), { section: "bar", key: "nightOn", value: true },
+        eq(lastWrite(), { section: "system", key: "nightOn", value: true },
            "setNightOn(true) did not write the strict boolean");
         eq(DesktopToolsService.nightOn, true, "nightOn did not follow the store");
         eq(p.running, true, "the night process did not start with nightOn");
@@ -658,12 +664,12 @@ Scope {
            "the night process command changed");
 
         DesktopToolsService.setNightOn(false);
-        eq(lastWrite(), { section: "bar", key: "nightOn", value: false },
+        eq(lastWrite(), { section: "system", key: "nightOn", value: false },
            "setNightOn(false) did not write false");
         eq(DesktopToolsService.nightOn, false, "nightOn did not follow false");
         eq(p.running, false, "the night process did not stop with nightOn");
         DesktopToolsService.setNightOn(1);
-        eq(lastWrite(), { section: "bar", key: "nightOn", value: false },
+        eq(lastWrite(), { section: "system", key: "nightOn", value: false },
            "setNightOn(1) did not normalise to false");
         eq(DesktopToolsService.nightOn, false, "setNightOn(1) turned nightOn on");
 
@@ -684,7 +690,7 @@ Scope {
         p.invocations = [];
         Settings.setResult = false;
         DesktopToolsService.setNightOn(true);
-        eq(lastWrite(), { section: "bar", key: "nightOn", value: true },
+        eq(lastWrite(), { section: "system", key: "nightOn", value: true },
            "a rejected Night Shift write was not attempted");
         eq(DesktopToolsService.nightOn, false,
            "a rejected Night Shift write left a local on flag");
@@ -692,7 +698,7 @@ Scope {
         eq(p.invocations.length, 0, "a rejected Night Shift write started a process");
         Settings.setResult = true;
 
-        Settings.bar = ({ nightTemp: 5000, nightOn: false, keepAwake: false });
+        Settings.system = ({ nightTemp: 5000, nightOn: false });
         p.invocations = [];
         DesktopToolsService.setNightOn(true);
         eq(p.invocations[0], ["hyprsunset", "-t", "5000"],
@@ -701,12 +707,12 @@ Scope {
 
         // Temperature changes while on/running use one 40 ms live IPC request
         // and do not restart the process.
-        Settings.bar = ({ nightTemp: 4000, nightOn: false, keepAwake: false });
+        Settings.system = ({ nightTemp: 4000, nightOn: false });
         DesktopToolsService.setNightOn(true);
-        Settings.bar = ({ nightTemp: 4000, nightOn: true, keepAwake: false });
+        Settings.system = ({ nightTemp: 4000, nightOn: true });
         HyprlandRequest.reset();
         var starts = p.starts;
-        Settings.bar = ({ nightTemp: 5000, nightOn: true, keepAwake: false });
+        Settings.system = ({ nightTemp: 5000, nightOn: true });
         TestClock.advance(39);
         eq(HyprlandRequest.calls.length, 0,
            "the 40 ms temperature timer fired one millisecond early");
@@ -721,9 +727,9 @@ Scope {
         eq(p.starts, starts, "a temperature change restarted the hyprsunset process");
 
         HyprlandRequest.reset();
-        Settings.bar = ({ nightTemp: 4500, nightOn: true, keepAwake: false });
+        Settings.system = ({ nightTemp: 4500, nightOn: true });
         TestClock.advance(20);
-        Settings.bar = ({ nightTemp: 5500, nightOn: true, keepAwake: false });
+        Settings.system = ({ nightTemp: 5500, nightOn: true });
         TestClock.advance(39);
         eq(HyprlandRequest.calls.length, 0,
            "rapid temperature changes did not coalesce");
@@ -735,13 +741,13 @@ Scope {
 
         DesktopToolsService.setNightOn(false);
         HyprlandRequest.reset();
-        Settings.bar = ({ nightTemp: 6000, nightOn: false, keepAwake: false });
+        Settings.system = ({ nightTemp: 6000, nightOn: false });
         TestClock.advance(50);
         eq(HyprlandRequest.calls.length, 0,
            "a temperature change while Night Shift is off sent a request");
 
         // Exit while on: the 250 ms guard rolls the store back and notifies.
-        Settings.bar = ({ nightTemp: 4000, nightOn: false, keepAwake: false });
+        Settings.system = ({ nightTemp: 4000, nightOn: false });
         DesktopToolsService.setNightOn(true);
         NotificationService.reset();
         DesktopToolsService.nightError = "";
@@ -759,7 +765,7 @@ Scope {
         eq(NotificationService.posts,
            [{ title: "Night Shift", body: nightMessage }],
            "the guard did not post the exact Night Shift notification");
-        eq(lastWrite(), { section: "bar", key: "nightOn", value: false },
+        eq(lastWrite(), { section: "system", key: "nightOn", value: false },
            "the guard did not write nightOn false");
 
         // Exit while off: the guard is silent.
@@ -780,9 +786,9 @@ Scope {
     function testNoExternalDaemons() {
         var calls = Settings.calls;
         for (var i = 0; i < calls.length; i++) {
-            check(calls[i].section === "bar", "the service wrote a non-bar settings section");
-            check(calls[i].key === "nightOn" || calls[i].key === "keepAwake",
-                  "the service wrote an unexpected settings key: " + calls[i].key);
+            check((calls[i].section === "system" && calls[i].key === "nightOn")
+                  || (calls[i].section === "power" && calls[i].key === "keepAwake"),
+                  "the service wrote an unexpected settings key: " + calls[i].section + "." + calls[i].key);
         }
         var commands = ProcessLog.instances;
         for (var p = 0; p < commands.length; p++) {

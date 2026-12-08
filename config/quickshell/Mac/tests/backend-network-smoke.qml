@@ -9,6 +9,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Networking
+import LerpSystem
 
 Item {
     id: host
@@ -78,24 +79,6 @@ Item {
             throw new Error(message + ": got " + actual + " (" + typeof actual + "), expected " + expected);
     }
     function json(value) { return JSON.stringify(value); }
-    function findProcess(object) {
-        var list = object && object.data ? object.data : [];
-        for (var i = 0; i < list.length; i++) {
-            var child = list[i];
-            if (child.command !== undefined && typeof child.finish === "function") return child;
-            var nested = findProcess(child);
-            if (nested) return nested;
-        }
-        return null;
-    }
-    function ipProcess() {
-        if (!service) return null;
-        return findProcess(service);
-    }
-    function settle(text) {
-        var process = ipProcess();
-        if (process && process.running) process.finish(text === undefined ? "" : text);
-    }
     function makeService() {
         var component = Qt.createComponent("services/NetworkService.qml");
         if (component.status !== Component.Ready)
@@ -130,6 +113,7 @@ Item {
     function run() {
         FakeClock.reset();
         FakeNetworkLog.reset();
+        NetworkHelpers.reset();
         Quickshell.reset();
 
         allDisconnected();
@@ -231,54 +215,50 @@ Item {
         eq(service.netRevision, revision, "security-only change must not bump netRevision");
 
         // ── IPv4 address reader ─────────────────────────────────────
-        var ip = ipProcess();
-        check(ip !== null, "NetworkService has no ip process");
-        eq(json(ip.command), json(["ip", "-4", "-o", "addr", "show", "scope", "global"]),
-           "ip command");
-        eq(ip.invocations.length, 1, "startup address read count");
-        ip.finish("2: wlan0    inet 192.168.1.5/24 brd 192.168.1.255 scope global wlan0\n"
-                  + "3: eth1     inet 10.0.0.7/8 brd 10.255.255.255 scope global eth1\n"
-                  + "3: eth1     inet 10.0.0.8/16 brd 10.0.255.255 scope global eth1\n"
-                  + "4: wlan0    inet6 fe80::1/64 scope link\n");
-        eq(service.addresses["wlan0"], "192.168.1.5", "address prefix was not stripped");
-        eq(service.addresses["eth1"], "10.0.0.8", "last address per interface wins");
-        eq(service.addresses["lo"], undefined, "host scope address was parsed");
+        NetworkHelpers.addresses = { wlan0: "192.168.1.5", eth1: "10.0.0.8" };
+        var addrRev = service.addressRevision;
+        service.refreshAddresses();
+        eq(service.addressRevision, addrRev + 1, "refreshAddresses did not bump addressRevision");
         eq(service.wifiIp, "192.168.1.5", "wifiIp");
         eq(service.wiredIp, "10.0.0.8", "wiredIp");
-        eq(json(service.addresses), json({ wlan0: "192.168.1.5", eth1: "10.0.0.8" }),
-           "address map has unexpected interfaces");
 
-        ip.invocations = [];
+        NetworkHelpers.addresses = {};
         service.refreshAddresses();
-        eq(ip.invocations.length, 1, "address read did not start");
-        service.refreshAddresses();
-        eq(ip.invocations.length, 1, "in-flight address reads were not dropped");
-        ip.finish("");
-        eq(json(service.addresses), "{}", "empty read did not replace the map");
-        eq(service.wifiIp, "", "wifiIp after an empty read");
+        eq(service.wifiIp, "", "wifiIp after empty addresses");
+        eq(service.wiredIp, "", "wiredIp after empty addresses");
 
-        ip.invocations = [];
+        addrRev = service.addressRevision;
         eth1.connected = false;
-        eq(ip.invocations.length, 1, "device connected change did not refresh addresses");
-        ip.finish("");
+        eq(service.addressRevision, addrRev + 1, "device connected change did not refresh addresses");
         eq(service.wiredDevice, eth0, "wiredDevice did not fall back to the first wired device");
         eq(service.ethernetUp, false, "ethernetUp with no connected wired device");
-        ip.invocations = [];
+        addrRev = service.addressRevision;
         eth1.connected = true;
-        eq(ip.invocations.length, 1, "device reconnect did not refresh addresses");
-        ip.finish("");
+        eq(service.addressRevision, addrRev + 1, "device reconnect did not refresh addresses");
 
-        ip.invocations = [];
+        addrRev = service.addressRevision;
         deviceModel.values = [wlan0, wlan1, eth0, eth1];
-        eq(ip.invocations.length, 1, "device model change did not refresh addresses");
-        ip.finish("");
-        ip.invocations = [];
+        eq(service.addressRevision, addrRev + 1, "device model change did not refresh addresses");
+        NetworkHelpers.addresses = { "wlan-test": "10.1.2.3" };
+        addrRev = service.addressRevision;
         wlan0.name = "wlan-test";
-        eq(ip.invocations.length, 1, "device name change did not refresh addresses");
-        ip.finish("2: wlan-test inet 10.1.2.3/24 scope global wlan-test\n");
+        eq(service.addressRevision, addrRev + 1, "device name change did not refresh addresses");
         eq(service.wifiIp, "10.1.2.3", "wifiIp followed the renamed interface");
         wlan0.name = "wlan0";
-        ip.finish("");
+        NetworkHelpers.addresses = {};
+        service.refreshAddresses();
+
+        // Airplane mode via NetworkHelpers.setRfkill.
+        Networking.wifiEnabled = true;
+        NetworkHelpers.calls = [];
+        service.toggleAirplane();
+        eq(service.airplane, true, "toggleAirplane on");
+        eq(Networking.wifiEnabled, false, "airplane on disabled Wi-Fi");
+        eq(NetworkHelpers.rfkillState.wlan, true, "airplane on blocked rfkill");
+        service.toggleAirplane();
+        eq(service.airplane, false, "toggleAirplane off");
+        eq(Networking.wifiEnabled, true, "airplane off restored Wi-Fi");
+        eq(NetworkHelpers.rfkillState.wlan, false, "airplane off unblocked rfkill");
 
         // ── scan lifetime ───────────────────────────────────────────
         Networking.wifiEnabled = true;
@@ -308,11 +288,9 @@ Item {
         eq(service.scanning, false, "stopped scan idle fired");
 
         deviceModel.values = [eth0, eth1];
-        settle("");
         service.scanWifi();
         eq(service.scanning, false, "scan with no Wi-Fi device");
         deviceModel.values = [wlan0, wlan1, eth0, eth1];
-        settle("");
         Networking.wifiEnabled = false;
         service.scanWifi();
         eq(service.scanning, false, "scan with the radio off");
@@ -320,12 +298,10 @@ Item {
 
         service.scanWifi();
         deviceModel.values = [eth0, eth1];
-        settle("");
         eq(service.scanning, true, "device disappearance must not clear the scan flag immediately");
         FakeClock.advance(2500);
         eq(service.scanning, false, "scan idle did not clear after device disappearance");
         deviceModel.values = [wlan0, wlan1, eth0, eth1];
-        settle("");
 
         // ── join: success, state-only, failures, watchdog ───────────
         allDisconnected();
@@ -436,14 +412,12 @@ Item {
         eq(service.disconnecting, false, "disconnect watchdog did not clear the flag");
 
         deviceModel.values = [eth0, eth1];
-        settle("");
         service.disconnectWifi();
         eq(service.disconnecting, true, "no-device disconnect is not a no-op");
         FakeClock.advance(15000);
         eq(service.error, "Couldn't disconnect.", "no-device disconnect watchdog text");
         eq(service.disconnecting, false, "no-device watchdog did not clear the flag");
         deviceModel.values = [wlan0, wlan1, eth0, eth1];
-        settle("");
 
         // ── radio actions and error lifecycle ──────────────────────
         Networking.backend = NetworkBackendType.None;
@@ -498,7 +472,6 @@ Item {
         eq(service.error, "keep", "stopWifiScan cleared the error");
         service.refreshAddresses();
         eq(service.error, "keep", "refreshAddresses cleared the error");
-        settle("");
         service.toggleWifi();
         eq(service.error, "", "toggleWifi did not clear the error");
         Networking.wifiEnabled = true;

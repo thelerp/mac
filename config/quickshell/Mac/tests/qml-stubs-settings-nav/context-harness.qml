@@ -497,8 +497,9 @@ Item {
         var resets = calls("reset");
         var sections = [];
         for (var i = 0; i < resets.length; i++) sections.push(resets[i][0]);
-        jeq(sections, ["appearance", "bar", "dock", "widgets", "tokens", "glass", "plugins", "titlebars"],
-            "resetAll resets the eight canonical sections in order");
+        jeq(sections, ["appearance", "bar", "input", "power", "notifications", "spotlight", "system",
+            "dock", "widgets", "tokens", "glass", "plugins", "titlebars"],
+            "resetAll resets the thirteen canonical sections in order");
         var patches = calls("patch");
         eq(patches.length, 1, "resetAll applies exactly one patch");
         eq(patches[0][0], "widgets", "the patch targets widgets");
@@ -516,13 +517,13 @@ Item {
         resetCalls();
         ctx.resetAll();
         eq(calls("patch").length, 0, "a non-array widget layout is not restored");
-        eq(calls("reset").length, 8, "the section reset still happens for a non-array layout");
+        eq(calls("reset").length, 13, "the section reset still happens for a non-array layout");
 
         store.widgets = {};
         resetCalls();
         ctx.resetAll();
         eq(calls("patch").length, 0, "a missing widget layout is not restored");
-        eq(calls("reset").length, 8, "all sections reset without a widget layout");
+        eq(calls("reset").length, 13, "all sections reset without a widget layout");
 
         var bare = makeCtx("normal", {});
         resetCalls();
@@ -534,7 +535,7 @@ Item {
         store.patchResult = false;
         resetCalls();
         ctx.resetAll();
-        eq(calls("reset").length, 8, "rejected resets still issue every section reset");
+        eq(calls("reset").length, 13, "rejected resets still issue every section reset");
         eq(calls("patch").length, 1, "a rejected patch is still attempted");
         eq(calls("reload").length, 0, "resetAll never reloads");
         done();

@@ -269,6 +269,12 @@ Item {
         function push() { return false; }
         function pop() { return false; }
         function setBar() {}
+        function setInput() {}
+        function setPower() {}
+        function setNotifications() {}
+        function setSpotlight() {}
+        function setSystem() {}
+        function setState() {}
         function setDock() {}
         function setDockForScreen() {}
         function setTitlebars() {}

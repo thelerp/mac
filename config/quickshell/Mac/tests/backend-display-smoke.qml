@@ -234,7 +234,7 @@ QtObject {
     }
 
     function setup() {
-        filePath = Paths.config("lerp/displays.json");
+        filePath = Paths.state("lerp/displays.json");
         FileDisk.reset({});
         FileDisk.write(filePath, JSON.stringify(startupFixture));
 
@@ -338,6 +338,7 @@ QtObject {
               "monList is not empty before the first FileView load");
 
         TestClock.flush();
+        HyprlandRequest.flush();
 
         eq(monitorNames(ds.monList), ["DP-1", "DP-2", "eDP-1"],
            "monList changed the compositor's monitor order");
@@ -409,6 +410,7 @@ QtObject {
         ds.applyMode("DP-1", "1920x1080@60.00");
         ds.applyMode("DP-2", "1280x720@60.00");
         ds.applyMode("DP-2", "1920x1080@60.00");
+        HyprlandRequest.flush();
         TestClock.advance(699);
         eq(refreshCalls(), 0, "a refresh ran before the 700 ms delay");
         TestClock.advance(1);
@@ -855,6 +857,7 @@ QtObject {
            "monList updated on a hotplug without an explicit refresh");
 
         ds.refresh();
+        HyprlandRequest.flush();
         eq(monitorNames(ds.monList), ["DP-2", "NEW-1"],
            "refresh did not adopt the new monitor list/order");
         eq(ds.monList[1].width, 3840, "refresh lost NEW-1 width");
@@ -865,14 +868,16 @@ QtObject {
         var snapshot = JSON.stringify(ds.monList);
         HyprlandRequest.monitorsReply = "{";
         ds.refresh();
+        HyprlandRequest.flush();
         eq(JSON.stringify(ds.monList), snapshot,
            "a malformed monitors reply replaced the previous snapshot");
         HyprlandRequest.monitorsReply = "";
 
         HyprlandRequest.throwNext = true;
         ds.refresh();
+        HyprlandRequest.flush();
         eq(JSON.stringify(ds.monList), snapshot,
-           "a throwing monitors request replaced the previous snapshot");
+           "a failing monitors request replaced the previous snapshot");
     }
 
     function checkCompositorEvents(ds) {
@@ -883,7 +888,9 @@ QtObject {
             geometry: { "DP-1": { pos: "0x0", scale: 1.6 } }
         }));
         FileDisk.reload(filePath);
+        HyprlandRequest.flush();
         TestClock.advance(700);
+        HyprlandRequest.flush();
         resetCalls();
 
         // Reload re-applies saved rules after debounce when no preview is pending.
@@ -891,36 +898,45 @@ QtObject {
         TestClock.advance(199);
         eq(evalCommands().length, 0, "configreloaded fired before debounce");
         TestClock.advance(1);
+        HyprlandRequest.flush();
         eq(evalCommands(),
            ['eval hl.monitor({ output = "DP-1", mode = "2560x1440@144.00", position = "0x0", scale = 1.6 })'],
            "configreloaded did not re-apply saved monitor scale");
         TestClock.advance(700);
+        HyprlandRequest.flush();
         resetCalls();
 
         // Monitor hotplug re-applies saved rules too.
         Hyprland.rawEvent({ name: "monitoraddedv2" });
         TestClock.advance(200);
+        HyprlandRequest.flush();
         eq(evalCommands(),
            ['eval hl.monitor({ output = "DP-1", mode = "2560x1440@144.00", position = "0x0", scale = 1.6 })'],
            "monitoraddedv2 did not re-apply saved monitor scale");
         TestClock.advance(700);
+        HyprlandRequest.flush();
         resetCalls();
 
         // Active preview must not be stomped by a compositor reload event.
         ds.tryScale("DP-1", 1.25);
+        HyprlandRequest.flush();
         resetCalls();
         Hyprland.rawEvent({ name: "configreloaded" });
         TestClock.advance(200);
+        HyprlandRequest.flush();
         eq(evalCommands().length, 0,
            "configreloaded stomped an active pending preview");
         eq(refreshCalls(), 1, "configreloaded during preview did not refresh");
         ds.revertMode();
+        HyprlandRequest.flush();
         TestClock.advance(700);
+        HyprlandRequest.flush();
         resetCalls();
 
         // Monitor removal triggers a delayed refresh without re-emitting rules.
         Hyprland.rawEvent({ name: "monitorremoved" });
         TestClock.advance(700);
+        HyprlandRequest.flush();
         eq(evalCommands().length, 0, "monitorremoved re-emitted saved rules");
         eq(refreshCalls(), 1, "monitorremoved did not refresh monitors");
         resetCalls();
@@ -929,14 +945,22 @@ QtObject {
         ds.monList = [];
         FileDisk.remove(filePath);
         FileDisk.reload(filePath);
+        HyprlandRequest.flush();
         eq(ds.monList.length, 3, "loadFailed did not populate monList");
 
         ds.monList = [];
         resetCalls();
         ds.tryScale("DP-1", 1.25);
-        eq(ds.pendingOut, "DP-1", "tryScale with empty monList did not refresh on demand");
+        eq(refreshCalls(), 1, "tryScale with empty monList did not trigger an async refresh");
+        HyprlandRequest.flush();
+        eq(ds.monList.length, 3, "async on-demand refresh did not populate monList");
+        ds.tryScale("DP-1", 1.25);
+        HyprlandRequest.flush();
+        eq(ds.pendingOut, "DP-1", "tryScale after on-demand refresh did not start preview");
         ds.revertMode();
+        HyprlandRequest.flush();
         TestClock.advance(700);
+        HyprlandRequest.flush();
         resetCalls();
 
         // setScale applies immediately and persists without starting an auto-revert countdown.

@@ -62,11 +62,13 @@ const clipSrc = read('services/ClipboardService.qml');
 // ── #7c: prototype-colliding keys in MenuService conversion & appUsage ───────
 {
   const patches = [];
+  const stateSets = [];
   const sandbox = {
     I18n: { tr: s => s },
     Quickshell: { execDetached() {}, env: () => '' },
     DesktopToolsService: { fileHits: [], openPath() {} },
     Settings: { patch(section, values) { patches.push({ section, values }); } },
+    State: { set(key, value) { stateSets.push({ key, value }); } },
     launchPending: null,
     launchTimer: { restart() {} },
     appUsage: { one: 2 },
@@ -91,8 +93,9 @@ const clipSrc = read('services/ClipboardService.qml');
   const hits = sandbox.searchApps('app');
   eq(hits.length, 2, 'searchApps dropped entries with prototype-colliding IDs');
   sandbox.launchApp({ id: 'constructor' });
-  eq(patches.length, 1, 'launchApp did not patch settings');
-  eq(patches[0].values.appUsage.constructor, 1, 'launchApp produced non-1 usage for constructor ID');
+  eq(stateSets.length, 1, 'launchApp did not update State');
+  eq(stateSets[0].key, 'appUsage', 'launchApp did not write appUsage key');
+  eq(stateSets[0].value.constructor, 1, 'launchApp produced non-1 usage for constructor ID');
 
   // ── #9c: MenuService.fileItems skips null/undefined/empty hits ─────────────
   sandbox.DesktopToolsService.fileHits = [null, undefined, '', { path: '' }, '/tmp/ok'];

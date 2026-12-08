@@ -2,3 +2,4 @@ module LerpTestServices
 TitleBars 1.0 TitleBars.qml
 singleton Settings 1.0 Settings.qml
 singleton Paths 1.0 Paths.qml
+singleton AppearanceService 1.0 AppearanceService.qml

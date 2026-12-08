@@ -13,13 +13,18 @@ QtObject {
 
     readonly property string configHome: "/tmp"
     readonly property string path: ""
-    readonly property int schemaVersion: 4
+    readonly property int schemaVersion: 1
     readonly property bool ready: true
     readonly property int generation: 0
 
     readonly property var appearance: ({})
     readonly property var glass: ({})
     readonly property var bar: ({})
+    readonly property var input: ({})
+    readonly property var power: ({})
+    readonly property var notifications: ({})
+    readonly property var spotlight: ({})
+    readonly property var system: ({})
     readonly property var dock: ({})
     readonly property var widgets: ({})
     readonly property var tokens: ({})
@@ -39,8 +44,6 @@ QtObject {
     function flush() {}
 
     function defaults(section) { return ({}); }
-    function normalizeGlass(glass) { return glass; }
-    function migrateGlass(raw) { return raw; }
 
     function forScreen(section, screenName) {
         return ({ _globalOnly: [], _screen: screenName, _overlay: false });

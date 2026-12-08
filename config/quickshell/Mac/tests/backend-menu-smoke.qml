@@ -98,8 +98,10 @@ Scope {
     function reset() {
         TestClock.advance(500);
         Settings.bar = ({});
+        Settings.system = ({});
         Settings.ready = true;
         Settings.patches = [];
+        State.reset();
         AppHelpers.apps = ({});
         AppHelpers.kinds = ({});
         AppHelpers.shCalls = [];
@@ -212,21 +214,23 @@ Scope {
 
     function checkSettings() {
         Settings.bar = ({});
+        Settings.system = ({});
+        State.reset();
         eq(MenuService.barCfg, {}, "missing Settings.bar did not fall back to {}");
         eq(MenuService.appUsage, {}, "missing appUsage did not fall back to {}");
         eq(MenuService.terminal, "kitty", "blank/absent terminal did not fall back to kitty");
         eq(MenuService.filesCmd, defaultFilesCmd,
            "absent filesCmd did not fall back to xdg-open $HOME");
 
-        Settings.bar = ({ terminal: "   ", filesCmd: "" });
+        Settings.system = ({ terminal: "   ", filesCmd: "" });
         eq(MenuService.terminal, "kitty", "whitespace-only terminal was accepted");
         eq(MenuService.filesCmd, defaultFilesCmd, "empty filesCmd was accepted");
 
-        Settings.bar = ({ filesCmd: "   " });
+        Settings.system = ({ filesCmd: "   " });
         eq(MenuService.filesCmd, "   ",
            "whitespace-only filesCmd was replaced by the default");
 
-        Settings.bar = ({ terminal: " foot ", filesCmd: "thunar --new-window" });
+        Settings.system = ({ terminal: " foot ", filesCmd: "thunar --new-window" });
         eq(MenuService.terminal, " foot ", "configured terminal was trimmed");
         eq(MenuService.filesCmd, "thunar --new-window", "configured filesCmd was replaced");
         eq(MenuService.lockHelper, Paths.config("quickshell/LerpLock/lock-via-ipc.sh"),
@@ -239,6 +243,7 @@ Scope {
         HyprlandRequest.calls = [];
         HyprlandRequest.reply = '{"address":"0xabc","class":"org.one","pid":42}';
         ToplevelManager.activeToplevel = tl1;
+        HyprlandRequest.flush();
         eq(MenuService.activeAppId, "org.one", "activeAppId did not follow activeToplevel");
         eq(MenuService.activeWin.address, "0xabc",
            "activeWin did not keep the address reply");
@@ -249,26 +254,23 @@ Scope {
 
         HyprlandRequest.reply = "{}";
         ToplevelManager.activeToplevel = { appId: "org.two" };
+        HyprlandRequest.flush();
         eq(MenuService.activeWin, null, "an empty window reply did not clear activeWin");
 
         HyprlandRequest.reply = "{ not json";
         ToplevelManager.activeToplevel = { appId: "org.three" };
+        HyprlandRequest.flush();
         eq(MenuService.activeWin, null, "malformed JSON did not clear activeWin");
 
         HyprlandRequest.reply = '{"address":"0xkeep","class":"org.keep"}';
         ToplevelManager.activeToplevel = { appId: "org.keep" };
+        HyprlandRequest.flush();
         eq(MenuService.activeWin.address, "0xkeep", "the keep fixture did not load");
-        var before = MenuService.activeWin;
         HyprlandRequest.throwNext = true;
-        var threw = false;
-        try {
-            MenuService.refreshActive();
-        } catch (e) {
-            threw = true;
-        }
-        check(threw, "a throwing Hyprland request was swallowed by refreshActive");
-        check(MenuService.activeWin === before || MenuService.activeWin === null,
-              "a throwing Hyprland request neither kept the previous activeWin nor reset it");
+        MenuService.refreshActive();
+        HyprlandRequest.flush();
+        eq(MenuService.activeWin, null,
+           "a failed async Hyprland request did not clear activeWin");
 
         ToplevelManager.activeToplevel = null;
         eq(MenuService.activeAppId, "", "no active toplevel left a non-empty activeAppId");
@@ -324,7 +326,7 @@ Scope {
         var e = entry("e", "E Music", { categories: ["AudioVideo"] });
         var f = entry("f", "F Util", { categories: ["Utility"] });
         DesktopEntries.applications = ({ values: [b, d, f, a, e, c] });
-        Settings.bar = ({ appUsage: { a: 5, b: 3, c: 1 } });
+        State.appUsage = ({ a: 5, b: 3, c: 1 });
         var secs = MenuService.appSections;
         eq(secs[0].name, "Suggestions", "Suggestions is not the first section");
         eq(names(secs[0].apps), ["A Game", "B Sys", "C Dev", "D Web", "E Music"],
@@ -340,7 +342,7 @@ Scope {
            "a System entry did not remain in System");
 
         DesktopEntries.applications = ({ values: [] });
-        Settings.bar = ({});
+        State.appUsage = ({});
         secs = MenuService.appSections;
         eq(secs.length, 1, "an empty catalog did not leave exactly one section");
         eq(secs[0].name, "Suggestions", "the empty section is not Suggestions");
@@ -364,7 +366,7 @@ Scope {
         eq(MenuService.searchApps(""), [], "an empty query returned hits");
         eq(MenuService.searchApps("   "), [], "a whitespace query returned hits");
 
-        Settings.bar = ({ appUsage: { prefix: 7 } });
+        State.appUsage = ({ prefix: 7 });
         eq(MenuService.searchApps("exact")[1].id, "prefix",
            "the usage bonus did not move a prefix hit above its tie group");
 
@@ -396,11 +398,11 @@ Scope {
         var executed = [];
         one.execute = function() { executed.push("one"); };
         two.execute = function() { executed.push("two"); };
-        Settings.patches = [];
+        State.sets = [];
         MenuService.appItems("ex", 1)[0].run();
-        eq(Settings.patches.length, 1, "launchApp did not patch settings");
-        eq(Settings.patches[0].section, "bar", "launchApp patched the wrong section");
-        eq(Settings.patches[0].values, { appUsage: { one: 1 } },
+        eq(State.sets.length, 1, "launchApp did not update State");
+        eq(State.sets[0].key, "appUsage", "launchApp wrote the wrong State key");
+        eq(State.sets[0].value, { one: 1 },
            "launchApp did not persist the incremented usage map");
         eq(executed, [], "the app ran before the 120 ms delay");
         TestClock.advance(119);
@@ -408,10 +410,10 @@ Scope {
         TestClock.advance(1);
         eq(executed, ["one"], "the delayed app did not run at 120 ms");
 
-        Settings.patches = [];
+        State.sets = [];
         MenuService.appItems("ex", 2)[0].run();
         MenuService.appItems("ex", 2)[1].run();
-        eq(Settings.patches.length, 2, "each launchApp did not persist usage");
+        eq(State.sets.length, 2, "each launchApp did not persist usage");
         TestClock.advance(120);
         eq(executed, ["one", "two"],
            "a second launch inside the delay window did not replace the first");
@@ -708,7 +710,7 @@ Scope {
         for (var i = 0; i < 6; i++)
             apps.push(entry("app" + i, "App " + i, { categories: ["Utility"] }));
         DesktopEntries.applications = ({ values: apps });
-        Settings.bar = ({ appUsage: { app0: 6, app1: 5, app2: 4, app3: 3, app4: 2, app5: 1 } });
+        State.appUsage = ({ app0: 6, app1: 5, app2: 4, app3: 3, app4: 2, app5: 1 });
         rows = MenuService.homeItems("app");
         eq(titles(rows).slice(0, 4), ["App 0", "App 1", "App 2", "App 3"],
            "homeItems did not cap app rows at four in score order");
@@ -868,6 +870,7 @@ Scope {
             AppHelpers.apps[id] = { name: entryName, icon: "focus-icon" };
         HyprlandRequest.reply = '{"address":"0xabc","class":"' + id + '","pid":42,"title":"' + title + '"}';
         ToplevelManager.activeToplevel = { appId: id, title: title };
+        HyprlandRequest.flush();
         eq(MenuService.activeAppId, id, "activeAppId did not follow the focused app");
     }
 
@@ -989,7 +992,7 @@ Scope {
         MenuService.runEntry(plain);
         eq(executed, ["plain"], "runEntry did not execute a non-terminal entry");
 
-        Settings.bar = ({ terminal: "foot" });
+        Settings.system = ({ terminal: "foot" });
         Quickshell.calls = [];
         var terminalEntry = {
             command: ["htop", "--flag"], runInTerminal: true,
@@ -1012,19 +1015,19 @@ Scope {
               "the terminal script lost the fallback terminal list");
         eq(executed, ["plain"], "a terminal entry called execute()");
 
-        Settings.bar = ({});
+        Settings.system = ({});
         Quickshell.calls = [];
         MenuService.runEntry(terminalEntry);
         eq(last(Quickshell.calls).slice(5), ["1", "kitty", "-e", "htop", "--flag"],
            "an empty terminal setting did not fall back to kitty");
 
-        Settings.bar = ({ terminal: "   " });
+        Settings.system = ({ terminal: "   " });
         Quickshell.calls = [];
         MenuService.runEntry(terminalEntry);
         eq(last(Quickshell.calls).slice(5), ["1", "kitty", "-e", "htop", "--flag"],
            "a whitespace terminal did not fall back to kitty");
 
-        Settings.bar = ({ terminal: "foot" });
+        Settings.system = ({ terminal: "foot" });
         executed = [];
         MenuService.runEntry({ command: [], runInTerminal: true, execute: function() { executed.push("empty"); } });
         eq(executed, ["empty"], "runInTerminal with an empty command did not call execute()");
@@ -1045,9 +1048,9 @@ Scope {
         executed = [];
         var runnerEntry = { command: ["runner"], runInTerminal: false,
                             execute: function() { executed.push("runner"); } };
-        Settings.patches = [];
+        State.sets = [];
         MenuService.appRunner(runnerEntry)();
-        eq(Settings.patches.length, 1, "appRunner did not go through launchApp");
+        eq(State.sets.length, 1, "appRunner did not go through launchApp");
         TestClock.advance(120);
         eq(executed, ["runner"], "appRunner did not launch after the delay");
     }

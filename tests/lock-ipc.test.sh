@@ -8,6 +8,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/lerp-lock-ipc.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT INT TERM
 mkdir -p "$tmp/bin" "$tmp/runtime" "$tmp/state"
 export XDG_RUNTIME_DIR="$tmp/runtime" XDG_STATE_HOME="$tmp/state"
+unset HYPRLAND_INSTANCE_SIGNATURE
 export PATH="$tmp/bin:$PATH"
 
 state="$tmp/state.txt"
@@ -67,5 +68,48 @@ while [ ! -f "$tmp/watchdog-started" ] && [ "$tries" -lt 20 ]; do
     tries=$((tries + 1))
 done
 [ -f "$tmp/watchdog-started" ] || { echo "wedged state probe did not start the watchdog" >&2; exit 1; }
+
+# Native hyprlerp compositor-owned socketpair locker delegation and fallback.
+hypr_calls="$tmp/hypr-calls.txt"
+hypr_mode="$tmp/hypr-mode.txt"
+hypr_polls="$tmp/hypr-polls.txt"
+cat >"$tmp/bin/hyprctl" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >>"$HYPR_CALLS_FILE"
+mode=$(cat "$HYPR_MODE_FILE" 2>/dev/null || printf 'ok')
+case "$*" in
+  "dispatch locksession")
+    if [ "$mode" = reject ]; then
+      printf 'Invalid dispatcher, requested "locksession" does not exist\n'
+      exit 0
+    fi
+    printf 'ok\n'
+    ;;
+  "locked")
+    n=$(cat "$HYPR_POLLS_FILE" 2>/dev/null || printf '0')
+    n=$((n + 1))
+    printf '%s\n' "$n" >"$HYPR_POLLS_FILE"
+    if [ "$n" -ge 2 ]; then printf 'true\n'; else printf 'false\n'; fi
+    ;;
+esac
+SH
+chmod +x "$tmp/bin/hyprctl"
+export HYPR_CALLS_FILE="$hypr_calls" HYPR_MODE_FILE="$hypr_mode" HYPR_POLLS_FILE="$hypr_polls"
+
+: >"$calls"; : >"$hypr_calls"; printf 'ok\n' >"$hypr_mode"
+HYPRLAND_INSTANCE_SIGNATURE=test-sig sh "$helper"
+grep -qx 'dispatch locksession' "$hypr_calls" || { echo "hyprlerp did not delegate to hyprctl dispatch locksession" >&2; exit 1; }
+[ ! -s "$calls" ] || { echo "hyprlerp delegation unexpectedly called qs" >&2; exit 1; }
+
+: >"$calls"; : >"$hypr_calls"; printf '0\n' >"$hypr_polls"; printf 'ok\n' >"$hypr_mode"
+HYPRLAND_INSTANCE_SIGNATURE=test-sig sh "$helper" --wait
+grep -qx 'dispatch locksession' "$hypr_calls" || { echo "hyprlerp --wait did not dispatch locksession" >&2; exit 1; }
+grep -qx 'locked' "$hypr_calls" || { echo "hyprlerp --wait did not poll hyprctl locked" >&2; exit 1; }
+[ ! -s "$calls" ] || { echo "hyprlerp --wait unexpectedly called qs" >&2; exit 1; }
+
+: >"$calls"; : >"$hypr_calls"; printf 'reject\n' >"$hypr_mode"; printf 'ready\n' >"$state"
+HYPRLAND_INSTANCE_SIGNATURE=test-sig sh "$helper"
+grep -qx 'dispatch locksession' "$hypr_calls" || { echo "fallback did not probe hyprctl dispatch locksession" >&2; exit 1; }
+grep -q '^lock$' "$calls" || { echo "rejected locksession did not fall back to qs IPC" >&2; exit 1; }
 
 echo "lock-ipc: ok"

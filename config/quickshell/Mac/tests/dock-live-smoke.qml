@@ -11,6 +11,7 @@
 // module from qml-stubs-live, not the built C++ plugin.
 import QtQuick
 import Quickshell
+import LerpSystem
 import SettingsCore 1.0
 
 Item {
@@ -33,7 +34,8 @@ Item {
         readonly property var glass: ({})
         readonly property var bar: ({})
         readonly property string configHome: "/tmp"
-        function patch() {}
+        property var patches: []
+        function patch(section, values) { patches.push([section, values]); }
         function reset() {}
     }
 
@@ -83,14 +85,15 @@ Item {
         Quickshell.screens = Quickshell.screens.slice(0, 3);
 
         // The fixture SettingsCore module must resolve to its singleton.
-        check(SettingsStore.schemaVersion === 4, "SettingsCore stub schemaVersion is wrong");
+        check(SettingsStore.schemaVersion === 1, "SettingsCore stub schemaVersion is wrong");
         check(SettingsStore.ready === true, "SettingsCore stub is not ready");
 
         // The fixture's public surface must mirror SettingsStore.h:34-99.
         // Fixture-only `_` members and generated change signals are skipped.
         var declared = {
-            appearance: "object", glass: "object", bar: "object", dock: "object",
-            widgets: "object", tokens: "object", plugins: "object", titlebars: "object",
+            appearance: "object", glass: "object", bar: "object", input: "object",
+            power: "object", notifications: "object", spotlight: "object", system: "object",
+            dock: "object", widgets: "object", tokens: "object", plugins: "object", titlebars: "object",
             configHome: "string", path: "string", ready: "boolean",
             generation: "number", schemaVersion: "number", diagnostics: "object"
         };
@@ -115,9 +118,6 @@ Item {
               "SettingsStore stub globalOnly is not a QStringList");
         check(SettingsStore.forScreen("dock", "DP-1")._screen === "DP-1",
               "SettingsStore stub forScreen ignores the screen name");
-        check(typeof SettingsStore.normalizeGlass === "function"
-              && typeof SettingsStore.migrateGlass === "function",
-              "SettingsStore stub is missing a header invokable");
         var stubSignals = ["changed", "readyChanged", "generationChanged",
                            "diagnosticsChanged", "screenChanged"];
         for (var s = 0; s < stubSignals.length; s++) {
@@ -272,6 +272,25 @@ Item {
               "countdown poll keeps running when closed");
         fakeWindow.visible = true;
         check(dock.displayPoll.running === true, "display poll did not resume when reopened");
+
+        // PortalDialogs folder picker + fallback when pickFolder returns <= 0.
+        PortalDialogs.reset();
+        fakeStore.patches = [];
+        dock.pickFolderToPin();
+        check(PortalDialogs.calls.length === 1, "pickFolderToPin did not call PortalDialogs.pickFolder");
+        PortalDialogs.folderPicked(999, "/tmp/wrong", true);
+        check(fakeStore.patches.length === 0, "mismatched portal requestId pinned a folder");
+        PortalDialogs.folderPicked(1, "/tmp/my-folder", true);
+        check(fakeStore.patches.length === 1
+              && fakeStore.patches[0][0] === "dock"
+              && jsonEquals(fakeStore.patches[0][1].pinnedFolders, ["/tmp/my-folder"]),
+              "folderPicked(ok=true) did not pin the chosen folder");
+        fakeStore.patches = [];
+        PortalDialogs.nextReturnId = 0;
+        dock.pickFolderToPin();
+        check(fakeStore.patches.length === 1
+              && jsonEquals(fakeStore.patches[0][1].pinnedFolders, ["{}"]),
+              "pickFolderToPin did not fall back to pickProc when PortalDialogs returned 0");
 
         if (failures.length > 0) {
             for (var i = 0; i < failures.length; i++)

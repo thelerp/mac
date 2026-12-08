@@ -95,6 +95,7 @@ QtObject {
         Hyprland.monitors = ({ values: [] });
         Hyprland.focusedMonitor = ({ name: "" });
         Settings.bar = ({});
+        Settings.system = ({});
         Quickshell.vars = ({});
         Quickshell.reset();
         FakeIo.reset();
@@ -109,7 +110,7 @@ QtObject {
 
     function setupRecording(dir, monitors, focused, all, audio) {
         base();
-        Settings.bar = ({
+        Settings.system = ({
             recordDir: dir,
             recordAllOutputs: all === true,
             recordAudio: audio === true
@@ -284,7 +285,7 @@ QtObject {
 
     function checkDirectories() {
         base();
-        Settings.bar = ({ recordDir: "relative" });
+        Settings.system = ({ recordDir: "relative" });
         startRecording();
         eq(PrivacyService.recording, false, "a relative recording folder started a run");
         eq(recorderStarts(), 0, "a relative recording folder started the recorder");
@@ -297,7 +298,7 @@ QtObject {
         var guard = PrivacyService.recGuardUntil;
         check(guard > Date.now(), "a rejected start did not extend the guard");
 
-        Settings.bar = ({ recordDir: "/tmp/lerp-privacy-rec" });
+        Settings.system = ({ recordDir: "/tmp/lerp-privacy-rec" });
         Hyprland.monitors = ({ values: [{ name: "DP-1" }] });
         Hyprland.focusedMonitor = ({ name: "DP-1" });
         PrivacyService.toggleRecording();
@@ -306,7 +307,7 @@ QtObject {
         eq(recorderStarts(), 0, "a guarded toggle started the recorder");
 
         PrivacyService.recGuardUntil = 0;
-        Settings.bar = ({ recordDir: "/tmp/lerp\ntest" });
+        Settings.system = ({ recordDir: "/tmp/lerp\ntest" });
         startRecording();
         eq(NotificationService.posts.length, 2, "a newline folder did not notify");
         eq(PrivacyService.recording, false, "a newline folder started a run");
@@ -316,7 +317,7 @@ QtObject {
            "the newline-folder body is wrong");
 
         PrivacyService.recGuardUntil = 0;
-        Settings.bar = ({ recordDir: "/tmp/lerp\u0000test" });
+        Settings.system = ({ recordDir: "/tmp/lerp\u0000test" });
         startRecording();
         eq(NotificationService.posts.length, 3, "a NUL folder did not notify");
         eq(PrivacyService.recording, false, "a NUL folder started a run");
@@ -325,7 +326,7 @@ QtObject {
            "Choose an absolute recording folder, or leave it empty for Videos.",
            "the NUL-folder body is wrong");
 
-        Settings.bar = null;
+        Settings.system = null;
         Quickshell.vars = ({ XDG_VIDEOS_DIR: "/tmp/videos-fallback", HOME: "/tmp/lerp-tester" });
         eq(PrivacyService.recordDirectory(), "/tmp/videos-fallback",
            "XDG_VIDEOS_DIR was not used when recordDir was missing");
@@ -345,13 +346,13 @@ QtObject {
             ["/", "/"]
         ];
         for (var i = 0; i < dirs.length; i++) {
-            Settings.bar = ({ recordDir: dirs[i][0] });
+            Settings.system = ({ recordDir: dirs[i][0] });
             eq(PrivacyService.recordDirectory(), dirs[i][1],
                "recordDirectory(" + JSON.stringify(dirs[i][0]) + ") is wrong");
         }
 
         base();
-        Settings.bar = ({ recordDir: "/tmp/lerp-privacy-rec" });
+        Settings.system = ({ recordDir: "/tmp/lerp-privacy-rec" });
         Hyprland.monitors = ({ values: [] });
         Hyprland.focusedMonitor = ({ name: "" });
         startRecording();
@@ -364,7 +365,7 @@ QtObject {
 
     function checkOutputs() {
         base();
-        Settings.bar = ({ recordAllOutputs: true });
+        Settings.system = ({ recordAllOutputs: true });
         Hyprland.monitors = ({ values: [
             { name: "DP-1" }, { name: "DP-1" }, { name: "DP-2" }
         ] });
@@ -373,11 +374,11 @@ QtObject {
         eq(PrivacyService.recordOutputs(), ["DP-1", "DP-2"],
            "all-outputs names were not ordered/deduplicated");
 
-        Settings.bar = ({ recordAllOutputs: false });
+        Settings.system = ({ recordAllOutputs: false });
         eq(PrivacyService.recordOutputs(), ["DP-2"],
            "focused-only outputs are wrong");
 
-        Settings.bar = ({ recordAllOutputs: true });
+        Settings.system = ({ recordAllOutputs: true });
         Hyprland.monitors = ({ values: [] });
         Hyprland.focusedMonitor = ({ name: "DP-2" });
         eq(PrivacyService.recordOutputs(), ["DP-2"],
@@ -385,7 +386,7 @@ QtObject {
         Hyprland.focusedMonitor = ({ name: "" });
         eq(PrivacyService.recordOutputs(), [], "no monitors/focus did not yield []");
 
-        Settings.bar = null;
+        Settings.system = null;
         eq(PrivacyService.recordAllOutputsSetting(), false,
            "missing Settings.bar did not default all-outputs false");
     }

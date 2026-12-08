@@ -36,7 +36,8 @@ Item {
     function json(value) { return JSON.stringify(value); }
 
     Component.onCompleted: {
-        var expectedOrder = ["appearance", "bar", "dock", "glass", "widgets", "tokens", "plugins", "titlebars"];
+        var expectedOrder = ["appearance", "bar", "dock", "glass", "widgets", "tokens", "plugins", "titlebars",
+            "input", "power", "notifications", "spotlight", "system"];
         var component = Qt.createComponent("../services/SettingsIpc.qml");
         check(component.status === Component.Ready, component.errorString());
         adapter = component.createObject(host, { dock: dockDouble });
