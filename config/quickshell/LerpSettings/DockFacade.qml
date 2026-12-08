@@ -227,11 +227,14 @@ QtObject {
     function routeNeedsDisplays(route) {
         return route === "displays" || route === "display-monitor" || route === "dock" || route === "dock-behavior";
     }
+    function routeNeedsPins(route) {
+        return route === "apps" || route === "dock-appearance";
+    }
     function syncRouteRefresh() {
         if (!facade.settingsOpen) return;
         if (facade.eagerRefresh || routeNeedsDisplays(facade.activeRoute))
             facade.refreshDisplays();
-        if (facade.eagerRefresh || facade.activeRoute === "apps")
+        if (facade.eagerRefresh || routeNeedsPins(facade.activeRoute))
             facade.refreshPins();
     }
 
@@ -250,7 +253,7 @@ QtObject {
         interval: 7000
         repeat: true
         running: facade.settingsOpen
-            && (facade.eagerRefresh || facade.routeNeedsDisplays(facade.activeRoute) || facade.activeRoute === "apps")
+            && (facade.eagerRefresh || facade.routeNeedsDisplays(facade.activeRoute) || facade.routeNeedsPins(facade.activeRoute))
         onTriggered: facade.syncRouteRefresh()
     }
     property Timer displayCountdown: Timer {

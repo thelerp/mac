@@ -78,7 +78,7 @@ PageBase {
                       : "VPN profiles | *.conf *.ovpn");
         var kfilter = kind === "openvpn" ? "*.ovpn"
                     : (kind === "wireguard" ? "*.conf" : "*.conf *.ovpn");
-        page.ctx.pickFile(I18n.tr("Import VPN configuration"), { zenity: filter, kdialog: kfilter }, function(filePath, err) {
+        if (!page.ctx.pickFile(I18n.tr("Import VPN configuration"), { zenity: filter, kdialog: kfilter }, function(filePath, err) {
             if (err === "nopicker") {
                 page.importing = false;
                 page.actionError = I18n.tr("No file picker is installed. Install zenity or kdialog to import a VPN configuration.");
@@ -91,7 +91,9 @@ PageBase {
             var t = kind || (/\.ovpn$/i.test(filePath) ? "openvpn" : "wireguard");
             importProc.command = ["nmcli", "connection", "import", "type", t, "file", filePath];
             importProc.running = true;
-        });
+        }, page)) {
+            page.importing = false;
+        }
     }
     function openDetails(profile) {
         page.selectedVpn = profile;

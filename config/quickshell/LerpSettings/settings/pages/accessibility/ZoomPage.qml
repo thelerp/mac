@@ -41,8 +41,8 @@ PageBase {
 
     function runAction(args) {
         page.actionError = "";
-        actProc.command = ["sh", page.hyprHelper].concat(args);
-        actProc.running = true;
+        var key = Array.isArray(args) && args.length > 0 ? String(args[0]) : "";
+        actProc.enqueue(["sh", page.hyprHelper].concat(args), key);
     }
 
     function applyZoom(v) {
@@ -72,14 +72,11 @@ PageBase {
         onExited: page.statusChecked = true
     }
 
-    Process {
+    QueuedProcess {
         id: actProc
-        command: []
-        stderr: StdioCollector {
-            onStreamFinished: {
-                var err = String(text || "").trim();
-                if (err !== "") page.actionError = err;
-            }
+        onFinished: (code, stdoutText, stderrText) => {
+            var err = String(stderrText || "").trim();
+            if (err !== "") page.actionError = err;
         }
     }
 

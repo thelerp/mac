@@ -44,8 +44,8 @@ PageBase {
     }
 
     function runHypr(args) {
-        hyprAct.command = ["sh", page.hyprHelper].concat(args);
-        hyprAct.running = true;
+        var key = Array.isArray(args) && args.length > 0 ? String(args[0]) : "";
+        hyprAct.enqueue(["sh", page.hyprHelper].concat(args), key);
     }
 
     function setInvert(on, mode) {
@@ -74,7 +74,7 @@ PageBase {
         onExited: page.statusChecked = true
     }
 
-    Process { id: hyprAct; command: [] }
+    QueuedProcess { id: hyprAct }
 
     Card {
         Field {

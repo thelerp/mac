@@ -26,6 +26,20 @@ PageBase {
     property string customName: ""
     property string customExec: ""
     property string actionError: ""
+    property bool rescanPending: false
+    property bool _destroyed: false
+
+    readonly property string desktopEntryHiddenAwk:
+        "BEGIN { in_entry = 0; seen_entry = 0; wrote_hidden = 0 } "
+        + "/^\\[Desktop Entry\\][[:space:]]*$/ { in_entry = 1; seen_entry = 1; print; next } "
+        + "in_entry && /^\\[/ { if (!wrote_hidden) { print \"Hidden=\" val; wrote_hidden = 1 } in_entry = 0; print; next } "
+        + "in_entry && /^Hidden=/ { if (!wrote_hidden) { print \"Hidden=\" val; wrote_hidden = 1 } next } "
+        + "in_entry && /^X-GNOME-Autostart-enabled=/ { print \"X-GNOME-Autostart-enabled=\" en; next } "
+        + "{ print } "
+        + "END { "
+        + "  if (in_entry && !wrote_hidden) print \"Hidden=\" val; "
+        + "  else if (!seen_entry) { print \"[Desktop Entry]\"; print \"Hidden=\" val } "
+        + "}"
 
     readonly property var filteredApps: {
         var q = page.appSearch.trim().toLowerCase();
@@ -40,56 +54,63 @@ PageBase {
         return out;
     }
 
+    function scheduleAutostartScan() {
+        if (page._destroyed) return;
+        if (autostartScan.running) page.rescanPending = true;
+        else autostartScan.running = true;
+    }
+
     function refresh() {
-        autostartScan.running = true;
-        bgScan.running = true;
+        page.scheduleAutostartScan();
+        if (!bgScan.running) bgScan.running = true;
     }
 
     function setAutostartEnabled(filePath, on) {
         page.actionError = "";
-        autostartMutate.command = ["sh", "-c",
-            "f=\"$1\"; val=\"$2\"; [ -f \"$f\" ] || exit 1; "
-            + "if grep -q '^Hidden=' \"$f\"; then sed -i \"s/^Hidden=.*/Hidden=$val/\" \"$f\"; "
-            + "else printf '\\nHidden=%s\\n' \"$val\" >> \"$f\"; fi; "
-            + "if grep -q '^X-GNOME-Autostart-enabled=' \"$f\"; then "
-            + "  en=$([ \"$val\" = true ] && echo false || echo true); "
-            + "  sed -i \"s/^X-GNOME-Autostart-enabled=.*/X-GNOME-Autostart-enabled=$en/\" \"$f\"; "
-            + "fi",
-            "_", filePath, on ? "false" : "true"];
-        autostartMutate.running = true;
+        var hiddenVal = on ? "false" : "true";
+        var gnomeVal = on ? "true" : "false";
+        autostartMutate.enqueue(["sh", "-c",
+            "f=\"$1\"; val=\"$2\"; en=\"$3\"; prog=\"$4\"; [ -f \"$f\" ] || exit 1; "
+            + "tmp=$(mktemp \"$(dirname \"$f\")/.autostart.XXXXXX\") || exit 1; "
+            + "trap 'rm -f \"$tmp\"' EXIT; "
+            + "awk -v val=\"$val\" -v en=\"$en\" \"$prog\" \"$f\" > \"$tmp\" && mv -f \"$tmp\" \"$f\"",
+            "_", filePath, hiddenVal, gnomeVal, page.desktopEntryHiddenAwk], "toggle:" + filePath);
     }
 
     function removeAutostart(filePath) {
         page.actionError = "";
-        autostartMutate.command = ["rm", "-f", "--", filePath];
-        autostartMutate.running = true;
+        autostartMutate.enqueue(["rm", "-f", "--", filePath]);
     }
 
     function addAutostartEntry() {
         page.actionError = "";
         if (page.selectedAppPath !== "") {
-            autostartMutate.command = ["sh", "-c",
+            autostartMutate.enqueue(["sh", "-c",
                 "dir=\"${XDG_CONFIG_HOME:-$HOME/.config}/autostart\"; mkdir -p \"$dir\"; "
-                + "base=$(basename \"$1\"); dst=\"$dir/$base\"; cp \"$1\" \"$dst\"; "
-                + "if grep -q '^Hidden=' \"$dst\"; then sed -i 's/^Hidden=.*/Hidden=false/' \"$dst\"; fi",
-                "_", page.selectedAppPath];
-            autostartMutate.running = true;
+                + "base=$(basename \"$1\"); dst=\"$dir/$base\"; prog=\"$2\"; "
+                + "tmp=$(mktemp \"$dir/.autostart.XXXXXX\") || exit 1; "
+                + "trap 'rm -f \"$tmp\"' EXIT; "
+                + "awk -v val=false -v en=true \"$prog\" \"$1\" > \"$tmp\" && mv -f \"$tmp\" \"$dst\"",
+                "_", page.selectedAppPath, page.desktopEntryHiddenAwk]);
         } else if (page.customName.trim() !== "" && page.customExec.trim() !== "") {
             var cleanName = page.customName.replace(/[\r\n\0]+/g, " ").trim();
             var cleanExec = page.customExec.replace(/[\r\n\0]+/g, " ").trim();
             if (cleanName === "" || cleanExec === "") return;
-            autostartMutate.command = ["sh", "-c",
+            autostartMutate.enqueue(["sh", "-c",
                 "dir=\"${XDG_CONFIG_HOME:-$HOME/.config}/autostart\"; mkdir -p \"$dir\"; "
                 + "slug=$(printf '%s' \"$1\" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-//; s/-$//'); "
                 + "[ -n \"$slug\" ] || slug=\"login-item\"; "
                 + "dst=\"$dir/lerp-$slug.desktop\"; "
                 + "printf '[Desktop Entry]\\nType=Application\\nName=%s\\nExec=%s\\nHidden=false\\n' \"$1\" \"$2\" > \"$dst\"",
-                "_", cleanName, cleanExec];
-            autostartMutate.running = true;
+                "_", cleanName, cleanExec]);
         }
     }
 
     Component.onCompleted: page.refresh()
+    Component.onDestruction: {
+        page._destroyed = true;
+        page.rescanPending = false;
+    }
 
     Process {
         id: autostartScan
@@ -102,19 +123,28 @@ PageBase {
             + "  gnome=$(sed -n '/^\\[Desktop Entry\\]/,/^\\[/{s/^X-GNOME-Autostart-enabled=//p}' \"$f\" | head -n1); "
             + "  en=1; [ \"$hidden\" = true ] && en=0; [ \"$gnome\" = false ] && en=0; "
             + "  [ -n \"$name\" ] || name=$(basename \"$f\" .desktop); "
-            + "  printf '%s|%s|%s|%s\\n' \"$f\" \"$name\" \"$exec_cmd\" \"$en\"; "
+            + "  printf '%s\\037%s\\037%s\\037%s\\n' \"$f\" \"$name\" \"$exec_cmd\" \"$en\"; "
             + "done"]
         stdout: StdioCollector {
             onStreamFinished: {
-                var lines = String(text || "").trim().split("\n");
+                var lines = String(text || "").replace(/\r/g, "").trim().split("\n");
                 var out = [];
                 for (var i = 0; i < lines.length; i++) {
                     if (lines[i] === "") continue;
-                    var p = lines[i].split("|");
+                    var p = lines[i].split("\x1f");
                     if (p.length < 4) continue;
                     out.push({ file: p[0], name: p[1], exec: p[2], enabled: p[3] === "1" });
                 }
                 page.autostartItems = out;
+            }
+        }
+        onExited: {
+            if (page.rescanPending && !page._destroyed) {
+                page.rescanPending = false;
+                Qt.callLater(function() {
+                    if (!page._destroyed && !autostartScan.running)
+                        autostartScan.running = true;
+                });
             }
         }
     }
@@ -156,14 +186,15 @@ PageBase {
         page.installedApps = out;
     }
 
-    Process {
+    QueuedProcess {
         id: autostartMutate
-        command: []
-        stderr: StdioCollector { onStreamFinished: if (String(text || "").trim() !== "") page.actionError = String(text || "").trim() }
-        onExited: (code, status) => {
-            if (code !== 0 && page.actionError === "") page.actionError = I18n.tr("Could not update login items.");
-            autostartScan.running = true;
+        onFinished: (code, stdoutText, stderrText) => {
+            var err = String(stderrText || "").trim();
+            if (err !== "") page.actionError = err;
+            else if (code !== 0 && page.actionError === "")
+                page.actionError = I18n.tr("Could not update login items.");
         }
+        onDrained: page.scheduleAutostartScan()
     }
 
     Section {

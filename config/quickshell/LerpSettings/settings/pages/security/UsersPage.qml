@@ -59,17 +59,17 @@ PageBase {
             if (filePath === "") return;
             picProc.command = ["sh", "-c",
                 "f=\"$1\"; tmp=\"$HOME/.face.tmp\"; rm -f \"$tmp\"; "
-                + "if command -v magick >/dev/null 2>&1; then magick \"$f\" -resize 512x512^ -gravity center -extent 512x512 \"$tmp\"; "
-                + "elif command -v convert >/dev/null 2>&1; then convert \"$f\" -resize 512x512^ -gravity center -extent 512x512 \"$tmp\"; "
-                + "elif command -v gm >/dev/null 2>&1; then gm convert \"$f\" -resize 512x512^ -gravity center -extent 512x512 \"$tmp\"; "
-                + "elif command -v ffmpeg >/dev/null 2>&1; then ffmpeg -y -loglevel error -i \"$f\" -vf \"scale=512:512:force_original_aspect_ratio=increase,crop=512:512\" \"$tmp\"; fi; "
+                + "if command -v magick >/dev/null 2>&1; then magick \"$f\" -resize 512x512^ -gravity center -extent 512x512 png:\"$tmp\"; "
+                + "elif command -v convert >/dev/null 2>&1; then convert \"$f\" -resize 512x512^ -gravity center -extent 512x512 png:\"$tmp\"; "
+                + "elif command -v gm >/dev/null 2>&1; then gm convert \"$f\" -resize 512x512^ -gravity center -extent 512x512 png:\"$tmp\"; "
+                + "elif command -v ffmpeg >/dev/null 2>&1; then ffmpeg -y -loglevel error -i \"$f\" -vf \"scale=512:512:force_original_aspect_ratio=increase,crop=512:512\" -frames:v 1 -f image2 -vcodec png \"$tmp\"; fi; "
                 + "if [ -s \"$tmp\" ]; then mv -f \"$tmp\" \"$HOME/.face\"; cp -f \"$HOME/.face\" \"$HOME/.face.icon\"; "
                 + "gdbus call --system --dest org.freedesktop.Accounts --object-path /org/freedesktop/Accounts/User$(id -u) "
                 + "--method org.freedesktop.Accounts.User.SetIconFile \"$HOME/.face.icon\" >/dev/null 2>&1 || true; "
                 + "echo ok; else rm -f \"$tmp\"; echo fail; fi",
                 "_", filePath];
             picProc.running = true;
-        });
+        }, page);
     }
 
     function openUserSheet(u) {

@@ -65,7 +65,11 @@ PageBase {
     }
     readonly property url fallbackWallUrl: Qt.resolvedUrl("../../../assets/liquid-glass-preview.jpg")
     readonly property url activeWallUrl: {
-        var wp = page.ctx && page.ctx.dock && page.ctx.dock.wallpaperPath ? String(page.ctx.dock.wallpaperPath) : "";
+        var wp = "";
+        if (page.ctx && page.ctx.bar && (page.ctx.bar.wallpaperPath || "") !== "")
+            wp = String(page.ctx.bar.wallpaperPath);
+        else if (page.ctx && page.ctx.dock && page.ctx.dock.wallpaperPath)
+            wp = String(page.ctx.dock.wallpaperPath);
         if (wp === "" || /\.(mp4|webm|mkv|mov)$/i.test(wp)) return fallbackWallUrl;
         return wp.indexOf("://") >= 0 ? wp : Paths.fileUrl(wp);
     }

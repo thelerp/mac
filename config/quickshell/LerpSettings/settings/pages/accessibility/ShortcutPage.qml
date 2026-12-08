@@ -42,14 +42,12 @@ PageBase {
         var next = page.enabledItems.filter(x => x !== id);
         if (on) next.push(id);
         page.enabledItems = next;
-        saveProc.command = ["sh", page.shortcutHelper, "set-items", next.join(",")];
-        saveProc.running = true;
+        saveProc.enqueue(["sh", page.shortcutHelper, "set-items", next.join(",")], "set-items");
     }
 
     function setSpeak(on) {
         page.speakMenu = on;
-        speakProc.command = ["sh", page.shortcutHelper, "set-speak", on ? "1" : "0"];
-        speakProc.running = true;
+        saveProc.enqueue(["sh", page.shortcutHelper, "set-speak", on ? "1" : "0"], "set-speak");
     }
 
     function parseStatus(raw) {
@@ -68,8 +66,7 @@ PageBase {
         stdout: StdioCollector { onStreamFinished: page.parseStatus(text) }
     }
 
-    Process { id: saveProc; command: [] }
-    Process { id: speakProc; command: [] }
+    QueuedProcess { id: saveProc }
 
     Card {
         Item {

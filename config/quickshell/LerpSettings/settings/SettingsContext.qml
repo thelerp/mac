@@ -60,17 +60,55 @@ QtObject {
     readonly property var titlebarKeys: _keyMap(ctx.store ? ctx.store.defaultsTitlebars() : null)
 
     property var _pickCallback: null
+    property QtObject pickOwner: null
+    property bool _pickHasOwner: false
+    property int _pickSerial: 0
+    property Connections _pickRouterConnections: Connections {
+        target: ctx.router
+        ignoreUnknownSignals: true
+        function onCurrentIdChanged() {
+            if (ctx._pickCallback !== null)
+                ctx.cancelPick();
+        }
+        function onActiveChanged() {
+            if (ctx.router && !ctx.router.active && ctx._pickCallback !== null)
+                ctx.cancelPick();
+        }
+    }
+    onPickOwnerChanged: {
+        if (ctx._pickHasOwner && ctx.pickOwner === null)
+            ctx.cancelPick();
+    }
+    Component.onDestruction: cancelPick()
+    function _finishPick(serial, rawText) {
+        if (serial !== _pickSerial || _pickCallback === null)
+            return;
+        var cb = _pickCallback;
+        var hadOwner = _pickHasOwner;
+        var ownerAlive = !hadOwner || pickOwner !== null;
+        _pickCallback = null;
+        _pickHasOwner = false;
+        pickOwner = null;
+        if (!ownerAlive || typeof cb !== "function")
+            return;
+        var raw = String(rawText || "").trim();
+        if (raw === "__NOPICKER__") cb("", "nopicker");
+        else if (raw === "" || raw === "__CANCEL__") cb("", "cancel");
+        else cb(raw, "");
+    }
     property Process _pickProc: Process {
         command: []
         stdout: StdioCollector {
-            onStreamFinished: {
-                var cb = ctx._pickCallback;
-                ctx._pickCallback = null;
-                if (typeof cb !== "function") return;
-                var raw = String(text || "").trim();
-                if (raw === "__NOPICKER__") cb("", "nopicker");
-                else if (raw === "" || raw === "__CANCEL__") cb("", "cancel");
-                else cb(raw, "");
+            onStreamFinished: ctx._finishPick(ctx._pickSerial, text)
+        }
+        onExited: {
+            var serial = ctx._pickSerial;
+            Qt.callLater(function () { ctx._finishPick(serial, "__CANCEL__"); });
+        }
+        onRunningChanged: {
+            if (!running && ctx._pickCallback !== null) {
+                var serial = ctx._pickSerial;
+                Qt.callLater(function () { ctx._finishPick(serial, "__CANCEL__"); });
             }
         }
     }
@@ -87,8 +125,27 @@ QtObject {
         return Helpers.formatDateTime(dt, use24h, showSeconds);
     }
 
-    function pickFile(title, filter, onPicked) {
+    function cancelPick() {
+        _pickSerial += 1;
+        _pickCallback = null;
+        _pickHasOwner = false;
+        pickOwner = null;
+        if (_pickProc.running)
+            _pickProc.running = false;
+    }
+
+    function pickFile(title, filter, onPicked, owner) {
         if (_pickProc.running) return false;
+        if (owner !== undefined && owner !== null) {
+            _pickHasOwner = false;
+            pickOwner = owner;
+            if (pickOwner === null) return false;
+            _pickHasOwner = true;
+        } else {
+            _pickHasOwner = false;
+            pickOwner = null;
+        }
+        _pickSerial += 1;
         _pickCallback = onPicked;
         _pickProc.command = Helpers.pickFileCommand(title, filter);
         _pickProc.running = true;

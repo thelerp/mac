@@ -50,13 +50,11 @@ PageBase {
 
     function toggleOrca(on) {
         page.screenReaderOn = on;
-        orcaProc.command = ["sh", page.speechHelper, "orca", on ? "1" : "0"];
-        orcaProc.running = true;
+        orcaProc.enqueue(["sh", page.speechHelper, "orca", on ? "1" : "0"], "orca");
     }
 
     function saveSpeech(key, val) {
-        saveProc.command = ["sh", page.speechHelper, "save", key, String(val)];
-        saveProc.running = true;
+        saveProc.enqueue(["sh", page.speechHelper, "save", key, String(val)], String(key));
     }
 
     function speak(mode) {
@@ -74,8 +72,8 @@ PageBase {
         onExited: page.statusChecked = true
     }
 
-    Process { id: orcaProc; command: [] }
-    Process { id: saveProc; command: [] }
+    QueuedProcess { id: orcaProc }
+    QueuedProcess { id: saveProc }
     Process {
         id: speakProc
         command: []

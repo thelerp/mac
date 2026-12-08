@@ -136,7 +136,7 @@ PageBase {
                 + 'printf "%s\\n" "$target"',
                 "_", dest, filePath];
             addPhotoProc.running = true;
-        });
+        }, page);
     }
     function applyFitMode(idx) {
         page.fitMode = idx;

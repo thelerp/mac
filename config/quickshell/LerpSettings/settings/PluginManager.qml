@@ -194,7 +194,12 @@ Column {
         id: verifyDelay
         interval: 250
         repeat: false
-        onTriggered: verifyProc.running = true
+        onTriggered: {
+            manager.shellRowsValid = false;
+            manager.shellRows = [];
+            manager.lastError = "";
+            verifyProc.running = true;
+        }
     }
 
     // Bounded verification loop until the shell registry reflects the change.
@@ -233,6 +238,8 @@ Column {
                 manager.verifyFailed(I18n.tr("The shell still reports an old plugin registry. Restart the desktop shell to finish the reload."));
                 return;
             }
+            manager.shellRowsValid = false;
+            manager.shellRows = [];
             verifyDelay.interval = Math.min(1000, verifyDelay.interval * 2);
             verifyDelay.restart();
         }

@@ -249,13 +249,13 @@ Item {
 
         facade.wifiJoin("Cafe");
         eq(json(Quickshell.calls[Quickshell.calls.length - 1]),
-           json(["qs", "-c", "Lerp", "ipc", "call", "live", "wifiJoin", "Cafe"]),
+           json(["qs", "-c", "Lerp", "ipc", "call", "live", "wifiJoin", "--", "Cafe"]),
            "facade wifiJoin did not delegate to the shell");
 
         // ── no direct config writes from either delegation ───────────
         eq(fakeStore.calls.length, 0, "facade wrote config for audio/network actions");
         eq(json(Quickshell.calls), json([["qs", "-c", "Lerp", "ipc", "call", "live",
-                                         "wifiJoin", "Cafe"]]),
+                                         "wifiJoin", "--", "Cafe"]]),
            "unexpected shell IPC from audio/network actions");
     }
 

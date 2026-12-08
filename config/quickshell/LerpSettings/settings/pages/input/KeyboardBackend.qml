@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell.Io
+import "../.."
 import LerpCore
 import LerpCore.I18n
 
@@ -121,9 +122,7 @@ QtObject {
     }
 
     function runShortcutAction(args) {
-        if (shortcutsActionProc.running) return;
-        shortcutsActionProc.command = ["sh", backend.shortcutsScript].concat(args);
-        shortcutsActionProc.running = true;
+        shortcutsActionProc.enqueue(["sh", backend.shortcutsScript].concat(args));
     }
 
     function updateShortcut(item, newChord, newEnabled) {
@@ -173,14 +172,12 @@ QtObject {
 
     function setKbdBrightness(pct) {
         backend.kbdBrightness = pct;
-        kbdBrightProc.command = ["sh", backend.inputScript, "kbd-backlight", String(pct)];
-        kbdBrightProc.running = true;
+        kbdBrightProc.enqueue(["sh", backend.inputScript, "kbd-backlight", String(pct)], "kbd-backlight");
     }
 
     function setKbNav(on) {
         backend.kbNav = on;
-        kbNavProc.command = ["sh", backend.inputScript, "set-kbnav", on ? "true" : "false"];
-        kbNavProc.running = true;
+        kbNavProc.enqueue(["sh", backend.inputScript, "set-kbnav", on ? "true" : "false"], "set-kbnav");
     }
 
     function syncModifierIndices() {
@@ -210,8 +207,7 @@ QtObject {
         if (joined === "") return;
         backend.kbLayoutRaw = joined;
         backend.actionError = "";
-        applyProc.command = ["sh", backend.inputScript, "set-layout", joined];
-        applyProc.running = true;
+        applyProc.enqueue(["sh", backend.inputScript, "set-layout", joined], "set-layout");
     }
 
     function applyModifiers() {
@@ -228,8 +224,7 @@ QtObject {
         var joined = kept.join(",");
         backend.kbOptionsRaw = joined;
         backend.actionError = "";
-        applyProc.command = ["sh", backend.inputScript, "set-options", joined];
-        applyProc.running = true;
+        applyProc.enqueue(["sh", backend.inputScript, "set-options", joined], "set-options");
     }
 
     Component.onCompleted: backend.refreshStatus()
@@ -264,15 +259,12 @@ QtObject {
         }
     }
 
-    property Process shortcutsActionProc: Process {
-        command: []
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    var list = JSON.parse(String(text || "[]"));
-                    if (Array.isArray(list)) backend.allShortcuts = list;
-                } catch (e) {}
-            }
+    property QueuedProcess shortcutsActionProc: QueuedProcess {
+        onFinished: (code, stdoutText, stderrText) => {
+            try {
+                var list = JSON.parse(String(stdoutText || "[]"));
+                if (Array.isArray(list)) backend.allShortcuts = list;
+            } catch (e) {}
         }
     }
 
@@ -288,21 +280,16 @@ QtObject {
         }
     }
 
-    property Process kbdBrightProc: Process { command: [] }
-    property Process kbNavProc: Process { command: [] }
+    property QueuedProcess kbdBrightProc: QueuedProcess {}
+    property QueuedProcess kbNavProc: QueuedProcess {}
 
-    property Process applyProc: Process {
-        command: []
-        stderr: StdioCollector {
-            onStreamFinished: {
-                var msg = String(text || "").trim();
-                if (msg !== "") backend.actionError = msg;
-            }
-        }
-        onExited: (code, status) => {
+    property QueuedProcess applyProc: QueuedProcess {
+        onFinished: (code, stdoutText, stderrText) => {
+            var msg = String(stderrText || "").trim();
+            if (msg !== "") backend.actionError = msg;
             if (code === 0) {
                 backend.actionError = "";
-                backend.refreshStatus();
+                if (!applyProc.pending) backend.refreshStatus();
             } else if (backend.actionError === "") {
                 backend.actionError = I18n.tr("Could not apply keyboard option (active compositor session required).");
             }

@@ -70,7 +70,7 @@ QtObject {
         _streamSeen = false;
         _finished = false;
 
-        writer.command = ["qs", "-c", "Lerp", "ipc", "call", "plugins", "set",
+        writer.command = ["qs", "-c", "Lerp", "ipc", "call", "plugins", "set", "--",
                           pluginId, item.key, String(item.value)];
         writer.running = true;
     }

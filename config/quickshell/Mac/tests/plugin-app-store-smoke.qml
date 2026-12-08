@@ -9,7 +9,7 @@ Item {
         id: next
         interval: 5
         onTriggered: {
-            check(store.writer.command.join(" ") === "qs -c Lerp ipc call plugins set example.plugin count 3",
+            check(store.writer.command.join(" ") === "qs -c Lerp ipc call plugins set -- example.plugin count 3",
                   "latest queued setting was not sent");
             console.log("plugin-app-store: ok");
             Qt.quit();

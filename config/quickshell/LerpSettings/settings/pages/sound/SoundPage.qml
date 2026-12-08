@@ -97,8 +97,7 @@ PageBase {
         var base = page.bar ? Math.max(0.05, Math.min(1, page.bar.volume)) : 0.5;
         var left = Math.round((clamped > 0 ? base * (1 - clamped) : base) * 100);
         var right = Math.round((clamped < 0 ? base * (1 + clamped) : base) * 100);
-        balanceProc.command = ["pactl", "set-sink-volume", "@DEFAULT_SINK@", left + "%", right + "%"];
-        balanceProc.running = true;
+        balanceProc.enqueue(["pactl", "set-sink-volume", "@DEFAULT_SINK@", left + "%", right + "%"], "balance");
     }
 
     function parseInfo(raw) {
@@ -132,9 +131,8 @@ PageBase {
         stdout: StdioCollector { onStreamFinished: page.parseInfo(text) }
     }
 
-    Process {
+    QueuedProcess {
         id: balanceProc
-        command: []
     }
 
     Section {

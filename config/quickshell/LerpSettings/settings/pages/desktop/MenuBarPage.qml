@@ -279,7 +279,7 @@ PageBase {
                         { zenity: "Images | *.png *.svg *.jpg *.jpeg *.webp", kdialog: "*.png *.svg *.jpg *.jpeg *.webp" },
                         function(path) {
                             if (path !== "" && page.ctx) page.ctx.setBar("barCustomLogoPath", path);
-                        })
+                        }, page)
                 }
                 Button {
                     anchors.verticalCenter: parent.verticalCenter
@@ -783,7 +783,7 @@ PageBase {
                         size: "small"
                         onClicked: if (page.ctx) page.ctx.pickFile(I18n.tr("Screenshot folder"), "directory", function(d) {
                             if (d !== "" && page.ctx) page.ctx.setSystem("screenshotDir", d);
-                        })
+                        }, page)
                     }
                 }
             }
@@ -853,7 +853,7 @@ PageBase {
                         size: "small"
                         onClicked: if (page.ctx) page.ctx.pickFile(I18n.tr("Recording folder"), "directory", function(d) {
                             if (d !== "" && page.ctx) page.ctx.setSystem("recordDir", d);
-                        })
+                        }, page)
                     }
                 }
             }

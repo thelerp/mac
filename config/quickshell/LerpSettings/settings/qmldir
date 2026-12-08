@@ -16,3 +16,4 @@ IpcWaiter 1.0 IpcWaiter.qml
 RoundedPreviewMask 1.0 RoundedPreviewMask.qml
 DisplayHero 1.0 DisplayHero.qml
 DisplayRevertBanner 1.0 DisplayRevertBanner.qml
+QueuedProcess 1.0 QueuedProcess.qml

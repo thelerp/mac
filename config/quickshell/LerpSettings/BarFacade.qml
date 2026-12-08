@@ -511,7 +511,7 @@ QtObject {
     function stopWifiScan() { if (facade._wifiLoaded) NetworkService.stopWifiScan(); }
     function toggleWifi() { facade._wifiLoaded = true; NetworkService.toggleWifi(); }
     function connectWifi(ssid, password) { facade._wifiLoaded = true; NetworkService.connectWifi(ssid, password); }
-    function wifiJoin(ssid) { liveCall(["wifiJoin", String(ssid)]); }
+    function wifiJoin(ssid) { liveCall(["wifiJoin", "--", String(ssid)]); }
 
     // Bluetooth (lazy-loaded via LerpCore.BluetoothService unless eagerBackends is enabled).
     readonly property var btAdapter: facade._btLoaded ? BluetoothService.adapter : null

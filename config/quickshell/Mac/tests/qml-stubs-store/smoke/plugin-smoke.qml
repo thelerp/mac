@@ -48,13 +48,13 @@ Item {
         return null;
     }
     function exactPlugin(id, key, value) {
-        return ["qs", "-c", "Lerp", "ipc", "call", "plugins", "set", id, key, String(value)];
+        return ["qs", "-c", "Lerp", "ipc", "call", "plugins", "set", "--", id, key, String(value)];
     }
     function processFor(id) {
         var procs = B5Procs.processes;
         for (var i = procs.length - 1; i >= 0; i--) {
             var command = procs[i].command;
-            if (command.length > 7 && command[5] === "plugins" && command[7] === id)
+            if (command.length > 8 && command[5] === "plugins" && command[8] === id)
                 return procs[i];
         }
         return null;
@@ -68,7 +68,7 @@ Item {
         var count = 0;
         for (var i = 0; i < starts.length; i++) {
             var command = starts[i].command;
-            if (command.length > 7 && command[5] === "plugins" && command[7] === id) count++;
+            if (command.length > 8 && command[5] === "plugins" && command[8] === id) count++;
         }
         return count;
     }
@@ -269,8 +269,9 @@ Item {
             eq(s.generation, 1, "an optimistic set did not bump generation once");
             argvEq(cmdFor("queue.plugin"), exactPlugin("queue.plugin", "a", 1),
                    "the plugin set argv is wrong");
-            eq(cmdFor("queue.plugin").length, 10, "plugins set must have 10 tokens");
+            eq(cmdFor("queue.plugin").length, 11, "plugins set must have 11 tokens");
             eq(cmdFor("queue.plugin")[6], "set", "the action word is not at index 6");
+            eq(cmdFor("queue.plugin")[7], "--", "the option terminator is not at index 7");
             s.set("a", 2);
             s.set("b", 3);
             s.set("a", 4);
@@ -426,13 +427,13 @@ Item {
             s.set("space", "a b");
             argvEq(cmdFor(s.pluginId), exactPlugin("stringify.plugin", "space", "a b"),
                    "a string with a space was split");
-            check(cmdFor(s.pluginId)[9] === "a b", "the string value is not one argv token");
+            check(cmdFor(s.pluginId)[10] === "a b", "the string value is not one argv token");
             finishStore(s, 0, "true");
         });
         step(function () {
             var s = make("com.example.demo", ({}));
             s.set("enabled", true);
-            eq(cmdFor(s.pluginId)[7], "com.example.demo",
+            eq(cmdFor(s.pluginId)[8], "com.example.demo",
                "the descriptor id was rewritten before the IPC call");
             argvEq(cmdFor(s.pluginId),
                    exactPlugin("com.example.demo", "enabled", true),
