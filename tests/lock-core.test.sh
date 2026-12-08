@@ -83,7 +83,7 @@ if (mode === 'settings') {
   process.stderr.write(r.stderr);
   process.exit(r.status === 0 ? 0 : 1);
 }
-for (const c of calls.filter(c => c.kind === 'detached' && c.argv[3] === mode)) {
+for (const c of calls.filter(c => (c.kind === 'detached' || c.kind === 'process') && c.argv[3] === mode)) {
   const r = run(c.argv);
   console.log('replay-status ' + r.status + ' ' + c.argv[5]);
 }
@@ -317,6 +317,17 @@ F_FOCUSED=null
 go primary-focus
 expect_sentinel present
 
+begin primary-unplug
+F_SCREENS='[{ name: "DP-1" }, { name: "DP-2" }]'
+F_FOCUSED='"DP-2"'
+go primary-unplug
+expect_sentinel present
+
+begin pam-timeout
+F_PAM='{ start: true, result: "hang" }'
+go pam-timeout
+expect_sentinel present
+
 # ── D3: runtime directory without a /tmp fallback ─────────────────────────
 # Each boot run replaces /run/user with a test path, so the real one is never read.
 d=$tmp/d3
@@ -394,6 +405,8 @@ if command -v jq >/dev/null 2>&1; then
   "bar": { "use24h": false, "uiScaleAuto": true, "uiScaleManual": 1 },
   "power": {
     "lockArtBackground": false,
+    "lockShowMedia": false,
+    "lockAllowControls": true,
     "lockClockFont": "serif",
     "lockClockWeight": 400,
     "lockClockMaterial": "solid",
@@ -413,6 +426,8 @@ JSON
     ck=$(printf '%s\n' "$out" | sed -n 10p)
     printf '%s' "$ck" | jq -e '.f == "serif" and .w == 400 and .m == "solid" and .d == "short" and .i == 0.25 and .c == "#112233"' >/dev/null \
         || fail "settingsScript (v1) lockClock JSON wrong: $ck"
+    [ "$(printf '%s\n' "$out" | sed -n 15p)" = "false" ] || fail "settingsScript (v1) lockShowMedia wrong"
+    [ "$(printf '%s\n' "$out" | sed -n 16p)" = "true" ] || fail "settingsScript (v1) lockAllowControls wrong"
 fi
 
 if [ "$failed" -ne 0 ]; then

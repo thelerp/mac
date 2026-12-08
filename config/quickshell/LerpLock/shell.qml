@@ -56,6 +56,9 @@ ShellRoot {
     property bool probeDone: false
     property bool lockSoundDone: false
     property var sentinelWritten: null
+    property var sentinelDesired: null
+    property bool quitAfterSentinel: false
+    property bool quitTimerElapsed: false
     property var nativeCaps: null
     property var nativeNet: null
 
@@ -119,7 +122,7 @@ ShellRoot {
         'printf "%s\\n%s\\n" "$wall" "$video"'
     ].join("\n")
 
-    // Prints the 14 lines expected by LockSettings.parseSettings, in order.
+    // Prints the 16 lines expected by LockSettings.parseSettings, in order.
     readonly property string settingsScript: [
         'cfg=$1; rt=$2; conf=$cfg/lerp/config.json',
         'name=$(getent passwd "$USER" 2>/dev/null | cut -d: -f5 | cut -d, -f1)',
@@ -153,14 +156,16 @@ ShellRoot {
         '     | with_entries(select(.value != null)) | tojson),',
         '    (if (.appearance.variant // "") == "" then "mac" else (.appearance.variant | tostring) end),',
         '    (if .bar.uiScaleAuto == false then "false" else "true" end),',
-        '    (if (.bar.uiScaleManual | type) == "number" then (.bar.uiScaleManual | tostring) else "1" end)',
+        '    (if (.bar.uiScaleManual | type) == "number" then (.bar.uiScaleManual | tostring) else "1" end),',
+        '    (if .power.lockShowMedia == false then "false" else "true" end),',
+        '    (if .power.lockAllowControls == true then "true" else "false" end)',
         '] | join("\\n")\' "$conf" 2>/dev/null) || conf_out=',
-        '[ -n "$conf_out" ] || conf_out=$(printf "true\\ntrue\\ntrue\\nauto\\n{}\\nmac\\ntrue\\n1")',
+        '[ -n "$conf_out" ] || conf_out=$(printf "true\\ntrue\\ntrue\\nauto\\n{}\\nmac\\ntrue\\n1\\ntrue\\nfalse")',
         'ui_snd=$(printf "%s\\n" "$conf_out" | sed -n "1p")',
         'if [ "$ui_snd" != false ] && { [ -z "$rt" ] || [ ! -e "$rt/lerp-gaming.state" ]; }; then printf "%s\\n" snd; else printf "%s\\n" -; fi',
         'printf "%s\\n" "$conf_out" | sed -n "2,6p"',
         'tok=$(jq -c . "$cfg/quickshell/Mac/variants/mac/tokens.json" 2>/dev/null); [ -n "$tok" ] && printf "%s\\n" "$tok" || printf "%s\\n" "{}"',
-        'printf "%s\\n" "$conf_out" | sed -n "7,8p"'
+        'printf "%s\\n" "$conf_out" | sed -n "7,10p"'
     ].join("\n")
 
     readonly property string capsScript: 'hyprctl devices -j 2>/dev/null | jq -r "[.keyboards[] | select(.main == true)][0].capsLock"'
@@ -191,6 +196,8 @@ ShellRoot {
         property bool use24h: true
         property var clockCfg: LockSettings.jsonObject(shell.clockText)
         property bool artBg: true
+        property bool showMedia: true
+        property bool allowControls: false
         property bool sounds: false
         property string npMode: shell.npMode
         property bool uiScaleAuto: true
@@ -199,6 +206,7 @@ ShellRoot {
         function poke() {
             engaged = true;
             engageTimer.restart();
+            shell.syncClock();
         }
 
         function failure(msg) {
@@ -208,14 +216,26 @@ ShellRoot {
             messageTimer.restart();
         }
 
+        function startPamAuth() {
+            if (!busy || unlocking) return;
+            pamTimeoutTimer.restart();
+            if (pam.start() === false) {
+                pamTimeoutTimer.stop();
+                busy = false;
+                failure("Couldn't start authentication");
+            }
+        }
+
         function submit() {
             if (busy || unlocking || pass === "") return;
             busy = true;
             message = "";
-            if (pam.start() === false) {
-                busy = false;
-                failure("Couldn't start authentication");
+            if (!shell.pamProbeDone) {
+                shell.pendingSubmit = true;
+                pamTimeoutTimer.restart();
+                return;
             }
+            startPamAuth();
         }
 
         function checkCaps() {
@@ -242,9 +262,41 @@ ShellRoot {
         return primary === "" || !screen || screen.name === primary;
     }
 
+    function hasScreen(name) {
+        if (!name) return false;
+        var list = Quickshell.screens;
+        if (!list) return false;
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] && list[i].name === name) return true;
+        }
+        return false;
+    }
+
     function pickPrimary() {
         var m = Hyprland.focusedMonitor;
-        if (primary === "" && m && m.name) primary = m.name;
+        if ((primary === "" || !hasScreen(primary)) && m && m.name) primary = m.name;
+    }
+
+    function ensurePrimary() {
+        if (primary === "" || hasScreen(primary)) return;
+        var m = Hyprland.focusedMonitor;
+        if (m && m.name && hasScreen(m.name)) {
+            primary = m.name;
+            return;
+        }
+        var list = Quickshell.screens;
+        primary = (list && list.length > 0 && list[0] && list[0].name) ? list[0].name : "";
+    }
+
+    property double lastClockMinute: Math.floor(Date.now() / 60000)
+
+    function syncClock() {
+        var nowMs = Date.now();
+        var curMin = Math.floor(nowMs / 60000);
+        if (curMin !== lastClockMinute) {
+            lastClockMinute = curMin;
+            lockState.now = new Date(nowMs);
+        }
     }
 
     function stateName() {
@@ -265,12 +317,21 @@ ShellRoot {
         syncSentinel();
     }
 
+    function startSentinelProc() {
+        if (sentinelProc.running || sentinelDesired === null) return;
+        var want = sentinelDesired;
+        sentinelDesired = null;
+        sentinelProc.command = ["sh", "-c", sentinelScript, "lerp-lock-sentinel", runtimeDir, want ? "on" : "off"];
+        sentinelProc.running = true;
+    }
+
     function syncSentinel() {
         if (!booted || preview || runtimeDir === "") return;
         var owed = LockState.sentinelOwed(requested, Date.now() - requestedAt, sessionLock.secure, everSecured);
         if (owed === sentinelWritten) return;
         sentinelWritten = owed;
-        Quickshell.execDetached(["sh", "-c", sentinelScript, "lerp-lock-sentinel", runtimeDir, owed ? "on" : "off"]);
+        sentinelDesired = owed;
+        startSentinelProc();
     }
 
     function playLockSound() {
@@ -291,6 +352,8 @@ ShellRoot {
             return;
         }
         requested = false;
+        quitAfterSentinel = true;
+        quitTimerElapsed = false;
         syncSentinel();
         quitTimer.restart();
     }
@@ -405,6 +468,8 @@ ShellRoot {
                 lockState.mediaSlot = s.mediaSlot;
                 lockState.sounds = s.sounds;
                 lockState.artBg = s.artBg;
+                lockState.showMedia = s.lockShowMedia;
+                lockState.allowControls = s.lockAllowControls;
                 lockState.use24h = s.use24h;
                 Qt.uiLanguage = s.uiLanguage;
                 if (!shell.clockOverride) lockState.clockCfg = s.clockCfg;
@@ -419,6 +484,19 @@ ShellRoot {
     }
 
     Process {
+        id: sentinelProc
+        onRunningChanged: {
+            if (running) return;
+            if (shell.sentinelDesired !== null) {
+                shell.startSentinelProc();
+            } else if (shell.quitAfterSentinel && shell.quitTimerElapsed) {
+                quitSafetyTimer.stop();
+                Qt.quit();
+            }
+        }
+    }
+
+    Process {
         id: capsProc
         command: ["sh", "-c", shell.capsScript, "lerp-lock-caps"]
         stdout: StdioCollector {
@@ -426,15 +504,13 @@ ShellRoot {
         }
     }
 
+    // Poll wall-clock minute boundary every second so suspend/resume clock jumps refresh promptly.
     Timer {
         id: clockTimer
-        interval: 60000 - (Date.now() % 60000)
+        interval: 1000
+        repeat: true
         running: true
-        onTriggered: {
-            lockState.now = new Date();
-            interval = 60000 - (Date.now() % 60000);
-            restart();
-        }
+        onTriggered: shell.syncClock()
     }
 
     Connections {
@@ -479,7 +555,19 @@ ShellRoot {
     }
 
     Timer { id: unlockTimer; interval: 430; onTriggered: shell.finishUnlock() }
-    Timer { id: quitTimer; interval: 150; onTriggered: Qt.quit() }
+    Timer {
+        id: quitTimer
+        interval: 150
+        onTriggered: {
+            shell.quitTimerElapsed = true;
+            if (shell.quitAfterSentinel && (sentinelProc.running || shell.sentinelDesired !== null)) {
+                quitSafetyTimer.restart();
+                return;
+            }
+            Qt.quit();
+        }
+    }
+    Timer { id: quitSafetyTimer; interval: 2000; onTriggered: Qt.quit() }
     Timer { id: messageTimer; interval: 3500; onTriggered: lockState.message = "" }
 
     Timer {
@@ -493,6 +581,11 @@ ShellRoot {
         function onFocusedMonitorChanged() { shell.pickPrimary(); }
     }
 
+    Connections {
+        target: Quickshell
+        function onScreensChanged() { shell.ensurePrimary(); }
+    }
+
     LockAppearance { id: appearance }
 
     SurfaceFonts {}
@@ -501,6 +594,25 @@ ShellRoot {
     // /etc/pam.d/hyprlock or with usr-merged /usr/lib/pam.d (e.g. openSUSE, Fedora).
     property string pamConfig: "login"
     property string pamDirectory: "/etc/pam.d"
+    property bool pamProbeDone: false
+    property bool pendingSubmit: false
+    property int pamTimeoutMs: 15000
+
+    function completePamProbe(text) {
+        if (pamProbeDone) return;
+        var line = (text || "").trim();
+        var tab = line.indexOf("\t");
+        if (tab > 0) {
+            pamDirectory = line.substring(0, tab);
+            pamConfig = line.substring(tab + 1);
+        }
+        pamProbeDone = true;
+        if (pendingSubmit) {
+            pendingSubmit = false;
+            lockState.startPamAuth();
+        }
+    }
+
     Process {
         id: pamProbe
         running: true
@@ -512,14 +624,22 @@ ShellRoot {
             "done; done"
         ]
         stdout: StdioCollector {
-            onStreamFinished: {
-                var line = text.trim();
-                var tab = line.indexOf("\t");
-                if (tab > 0) {
-                    shell.pamDirectory = line.substring(0, tab);
-                    shell.pamConfig = line.substring(tab + 1);
-                }
+            onStreamFinished: shell.completePamProbe(this.text)
+        }
+        onRunningChanged: if (!running && !shell.pamProbeDone) shell.completePamProbe("")
+    }
+
+    Timer {
+        id: pamTimeoutTimer
+        interval: shell.pamTimeoutMs
+        onTriggered: {
+            if (!lockState.busy || lockState.unlocking) return;
+            shell.pendingSubmit = false;
+            lockState.busy = false;
+            if (typeof pam.abort === "function") {
+                try { pam.abort(); } catch (e) {}
             }
+            lockState.failure("Authentication timed out — try again");
         }
     }
 
@@ -527,10 +647,19 @@ ShellRoot {
         id: pam
         config: shell.pamConfig
         configDirectory: shell.pamDirectory
-        onPamMessage: if (pam.responseRequired) pam.respond(lockState.pass)
+        onPamMessage: {
+            if (pam.responseRequired) {
+                var secret = lockState.pass;
+                lockState.pass = "";
+                pam.respond(secret);
+            }
+        }
         onCompleted: result => {
+            pamTimeoutTimer.stop();
+            if (!lockState.busy) return;
             lockState.busy = false;
             if (result === PamResult.Success) {
+                lockState.pass = "";
                 shell.beginUnlock();
             } else {
                 lockState.failure(result === PamResult.MaxTries
@@ -539,6 +668,8 @@ ShellRoot {
             }
         }
         onError: {
+            pamTimeoutTimer.stop();
+            if (!lockState.busy) return;
             lockState.busy = false;
             lockState.failure("Authentication error");
         }

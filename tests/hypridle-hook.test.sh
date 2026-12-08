@@ -76,7 +76,11 @@ EOF
 sh "$script"
 [ "$(grep -c 'lock-via-ipc.sh' "$conf")" -eq 1 ] \
     || { echo "env-form hook was duplicated" >&2; cat "$conf" >&2; exit 1; }
-grep -q 'lock-via-ipc.sh --wait' "$conf" \
-    || { echo "env-form hook did not gain --wait" >&2; cat "$conf" >&2; exit 1; }
+grep -q 'lock-via-ipc.sh" --wait' "$conf" \
+    || { echo "env-form hook did not gain --wait outside quotes" >&2; cat "$conf" >&2; exit 1; }
+quoted_before=$(cat "$conf")
+sh "$script"
+[ "$(cat "$conf")" = "$quoted_before" ] \
+    || { echo "env-form quoted hook was not idempotent" >&2; cat "$conf" >&2; exit 1; }
 
 echo "hypridle-hook: ok"

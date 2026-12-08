@@ -24,20 +24,44 @@ for arg in "$@"; do
     esac
 done
 
+json_lock_ready() {
+    if command -v jq >/dev/null 2>&1; then
+        printf '%s' "$1" | jq -e 'if has("rendered") then .rendered == true elif has("clientLocked") then .clientLocked == true else .locked == true end' >/dev/null 2>&1
+        return $?
+    fi
+    compact=$(printf '%s' "$1" | tr -d '[:space:]')
+    case "$compact" in
+        *'"rendered":true'*) return 0 ;;
+        *'"rendered":'*) return 1 ;;
+        *'"clientLocked":true'*) return 0 ;;
+        *'"clientLocked":'*) return 1 ;;
+        *'"locked":true'*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+compositor_lock_ready() {
+    lock_json=$(hyprctl -j locked 2>/dev/null) || lock_json=
+    case "$lock_json" in
+        *'{'*) json_lock_ready "$lock_json"; return $? ;;
+    esac
+    [ "$(hyprctl locked 2>/dev/null | head -n 1)" = true ]
+}
+
 # Prefer hyprlerp's compositor-owned private socketpair locker when supported.
 if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v hyprctl >/dev/null 2>&1; then
     comp_reply=$(hyprctl dispatch locksession 2>/dev/null | head -n 1) || comp_reply=
     if [ "$comp_reply" = ok ]; then
         if [ "$wait_for_lock" -eq 1 ]; then
             tries=0
-            while [ "$tries" -lt 60 ]; do
-                if [ "$(hyprctl locked 2>/dev/null | head -n 1)" = true ]; then
+            while [ "$tries" -lt 40 ]; do
+                if compositor_lock_ready; then
                     exit 0
                 fi
                 sleep 0.1
                 tries=$((tries + 1))
             done
-            printf 'Compositor did not report a locked session within 6 seconds.\n' >&2
+            printf 'Compositor did not report a rendered lock session within 4 seconds.\n' >&2
             exit 1
         fi
         exit 0
@@ -164,14 +188,18 @@ if [ "$status" -eq 124 ]; then
     exit 0
 fi
 
+lock_and_wait() {
+    send_lock || exit 1
+    if [ "$wait_for_lock" -eq 1 ]; then
+        wait_busy || exit 1
+    fi
+    exit 0
+}
+
 if [ "$status" -eq 0 ]; then
     [ "$state" != stopping ] || wait_out_stopping
     case $state in
-        ready)
-            send_lock || exit 1
-            if [ "$wait_for_lock" -eq 1 ]; then wait_busy; fi
-            exit 0
-            ;;
+        ready) lock_and_wait ;;
         busy) exit 0 ;;
     esac
 fi
@@ -181,7 +209,7 @@ tries=0
 while [ "$tries" -lt 60 ]; do
     read_state || break
     case $state in
-        ready) send_lock || exit 1; exit 0 ;;
+        ready) lock_and_wait ;;
         busy) exit 0 ;;
     esac
     sleep 0.1

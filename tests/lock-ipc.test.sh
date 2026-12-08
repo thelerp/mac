@@ -85,6 +85,20 @@ case "$*" in
     fi
     printf 'ok\n'
     ;;
+  "-j locked")
+    if [ "$mode" = json-rendered ]; then
+      n=$(cat "$HYPR_POLLS_FILE" 2>/dev/null || printf '0')
+      n=$((n + 1))
+      printf '%s\n' "$n" >"$HYPR_POLLS_FILE"
+      if [ "$n" -ge 2 ]; then
+        printf '{"locked": true, "clientLocked": true, "rendered": true}\n'
+      else
+        printf '{"locked": true, "clientLocked": true, "rendered": false}\n'
+      fi
+    elif [ "$mode" = json-client ]; then
+      printf '{"locked": true, "clientLocked": true}\n'
+    fi
+    ;;
   "locked")
     n=$(cat "$HYPR_POLLS_FILE" 2>/dev/null || printf '0')
     n=$((n + 1))
@@ -106,6 +120,15 @@ HYPRLAND_INSTANCE_SIGNATURE=test-sig sh "$helper" --wait
 grep -qx 'dispatch locksession' "$hypr_calls" || { echo "hyprlerp --wait did not dispatch locksession" >&2; exit 1; }
 grep -qx 'locked' "$hypr_calls" || { echo "hyprlerp --wait did not poll hyprctl locked" >&2; exit 1; }
 [ ! -s "$calls" ] || { echo "hyprlerp --wait unexpectedly called qs" >&2; exit 1; }
+
+: >"$calls"; : >"$hypr_calls"; printf '0\n' >"$hypr_polls"; printf 'json-rendered\n' >"$hypr_mode"
+HYPRLAND_INSTANCE_SIGNATURE=test-sig sh "$helper" --wait
+grep -qx -- '-j locked' "$hypr_calls" || { echo "hyprlerp --wait did not query hyprctl -j locked" >&2; exit 1; }
+[ "$(cat "$hypr_polls")" -eq 2 ] || { echo "hyprlerp --wait did not wait for rendered == true" >&2; exit 1; }
+
+: >"$calls"; : >"$hypr_calls"; printf 'json-client\n' >"$hypr_mode"
+HYPRLAND_INSTANCE_SIGNATURE=test-sig sh "$helper" --wait
+grep -qx -- '-j locked' "$hypr_calls" || { echo "hyprlerp --wait did not query hyprctl -j locked for clientLocked" >&2; exit 1; }
 
 : >"$calls"; : >"$hypr_calls"; printf 'reject\n' >"$hypr_mode"; printf 'ready\n' >"$state"
 HYPRLAND_INSTANCE_SIGNATURE=test-sig sh "$helper"

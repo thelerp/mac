@@ -64,7 +64,7 @@ Item {
 
     function sentinelCalls() {
         return Reg.calls.filter(function (c) {
-            return c.kind === "detached" && c.argv[3] === "lerp-lock-sentinel";
+            return (c.kind === "detached" || c.kind === "process") && c.argv[3] === "lerp-lock-sentinel";
         });
     }
 
@@ -138,7 +138,7 @@ Item {
                 driver.check("unlocking after success", s.unlocking === true);
                 driver.check("busy false after success", s.busy === false);
                 driver.check("unlock sound", driver.detachedWith("pw-play", "unlock.wav") === 1);
-                driver.check("typed password is not cleared on success", s.pass === "secret");
+                driver.check("typed password is cleared on success", s.pass === "");
             });
             driver.at(1120, function () {
                 driver.check("sentinel removed after the exit animation", driver.lastSentinelWant() === "off");
@@ -434,6 +434,41 @@ Item {
                 driver.check("focus change moves the primary", Reg.screens[0].isPrimary === false);
             });
             driver.endDriverQuits(400);
+        },
+
+        "primary-unplug": function () {
+            driver.at(150, function () {
+                driver.check("initial primary is DP-2", driver.shellRoot.primary === "DP-2", driver.shellRoot.primary);
+                driver.check("DP-1 is secondary while DP-2 is present", Reg.screens[0].isPrimary === false);
+            });
+            driver.at(200, function () {
+                Quickshell.screens = [{ name: "DP-1" }];
+            });
+            driver.at(250, function () {
+                driver.check("unplug re-elects surviving screen", driver.shellRoot.primary === "DP-1", driver.shellRoot.primary);
+                driver.check("DP-1 becomes primary after DP-2 unplug", Reg.screens[0].isPrimary === true);
+            });
+            driver.endDriverQuits(350);
+        },
+
+        "pam-timeout": function () {
+            driver.at(150, function () {
+                driver.shellRoot.pamTimeoutMs = 80;
+                Reg.session.secure = true;
+            });
+            driver.at(200, function () {
+                driver.st().pass = "secret";
+                driver.st().submit();
+            });
+            driver.at(380, function () {
+                var s = driver.st();
+                var aborted = Reg.calls.some(function (c) { return c.kind === "pam" && c.argv[0] === "abort"; });
+                driver.check("PAM timeout aborts stuck context", aborted);
+                driver.check("PAM timeout clears busy", s.busy === false);
+                driver.check("PAM timeout clears password", s.pass === "");
+                driver.check("PAM timeout shows message", s.message === "Authentication timed out — try again", s.message);
+            });
+            driver.endDriverQuits(450);
         }
     })
 

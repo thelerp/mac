@@ -51,6 +51,8 @@ function parseSettings(text) {
         variant: field(l, 10) || "mac",
         tokens: jsonObject(field(l, 11)),
         uiScaleAuto: field(l, 12) !== "false",
-        uiScaleManual: (isFinite(manualRaw) && manualRaw > 0) ? manualRaw : 1.0
+        uiScaleManual: (isFinite(manualRaw) && manualRaw > 0) ? manualRaw : 1.0,
+        lockShowMedia: field(l, 14) !== "false",
+        lockAllowControls: field(l, 15) === "true"
     };
 }

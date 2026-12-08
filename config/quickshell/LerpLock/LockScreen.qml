@@ -83,7 +83,7 @@ Item {
         Item {
             id: artBg
             anchors.fill: parent
-            opacity: ls.st.artBg ? ls.clamp01(ls.artT) : 0
+            opacity: ls.st.showMedia && ls.st.artBg ? ls.clamp01(ls.artT) : 0
             visible: opacity > 0.003
             Rectangle { anchors.fill: parent; color: "#0c0c10" }
 
@@ -213,7 +213,7 @@ Item {
             id: liveCard
             width: parent.width
             readonly property bool on: ls.liveKind !== ""
-            height: on ? (ls.liveKind === "ring" ? 110 : 76) * ls.u : 0
+            height: on ? (ls.liveKind === "ring" && ls.st.allowControls ? 110 : 76) * ls.u : 0
             opacity: on ? 1 : 0
             visible: opacity > 0.01
             Behavior on height { NumberAnimation { duration: 420; easing.type: Easing.OutQuint } }
@@ -255,19 +255,26 @@ Item {
                     font.features: { "tnum": 1 }
                 }
             }
-            // ringing: Stop / Snooze right here (Lerp does the stopping)
+            // ringing: Stop / Snooze only when lockAllowControls is explicitly enabled
             Row {
-                visible: ls.liveKind === "ring"
+                visible: ls.liveKind === "ring" && ls.st.allowControls
                 x: 16 * ls.u; anchors.bottom: parent.bottom; anchors.bottomMargin: 12 * ls.u
                 spacing: 8 * ls.u
                 Repeater {
-                    model: ls.liveKind === "ring" ? (ls.clockSt.ringing.kind === "timer" ? ["Stop"] : ["Snooze", "Stop"]) : []
+                    model: ls.liveKind === "ring" && ls.st.allowControls ? (ls.clockSt.ringing.kind === "timer" ? ["Stop"] : ["Snooze", "Stop"]) : []
                     delegate: Rectangle {
                         required property string modelData
                         width: (liveCard.width - 40 * ls.u) / (ls.clockSt.ringing.kind === "timer" ? 1 : 2); height: 30 * ls.u; radius: height / 2
                         color: modelData === "Stop" ? "#FF9F0A" : Qt.rgba(1, 1, 1, ringBtn.pressed ? 0.32 : 0.2)
                         Text { anchors.centerIn: parent; text: I18n.tr(parent.modelData); color: parent.modelData === "Stop" ? "black" : "white"; font.family: ls.fam; font.pixelSize: 13 * ls.u; font.weight: Font.DemiBold }
-                        MouseArea { id: ringBtn; anchors.fill: parent; onClicked: Quickshell.execDetached(["qs", "-c", "Lerp", "ipc", "call", "clock", parent.modelData === "Stop" ? "stop" : "snooze"]) }
+                        MouseArea {
+                            id: ringBtn
+                            anchors.fill: parent
+                            onClicked: {
+                                if (!ls.st.allowControls) { ls.askPassword(); return; }
+                                Quickshell.execDetached(["qs", "-c", "Lerp", "ipc", "call", "clock", parent.modelData === "Stop" ? "stop" : "snooze"]);
+                            }
+                        }
                     }
                 }
             }
@@ -301,7 +308,13 @@ Item {
                     id: flyOff
                     property real to: 0
                     NumberAnimation { target: nc; property: "dragX"; to: flyOff.to; duration: 260; easing.type: Easing.OutCubic }
-                    ScriptAction { script: { nc.gone = true; Quickshell.execDetached(["qs", "-c", "Lerp", "ipc", "call", "notifications", "dismiss", String(nc.nid)]); } }
+                    ScriptAction {
+                        script: {
+                            if (!ls.st.allowControls) return;
+                            nc.gone = true;
+                            Quickshell.execDetached(["qs", "-c", "Lerp", "ipc", "call", "notifications", "dismiss", String(nc.nid)]);
+                        }
+                    }
                 }
 
                 Glass { anchors.fill: parent; src: backdrop.glassTexture; frame: ls; cornerR: 20 * ls.u; thickness: 20; uiScale: ls.u; tint: 0.40; shadowAmt: 0.3 }
@@ -342,7 +355,7 @@ Item {
                     function sx(mouse) { return ncMa.mapToItem(ls, mouse.x, mouse.y).x; }
                     onPressed: mouse => { snapBack.stop(); pressSX = sx(mouse); lastSX = pressSX; startDX = nc.dragX; lastT = Date.now(); vx = 0; dragging = false; }
                     onPositionChanged: mouse => {
-                        if (!pressed) return;
+                        if (!pressed || !ls.st.allowControls) return;
                         var x = sx(mouse);
                         if (!dragging && Math.abs(x - pressSX) > 6 * ls.u) { dragging = true; ls.st.poke(); }
                         if (!dragging) return;
@@ -416,7 +429,7 @@ Item {
     }
 
     // Cover hand-over: two picture slots; a new cover loads into the back slot and burns over to it (burn.frag).
-    readonly property string coverUrl: media.pl && media.pl.trackArtUrl ? media.pl.trackArtUrl : ""
+    readonly property string coverUrl: ls.st.showMedia && media.pl && media.pl.trackArtUrl ? media.pl.trackArtUrl : ""
     property int coverIdx: 0
     property real coverProg: 1
     property real coverSeed: 0
@@ -461,7 +474,7 @@ Item {
         }
         return best;
     }
-    readonly property bool hasMedia: player !== null && player !== undefined && (player.trackTitle || "") !== ""
+    readonly property bool hasMedia: ls.st.showMedia && player !== null && player !== undefined && (player.trackTitle || "") !== ""
     // Expanded artwork mode (tap the cover to expand it above the bubble); npMode: "" | "art"
     readonly property bool artMode: ls.st.npMode === "art" && hasMedia && isPrimary && !leaving
     // 0 -> 1 spring; the cover, the bubble and the clock follow it, so they move as one
@@ -747,10 +760,11 @@ Item {
                 MouseArea {
                     id: barMa
                     anchors.fill: parent; anchors.margins: -8 * ls.u
-                    hoverEnabled: true
-                    enabled: media.pl !== null && media.pl.canSeek && scrub.len > 0
+                    hoverEnabled: ls.st.allowControls
+                    enabled: ls.st.allowControls && media.pl !== null && media.pl.canSeek && scrub.len > 0
                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onClicked: mouse => {
+                        if (!ls.st.allowControls) return;
                         var f = ls.clamp01((mouse.x - 8 * ls.u) / bar.width);
                         media.pl.position = f * scrub.len;
                         scrub.pos = f * scrub.len;
@@ -771,7 +785,7 @@ Item {
                     required property string modelData
                     readonly property bool big: modelData === "play"
                     width: (big ? 38 : 32) * ls.u; height: 34 * ls.u
-                    readonly property bool can: media.pl !== null && (modelData === "prev" ? media.pl.canGoPrevious
+                    readonly property bool can: ls.st.allowControls && media.pl !== null && (modelData === "prev" ? media.pl.canGoPrevious
                                                 : modelData === "next" ? media.pl.canGoNext : media.pl.canTogglePlaying)
                     opacity: can ? 1 : 0.35
                     // glass halo on hover
@@ -795,10 +809,11 @@ Item {
                     MouseArea {
                         id: tma
                         anchors.fill: parent; anchors.margins: -4 * ls.u
-                        hoverEnabled: true
+                        hoverEnabled: ls.st.allowControls
                         enabled: tb.can
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
+                            if (!ls.st.allowControls) return;
                             if (tb.modelData === "prev") media.pl.previous();
                             else if (tb.modelData === "next") media.pl.next();
                             else media.pl.togglePlaying();

@@ -28,8 +28,15 @@ Item {
         Reg.record("pam", ["respond"]);
     }
 
+    function abort() {
+        prompt.stop();
+        done.stop();
+        Reg.record("pam", ["abort"]);
+    }
+
     function finish() {
         var r = F.fixture.pam.result;
+        if (r === "hang") return;
         if (r === "error") pam.error(1);
         else if (r === "maxtries") pam.completed(3);
         else pam.completed(r === "success" ? 0 : 1);

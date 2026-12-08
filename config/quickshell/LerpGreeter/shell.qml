@@ -20,15 +20,37 @@ ShellRoot {
 
     GreeterBackend { id: backend }
 
+    function hasScreen(name) {
+        if (!name) return false;
+        var list = Quickshell.screens;
+        if (!list) return false;
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] && list[i].name === name) return true;
+        }
+        return false;
+    }
+
+    function ensurePrimary() {
+        if (shell.primaryScreenName === "" || hasScreen(shell.primaryScreenName)) return;
+        var list = Quickshell.screens;
+        shell.primaryScreenName = (list && list.length > 0 && list[0] && list[0].name) ? list[0].name : "";
+    }
+
     function isPrimaryScreen(screen) {
         if (!screen) return false;
-        if (shell.primaryScreenName !== "") return screen.name === shell.primaryScreenName;
+        if (shell.primaryScreenName !== "" && hasScreen(shell.primaryScreenName))
+            return screen.name === shell.primaryScreenName;
         return Quickshell.screens.length > 0 && Quickshell.screens[0].name === screen.name;
     }
 
     function focusScreen(screen) {
         if (screen && screen.name && screen.name !== shell.primaryScreenName)
             shell.primaryScreenName = screen.name;
+    }
+
+    Connections {
+        target: Quickshell
+        function onScreensChanged() { shell.ensurePrimary(); }
     }
 
     Variants {
