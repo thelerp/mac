@@ -119,7 +119,7 @@ PanelWindow {
                 opacity: status === Image.Ready ? 1.0 : 0.0
                 Behavior on opacity {
                     enabled: !Theme.reduceMotion
-                    NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic }
                 }
             }
 
@@ -315,7 +315,7 @@ PanelWindow {
                     height: 84
                     Behavior on width {
                         enabled: !Theme.reduceMotion
-                        NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
                     }
 
                     Rectangle {
@@ -456,7 +456,7 @@ PanelWindow {
                         scale: hovered ? 1.018 : 1.0
                         Behavior on scale {
                             enabled: !Theme.reduceMotion
-                            NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic }
                         }
 
                         // Analytical SDF drop shadow (single quad, zero FBOs or blur passes).
@@ -541,7 +541,7 @@ PanelWindow {
                             opacity: winItem.highlighted ? 1.0 : 0.0
                             Behavior on opacity {
                                 enabled: !Theme.reduceMotion
-                                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                                NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic }
                             }
 
                             Row {

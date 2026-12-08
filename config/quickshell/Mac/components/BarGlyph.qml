@@ -17,7 +17,7 @@ Canvas {
         "gamepad", "ethernet", "mouse", "phone",
         "play", "pause", "next", "prev", "note", "search", "cc",
         "volume", "bolt", "appstore", "folder", "layers", "clipboard", "smile", "doc", "link",
-        "photo", "return", "dots", "lock", "power", "restart", "logout", "contrast", "check",
+        "photo", "return", "dots", "lock", "shield", "power", "restart", "logout", "contrast", "check",
         "chevL", "chevR", "bell", "close", "gear",
         "m_about", "m_settings", "m_sleep", "m_restart", "m_power", "m_lock", "m_logout"
     ]
@@ -401,6 +401,19 @@ Canvas {
             ctx.arc(9.0, 5.8, 3.0, Math.PI, 0);
             ctx.lineTo(12.0, 8.2); ctx.stroke();
             dot(9.0, 11.8, 1.0);
+            return;
+        }
+        if (k === "shield") {
+            ctx.beginPath();
+            ctx.moveTo(9, 1.6);
+            ctx.bezierCurveTo(11, 3, 13.4, 3.6, 15.4, 3.8);
+            ctx.lineTo(15.4, 8.4);
+            ctx.bezierCurveTo(15.4, 12.4, 12.8, 15, 9, 16.6);
+            ctx.bezierCurveTo(5.2, 15, 2.6, 12.4, 2.6, 8.4);
+            ctx.lineTo(2.6, 3.8);
+            ctx.bezierCurveTo(4.6, 3.6, 7, 3, 9, 1.6);
+            ctx.closePath();
+            ctx.fill();
             return;
         }
         if (k === "power") { ring(9.0, 9.5, 5.5, -0.32 * Math.PI, 1.32 * Math.PI); seg(9.0, 2.5, 9.0, 8.5); return; }

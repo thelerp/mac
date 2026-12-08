@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import LerpCore
+import LerpSystem
 
 Scope {
     id: ctrl
@@ -12,6 +13,10 @@ Scope {
     property var winIdList: []
     property int winIdNext: 1
     property int windowTick: 0
+    property int _clickReqId: 0
+    property string _clickStep: ""
+    property string _clickAddr: ""
+    property var _clickTl: null
 
     Timer { id: youngWin; interval: 250; repeat: false; onTriggered: if (ctrl.host) ctrl.host.rebuild() }
     Timer { id: tickDebounce; interval: 120; repeat: false; onTriggered: ctrl.windowTick++ }
@@ -67,13 +72,102 @@ Scope {
         return out;
     }
 
+    function normalizeAddress(raw) {
+        var s = String(raw || "").trim().toLowerCase();
+        if (!s) return "";
+        return s.indexOf("0x") === 0 ? s : ("0x" + s);
+    }
+
+    function _dispatchFocus(addr) {
+        Hyprland.dispatch('hl.dsp.focus({ window = "address:' + addr + '" })');
+    }
+
+    function _dispatchMinimize(addr) {
+        Hyprland.dispatch('hl.dsp.window.minimize({ action = "set", window = "address:' + addr + '" })');
+    }
+
+    function _fallbackFocusOrToggle(tl, addr) {
+        var h = hyprFor(tl);
+        var minimized = h && (h.minimized === true || (h.lastIpcObject && h.lastIpcObject.minimized === true));
+        if (minimized) _dispatchFocus(addr);
+        else if (tl && tl.activated) _dispatchMinimize(addr);
+        else _dispatchFocus(addr);
+    }
+
     function focusOrToggleWindow(tl) {
         if (!tl) return;
-        var h = hyprFor(tl), addr = h && h.address ? String(h.address) : "";
-        if (addr) {
-            if (addr.indexOf("0x") !== 0) addr = "0x" + addr;
-            Quickshell.execDetached([Paths.bin("dock-app-click"), addr]);
-        } else if (tl.activate) tl.activate();
+        var h = hyprFor(tl), addr = normalizeAddress(h && h.address);
+        if (!addr) {
+            if (tl.activate) tl.activate();
+            return;
+        }
+        var sock = Hyprland.requestSocketPath;
+        if (!sock) {
+            _fallbackFocusOrToggle(tl, addr);
+            return;
+        }
+        if (_clickReqId > 0) HyprlandRequest.cancel(_clickReqId);
+        _clickStep = "clients";
+        _clickAddr = addr;
+        _clickTl = tl;
+        _clickReqId = HyprlandRequest.requestAsync(sock, "j/clients");
+    }
+
+    Connections {
+        target: HyprlandRequest
+        function onFinished(requestId, reply, ok) {
+            if (requestId !== ctrl._clickReqId) return;
+            var step = ctrl._clickStep;
+            var addr = ctrl._clickAddr;
+            var tl = ctrl._clickTl;
+            ctrl._clickReqId = 0;
+            ctrl._clickStep = "";
+            ctrl._clickAddr = "";
+            ctrl._clickTl = null;
+            if (!addr) return;
+            if (!ok) {
+                ctrl._fallbackFocusOrToggle(tl, addr);
+                return;
+            }
+            if (step === "clients") {
+                var minimized = false;
+                try {
+                    var clients = JSON.parse(reply);
+                    if (Array.isArray(clients)) {
+                        for (var i = 0; i < clients.length; i++) {
+                            var c = clients[i];
+                            if (c && ctrl.normalizeAddress(c.address) === addr) {
+                                minimized = c.minimized === true;
+                                break;
+                            }
+                        }
+                    }
+                } catch (e) {}
+                if (minimized) {
+                    ctrl._dispatchFocus(addr);
+                    return;
+                }
+                var sock = Hyprland.requestSocketPath;
+                if (!sock) {
+                    ctrl._fallbackFocusOrToggle(tl, addr);
+                    return;
+                }
+                ctrl._clickStep = "active";
+                ctrl._clickAddr = addr;
+                ctrl._clickTl = tl;
+                ctrl._clickReqId = HyprlandRequest.requestAsync(sock, "j/activewindow");
+                return;
+            }
+            if (step === "active") {
+                var activeAddr = "";
+                try {
+                    var active = JSON.parse(reply);
+                    if (active && active.address) activeAddr = ctrl.normalizeAddress(active.address);
+                } catch (e) {}
+                if (activeAddr === addr) ctrl._dispatchMinimize(addr);
+                else ctrl._dispatchFocus(addr);
+            }
+        }
     }
 
     function launchDesktopEntry(entry) {

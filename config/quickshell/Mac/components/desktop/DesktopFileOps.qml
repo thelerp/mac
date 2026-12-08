@@ -4,7 +4,6 @@ import Quickshell.Io
 import LerpCore
 import LerpFiles
 import ".."
-import "DesktopFormat.js" as DesktopFormat
 
 Scope {
     id: ops
@@ -76,11 +75,8 @@ Scope {
         var name = appIconNames[path];
         if (name === undefined) {
             name = desktopFiles.desktopIcon(path);
-            if (name !== "") {
-                var names = DesktopFormat.cloneObj(appIconNames);
-                names[path] = name;
-                appIconNames = names;
-            }
+            // Mutate in place to avoid triggering a binding loop on DesktopIcon.source.
+            if (name !== "") appIconNames[path] = name;
         }
         return Icons.src(name === "" || name === undefined ? "application-x-executable" : name, app.iconSize);
     }

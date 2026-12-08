@@ -2,6 +2,7 @@ import QtQuick
 import UI
 import Quickshell
 import LerpCore
+import SettingsCore
 import "components"
 import "components/dock"
 import Quickshell.Hyprland
@@ -62,7 +63,7 @@ Scope {
     readonly property bool previewHold: hub ? !!hub.previewHold : false
 
     function setAppearance(mode) { AppearanceService.setAppearance(mode); }
-    function setLook(k, v) { root[k] = v; var o = {}; o[k] = v; Settings.patch("bar", o); }
+    function setLook(k, v) { var o = {}; o[k] = v; Settings.patch("bar", o); }
 
     property string monitor: ""
     property int iconSize: 52
@@ -89,7 +90,7 @@ Scope {
 
     property string hideMode: "smart"
     property bool showTrash: true
-    property string fontFamily: "Inter"
+    readonly property string fontFamily: (Settings.bar && Settings.bar.fontFamily) || "Inter"
     readonly property string boldFontFamily: hub && hub.boldFontFamily ? hub.boldFontFamily : "Open Runde Semibold"
 
     function fontForWeight(weight, regularFamily) { return Theme.fontForWeight(weight, regularFamily); }
@@ -102,7 +103,7 @@ Scope {
     property bool windowCapture: true
     property int hideDelay: 450
 
-    property color accent: "#0A84FF"
+    readonly property color accent: (Settings.bar && Settings.bar.accent) || "#0A84FF"
     property bool iconTint: false
     property string iconTintColor: "#0a84ff"
     property real iconTintStrength: 1.0
@@ -197,17 +198,14 @@ Scope {
 
     function raiseWindow(tl) {
         if (!tl) return;
-        var h = hyprFor(tl), addr = h && h.address ? String(h.address) : "";
-        if (addr && h.minimized === true) {
-            if (addr.indexOf("0x") !== 0) addr = "0x" + addr;
-            Quickshell.execDetached([Paths.bin("dock-app-click"), addr]);
+        var h = hyprFor(tl), addr = h && h.address ? String(h.address).trim().toLowerCase() : "";
+        if (addr && addr.indexOf("0x") !== 0) addr = "0x" + addr;
+        if (addr && (h.minimized === true || (h.lastIpcObject && h.lastIpcObject.minimized === true))) {
+            Hyprland.dispatch('hl.dsp.focus({ window = "address:' + addr + '" })');
             return;
         }
         if (tl.activate) { tl.activate(); return; }
-        if (addr) {
-            if (addr.indexOf("0x") !== 0) addr = "0x" + addr;
-            Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.focus({ window = \"address:" + addr + "\" })"]);
-        }
+        if (addr) Hyprland.dispatch('hl.dsp.focus({ window = "address:' + addr + '" })');
     }
 
     function springApp(item, screenName) {
@@ -282,16 +280,56 @@ Scope {
         }
     }
 
+    readonly property var _dockKeys: [
+        "dockEnabled", "settingsEnabled", "desktopIcons", "desktopIconSize", "iconSize", "magnification",
+        "magnificationEnabled", "spacing", "margin", "cornerRadius", "hideMode", "hideDelay", "monitor",
+        "showTrash", "showLabels", "showIndicators", "bounceOnLaunch", "showThumbs", "windowCapture",
+        "iconTint", "iconTintColor", "iconTintStrength", "pinnedFolders"
+    ]
+    property var _storeSnapshot: ({})
+    property var _dirtyKeys: ({})
+    property bool _flushingDirty: false
+
+    function _serializeDockVal(v) {
+        return Array.isArray(v) ? JSON.stringify(v) : String(v);
+    }
+
+    function _captureSnapshot() {
+        var snap = ({});
+        for (var i = 0; i < _dockKeys.length; i++) {
+            var k = _dockKeys[i];
+            snap[k] = _serializeDockVal(root[k]);
+        }
+        _storeSnapshot = snap;
+    }
+
+    function _markDirtyFromLocal() {
+        if (!settingsReady || applyingStore) return;
+        var dirty = Object.assign({}, _dirtyKeys);
+        var any = false;
+        for (var i = 0; i < _dockKeys.length; i++) {
+            var k = _dockKeys[i];
+            if (_serializeDockVal(root[k]) !== _storeSnapshot[k]) {
+                dirty[k] = true;
+                any = true;
+            }
+        }
+        if (any) {
+            _dirtyKeys = dirty;
+            saveTimer.restart();
+        }
+    }
+
     readonly property string settingsSig: [
         dockEnabled, settingsEnabled, desktopIcons, desktopIconSize, iconSize, magnification, magnificationEnabled,
-        spacing, margin, cornerRadius, String(accent), fontFamily, hideMode, hideDelay, monitor, showTrash,
+        spacing, margin, cornerRadius, hideMode, hideDelay, monitor, showTrash,
         showLabels, showIndicators, bounceOnLaunch, showThumbs, windowCapture, iconTint, iconTintColor,
         iconTintStrength, JSON.stringify(pinnedFolders)
     ].join("|")
 
-    onSettingsSigChanged: if (settingsReady && !applyingStore) saveTimer.restart()
+    onSettingsSigChanged: _markDirtyFromLocal()
     onShowTrashChanged: { rebuild(); if (showTrash) trashCheck(); }
-    onPinnedFoldersChanged: { probePinnedPaths(); rebuild(); if (settingsReady && !applyingStore) saveTimer.restart(); }
+    onPinnedFoldersChanged: { probePinnedPaths(); rebuild(); _markDirtyFromLocal(); }
     onShowThumbsChanged: rebuild()
     onWindowCaptureChanged: rebuild()
 
@@ -299,29 +337,28 @@ Scope {
     property bool applyingStore: false
 
     function saveSettings() {
-        var o = {
-            dockEnabled: dockEnabled, settingsEnabled: settingsEnabled, desktopIcons: desktopIcons, desktopIconSize: desktopIconSize,
-            iconSize: iconSize, magnification: magnification, magnificationEnabled: magnificationEnabled, spacing: spacing,
-            margin: margin, cornerRadius: cornerRadius, accent: String(accent), fontFamily: fontFamily, hideMode: hideMode,
-            hideDelay: hideDelay, monitor: monitor, showTrash: showTrash, showLabels: showLabels, showIndicators: showIndicators,
-            bounceOnLaunch: bounceOnLaunch, showThumbs: showThumbs, windowCapture: windowCapture, iconTint: iconTint,
-            iconTintColor: iconTintColor, iconTintStrength: iconTintStrength, pinnedFolders: pinnedFolders
-        };
+        var keys = Object.keys(_dirtyKeys);
+        if (keys.length === 0) return;
+        var o = ({});
+        var snap = Object.assign({}, _storeSnapshot);
+        for (var i = 0; i < keys.length; i++) {
+            var k = keys[i];
+            o[k] = root[k];
+            snap[k] = _serializeDockVal(root[k]);
+        }
+        _dirtyKeys = ({});
+        _storeSnapshot = snap;
         Settings.patch("dock", o);
     }
 
     function applySettings(o) {
         if (!o || typeof o !== "object") return;
-        var keys = [
-            "dockEnabled", "settingsEnabled", "desktopIcons", "desktopIconSize", "iconSize", "magnification",
-            "magnificationEnabled", "spacing", "margin", "cornerRadius", "accent", "fontFamily", "hideMode",
-            "hideDelay", "monitor", "showTrash", "showLabels", "showIndicators", "bounceOnLaunch", "showThumbs",
-            "windowCapture", "iconTint", "iconTintColor", "iconTintStrength", "pinnedFolders"
-        ];
+        var keys = _dockKeys;
         for (var i = 0; i < keys.length; i++) {
             var k = keys[i];
             if (o[k] !== undefined) { try { root[k] = o[k]; } catch (err) {} }
         }
+        _captureSnapshot();
     }
 
     function applyGlass() {
@@ -334,23 +371,44 @@ Scope {
 
     function loadSettings() {
         if (!Settings.ready || root.settingsReady) return;
-        root.applyFromStore(); root.settingsReady = true;
+        root.applyFromStore(); root.applyGlass(); root.settingsReady = true;
         if (root.dockStyle !== "off") root.startGlass();
     }
 
     readonly property bool litePolicy: Settings.bar ? Settings.bar.profile === "lite" : false
     readonly property bool reduceMotionPolicy: Settings.bar ? Settings.bar.reduceMotion === true : false
     readonly property bool capturePolicy: !root.litePolicy && !(Settings.glass && Settings.glass.reduceTransparency === true)
+    onLitePolicyChanged: if (settingsReady) rebuild()
+    onCapturePolicyChanged: if (settingsReady) rebuild()
 
     function applyFromStore() {
-        root.applyingStore = true; root.applySettings(Settings.dock); root.applyGlass();
+        root.applyingStore = true; root.applySettings(Settings.dock);
         root.applyingStore = false; root.rebuild();
     }
 
     Connections {
-        target: Settings
-        function onGenerationChanged() {
-            if (!root.settingsReady) return; if (saveTimer.running) { saveTimer.stop(); root.saveSettings(); } root.applyFromStore();
+        target: SettingsStore
+        function onDockChanged() {
+            if (!root.settingsReady || root.applyingStore || root._flushingDirty) return;
+            if (saveTimer.running) {
+                saveTimer.stop();
+                root._flushingDirty = true;
+                root.saveSettings();
+                root._flushingDirty = false;
+            }
+            root.applyFromStore();
+        }
+        function onGlassChanged() {
+            if (!root.settingsReady) return;
+            root.applyGlass();
+        }
+    }
+
+    Connections {
+        target: GlassPolicy
+        function onModeChanged() {
+            if (!root.settingsReady) return;
+            root.applyGlass();
         }
     }
 

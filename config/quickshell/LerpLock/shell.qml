@@ -15,6 +15,7 @@ ShellRoot {
     id: shell
 
     readonly property bool debug: Quickshell.env("LERP_LOCK_DEBUG") === "1"
+    readonly property bool compositorAuth: Quickshell.env("LERP_LOCK_COMPOSITOR_AUTH") === "1"
     readonly property string homeDir: Quickshell.env("HOME") || ""
     readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || homeDir + "/.config"
     readonly property string dataHome: Quickshell.env("XDG_DATA_HOME") || homeDir + "/.local/share"
@@ -139,12 +140,16 @@ ShellRoot {
         'fi',
         'case $(jq -r .mediaSlot "$cfg/lerp/lock/settings.json" 2>/dev/null) in bottom) printf "%s\\n" bottom ;; *) printf "%s\\n" top ;; esac',
         'conf_out=$(jq -r \'[',
-        '    (if .bar.uiSounds == false then "false" else "true" end),',
-        '    (if .bar.lockArtBackground == null then "true" else (.bar.lockArtBackground | tostring) end),',
+        '    (if .system.uiSounds == false then "false" else "true" end),',
+        '    (if .power.lockArtBackground == false then "false" else "true" end),',
         '    (if .bar.use24h == null then "true" else (.bar.use24h | tostring) end),',
-        '    (if (.bar.language // "") == "" then "auto" else (.bar.language | tostring) end),',
-        '    ({f: .bar.lockClockFont, w: .bar.lockClockWeight, m: .bar.lockClockMaterial,',
-        '      d: .bar.lockClockDate, i: .bar.lockClockIntensity, c: .bar.lockClockTint}',
+        '    (if (.system.language // "") == "" then "auto" else (.system.language | tostring) end),',
+        '    ({f: .power.lockClockFont,',
+        '      w: .power.lockClockWeight,',
+        '      m: .power.lockClockMaterial,',
+        '      d: .power.lockClockDate,',
+        '      i: .power.lockClockIntensity,',
+        '      c: .power.lockClockTint}',
         '     | with_entries(select(.value != null)) | tojson),',
         '    (if (.appearance.variant // "") == "" then "mac" else (.appearance.variant | tostring) end),',
         '    (if .bar.uiScaleAuto == false then "false" else "true" end),',
@@ -296,8 +301,8 @@ ShellRoot {
         var lockOwed = (lines[1] || "").trim() === "1";
         if (runtimeDir === "") console.log("[lock] no safe runtime dir: crash recovery disabled");
         if (lockOwed && wantPreview) console.log("[lock] preview refused: a lock is already owed");
-        preview = wantPreview && !lockOwed;
-        daemon = wantDaemon && !lockOwed && !preview;
+        preview = !compositorAuth && wantPreview && !lockOwed;
+        daemon = !compositorAuth && wantDaemon && !lockOwed && !preview;
         ipcEnabled = !preview;
         booted = true;
         lockState.checkCaps();

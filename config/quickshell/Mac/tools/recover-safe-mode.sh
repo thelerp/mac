@@ -85,18 +85,6 @@ if [ ! -f "$target_cfg" ]; then
   exit 1
 fi
 
-data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
-plugin_so="$data_home/hyprdecor/hyprdecor.so"
-
-if ! hyprctl plugin list 2>/dev/null | grep -Fq "Plugin windows"; then
-  if [ -f "$plugin_so" ]; then
-    log "loading plugin $plugin_so"
-    hyprctl plugin load "$plugin_so" >/dev/null 2>&1 || log "warning: could not load $plugin_so"
-  else
-    log "warning: plugin not found at $plugin_so"
-  fi
-fi
-
 if ! hyprctl eval 'hl.config({ misc = { disable_autoreload = true } })' >/dev/null 2>&1; then
   log "warning: failed to disable autoreload via hyprctl eval"
 fi

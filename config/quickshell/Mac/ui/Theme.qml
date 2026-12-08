@@ -74,7 +74,7 @@ QtObject {
 
     property string trafficLights: "liquid"   // "liquid" | "flat"
 
-    // Matches the compositor window-plugin defaults (plugin:hyprdecor:*_close/_minimize/_zoom).
+    // Matches the compositor decoration:lerp_titlebars button defaults.
     readonly property var windowButtons: ({
         close: "#FF4D61", minimize: "#FFC72E", zoom: "#2AD845",
         inactive: highContrast

@@ -475,7 +475,7 @@ Rectangle {
                         x: isDragged ? trayRow.dragX : (slotIndex * trayRow.slotStride)
                         Behavior on x {
                             enabled: !tray.isDragged && !host.reduceMotion
-                            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
                         }
 
                         Accessible.role: Accessible.Button
@@ -494,7 +494,7 @@ Rectangle {
                             scale: tray.isDragged ? 1.08 : 1.0
                             Behavior on scale {
                                 enabled: !host.reduceMotion
-                                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                                NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic }
                             }
 
                             Rectangle {

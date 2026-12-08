@@ -24,6 +24,26 @@ for arg in "$@"; do
     esac
 done
 
+# Prefer hyprlerp's compositor-owned private socketpair locker when supported.
+if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v hyprctl >/dev/null 2>&1; then
+    comp_reply=$(hyprctl dispatch locksession 2>/dev/null | head -n 1) || comp_reply=
+    if [ "$comp_reply" = ok ]; then
+        if [ "$wait_for_lock" -eq 1 ]; then
+            tries=0
+            while [ "$tries" -lt 60 ]; do
+                if [ "$(hyprctl locked 2>/dev/null | head -n 1)" = true ]; then
+                    exit 0
+                fi
+                sleep 0.1
+                tries=$((tries + 1))
+            done
+            printf 'Compositor did not report a locked session within 6 seconds.\n' >&2
+            exit 1
+        fi
+        exit 0
+    fi
+fi
+
 case ${LERP_LOCK_IPC_TIMEOUT:-} in
     '' | *[!0-9]*) timeout=3 ;;
     *) timeout=$LERP_LOCK_IPC_TIMEOUT ;;

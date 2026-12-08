@@ -424,7 +424,7 @@ PanelWindow {
             y: targetY
             opacity: introSettled ? 1.0 : 0.0
             Behavior on y { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutQuint } }
-            Behavior on opacity { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutCubic } }
             Timer {
                 interval: 16
                 running: !dock.introSettled

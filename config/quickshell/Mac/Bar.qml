@@ -14,18 +14,21 @@ Scope {
     property var hub: null
     readonly property bool captureHeld: hub ? hub.barHold : false
     readonly property var cfg: Settings.bar || ({})
+    readonly property var powerCfg: Settings.power || ({})
+    readonly property var spotlightCfg: Settings.spotlight || ({})
+    readonly property var systemCfg: Settings.system || ({})
     readonly property var glassCfg: (Settings.glass && typeof Settings.glass === "object") ? Settings.glass : ({})
     readonly property bool settingsReady: Settings.ready
 
     readonly property bool barEnabled: cfg.barEnabled !== false
     readonly property string profile: cfg.profile || "full"
-    readonly property bool spotlightEnabled: cfg.spotlightEnabled !== false
-    readonly property bool spotlightApps: cfg.spotlightApps !== false
-    readonly property bool spotlightFiles: cfg.spotlightFiles !== false
-    readonly property bool spotlightCalc: cfg.spotlightCalc !== false
-    readonly property bool spotlightActions: cfg.spotlightActions !== false
-    readonly property bool spotlightWindows: cfg.spotlightWindows !== false
-    readonly property bool spotlightWeb: cfg.spotlightWeb !== false
+    readonly property bool spotlightEnabled: spotlightCfg.spotlightEnabled !== false
+    readonly property bool spotlightApps: spotlightCfg.spotlightApps !== false
+    readonly property bool spotlightFiles: spotlightCfg.spotlightFiles !== false
+    readonly property bool spotlightCalc: spotlightCfg.spotlightCalc !== false
+    readonly property bool spotlightActions: spotlightCfg.spotlightActions !== false
+    readonly property bool spotlightWindows: spotlightCfg.spotlightWindows !== false
+    readonly property bool spotlightWeb: spotlightCfg.spotlightWeb !== false
     readonly property bool reduceMotion: cfg.reduceMotion === true
     readonly property bool ccEnabled: cfg.ccEnabled !== false
     readonly property string ccStyle: cfg.ccStyle || "tiles"
@@ -39,8 +42,8 @@ Scope {
     readonly property bool barDarkAppearance: appearanceMode === "auto" ? darkMode : appearanceMode === "dark"
     readonly property bool panelDarkMode: darkMode
     readonly property bool panelTextWhite: darkMode
-    readonly property color accent: (Settings.dock && Settings.dock.accent) || cfg.accent || "#0A84FF"
-    readonly property string fontFamily: (Settings.dock && Settings.dock.fontFamily) || cfg.fontFamily || "Inter"
+    readonly property color accent: cfg.accent || "#0A84FF"
+    readonly property string fontFamily: cfg.fontFamily || "Inter"
     readonly property string boldFontFamily: hub && hub.boldFontFamily ? hub.boldFontFamily : "Open Runde Semibold"
     function fontForWeight(weight, regularFamily) { return Theme.fontForWeight(weight, regularFamily); }
 
@@ -90,15 +93,15 @@ Scope {
     Binding { target: ToneService; property: "glassClients"; value: root.glassClients }
     function measureBar() { ToneService.measureBar(); }
 
-    readonly property bool lockArtBackground: cfg.lockArtBackground !== false
-    readonly property string lockClockStyle: cfg.lockClockStyle || "glass"
-    readonly property string lockClockFont: cfg.lockClockFont || "rounded"
-    readonly property int lockClockWeight: cfg.lockClockWeight !== undefined ? cfg.lockClockWeight : 680
-    readonly property string lockClockMaterial: cfg.lockClockMaterial || "glass"
-    readonly property real lockClockIntensity: cfg.lockClockIntensity !== undefined ? cfg.lockClockIntensity : 0.6
-    readonly property string lockClockTint: cfg.lockClockTint || "#FFFFFF"
-    readonly property string lockClockDate: cfg.lockClockDate || "long"
-    readonly property bool uiSounds: cfg.uiSounds !== false
+    readonly property bool lockArtBackground: powerCfg.lockArtBackground !== false
+    readonly property string lockClockStyle: powerCfg.lockClockStyle || "glass"
+    readonly property string lockClockFont: powerCfg.lockClockFont || "rounded"
+    readonly property int lockClockWeight: powerCfg.lockClockWeight !== undefined ? powerCfg.lockClockWeight : 680
+    readonly property string lockClockMaterial: powerCfg.lockClockMaterial || "glass"
+    readonly property real lockClockIntensity: powerCfg.lockClockIntensity !== undefined ? powerCfg.lockClockIntensity : 0.6
+    readonly property string lockClockTint: powerCfg.lockClockTint || "#FFFFFF"
+    readonly property string lockClockDate: powerCfg.lockClockDate || "long"
+    readonly property bool uiSounds: systemCfg.uiSounds !== false
 
     readonly property bool gamingMode: GamingService.gamingMode
     readonly property bool gamingAuto: GamingService.gamingAuto
@@ -109,7 +112,7 @@ Scope {
     readonly property string barBackgroundMode: cfg.barBackgroundMode || "transparent"
     readonly property string wallpaperPath: WallpaperService.wallpaperPath
     readonly property bool use24h: cfg.use24h !== false
-    readonly property string language: cfg.language || "auto"
+    readonly property string language: systemCfg.language || "auto"
     onLanguageChanged: Qt.uiLanguage = language === "auto" ? "" : language
     readonly property bool showDate: cfg.showDate !== false
     readonly property bool showSeconds: cfg.showSeconds === true
@@ -117,27 +120,27 @@ Scope {
     readonly property bool showTray: cfg.showTray !== false
     readonly property bool showSearch: cfg.showSearch !== false
     readonly property bool weekStartsMonday: cfg.weekStartsMonday === true
-    readonly property string terminal: String(cfg.terminal || "kitty")
-    readonly property string launcher: cfg.launcher || ""
-    readonly property string filesCmd: cfg.filesCmd !== undefined ? cfg.filesCmd : "xdg-open \"$HOME\""
-    readonly property string clipboardCmd: cfg.clipboardCmd !== undefined ? cfg.clipboardCmd : "cliphist list | (fuzzel --dmenu || wofi --dmenu || rofi -dmenu) | cliphist decode | wl-copy"
-    readonly property var appUsage: cfg.appUsage || ({})
+    readonly property string terminal: String(systemCfg.terminal || "kitty")
+    readonly property string launcher: spotlightCfg.launcher || ""
+    readonly property string filesCmd: systemCfg.filesCmd !== undefined ? systemCfg.filesCmd : "xdg-open \"$HOME\""
+    readonly property string clipboardCmd: spotlightCfg.clipboardCmd !== undefined ? spotlightCfg.clipboardCmd : "cliphist list | (fuzzel --dmenu || wofi --dmenu || rofi -dmenu) | cliphist decode | wl-copy"
+    readonly property var appUsage: State.appUsage || ({})
     readonly property bool clipHistory: ClipboardService.clipHistory
     readonly property bool clipAutoPaste: ClipboardService.clipAutoPaste
     readonly property var emojiRecent: ClipboardService.emojiRecent
-    readonly property string screenshotDir: cfg.screenshotDir || ""
-    readonly property bool screenshotSave: cfg.screenshotSave !== false
-    readonly property bool screenshotClipboard: cfg.screenshotClipboard !== false
-    readonly property bool screenshotNotify: cfg.screenshotNotify !== false
-    readonly property int nightTemp: cfg.nightTemp !== undefined ? cfg.nightTemp : 4000
-    readonly property bool recordAudio: cfg.recordAudio === true
-    readonly property string recordDir: cfg.recordDir || ""
-    readonly property bool recordAllOutputs: cfg.recordAllOutputs === true
+    readonly property string screenshotDir: systemCfg.screenshotDir || ""
+    readonly property bool screenshotSave: systemCfg.screenshotSave !== false
+    readonly property bool screenshotClipboard: systemCfg.screenshotClipboard !== false
+    readonly property bool screenshotNotify: systemCfg.screenshotNotify !== false
+    readonly property int nightTemp: systemCfg.nightTemp !== undefined ? systemCfg.nightTemp : 4000
+    readonly property bool recordAudio: systemCfg.recordAudio === true
+    readonly property string recordDir: systemCfg.recordDir || ""
+    readonly property bool recordAllOutputs: systemCfg.recordAllOutputs === true
     readonly property bool autoContrast: cfg.autoContrast !== false
     readonly property bool highContrast: cfg.highContrast === true
-    readonly property int idleLockMinutes: cfg.idleLockMinutes !== undefined ? cfg.idleLockMinutes : 10
-    readonly property int idleBlankMinutes: cfg.idleBlankMinutes !== undefined ? cfg.idleBlankMinutes : 20
-    readonly property int idleSuspendMinutes: cfg.idleSuspendMinutes !== undefined ? cfg.idleSuspendMinutes : 0
+    readonly property int idleLockMinutes: powerCfg.idleLockMinutes !== undefined ? powerCfg.idleLockMinutes : 10
+    readonly property int idleBlankMinutes: powerCfg.idleBlankMinutes !== undefined ? powerCfg.idleBlankMinutes : 20
+    readonly property int idleSuspendMinutes: powerCfg.idleSuspendMinutes !== undefined ? powerCfg.idleSuspendMinutes : 0
 
     property int spotRequest: 0
     property string spotWant: "home"
@@ -559,6 +562,8 @@ Scope {
     readonly property var kbLayouts: KeyboardLayoutService.layouts
     readonly property int kbIndex: KeyboardLayoutService.index
     readonly property string keyboardLayout: KeyboardLayoutService.label
+    readonly property bool capsLock: KeyboardLayoutService.capsLock
+    readonly property bool capsLockAvailable: KeyboardLayoutService.capsLockAvailable
     function switchKeyboardLayout(i) { KeyboardLayoutService.switchTo(i); }
     function cycleKeyboardLayout(step) { KeyboardLayoutService.cycle(step); }
     Binding { target: ImeService; property: "enabled"; value: root.barEnabled }
@@ -1030,6 +1035,13 @@ Scope {
                 });
             }
             return JSON.stringify(out);
+        }
+    }
+
+    IpcHandler {
+        target: "state"
+        function clearAppUsage(): void {
+            State.set("appUsage", ({}));
         }
     }
 }

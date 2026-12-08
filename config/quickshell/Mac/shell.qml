@@ -101,7 +101,7 @@ ShellRoot {
     PluginControlTiles { id: pluginControlTiles }
     PluginService { id: pluginServices }
     PluginIpc { id: pluginIpc }
-    PluginTheme { id: pluginTheme }
+    PluginTheme { id: pluginTheme; themeTarget: Theme }
     Idle { id: idle }
 
     TitleBars { id: titleBars }
