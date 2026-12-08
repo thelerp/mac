@@ -1,10 +1,8 @@
 import QtQuick
 import UI
-import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
-import LerpCore
 import LerpCore.I18n
+import LerpSystem
 
 PageBase {
     id: page
@@ -12,9 +10,9 @@ PageBase {
     description: I18n.tr("Computer name, local hostname and network sharing services.")
     helpUrl: "https://wiki.archlinux.org/title/OpenSSH"
 
-    readonly property string sharingScript: Paths.asset("sharing-info.sh")
-
     property bool systemdOk: false
+    property bool busy: false
+    property string pendingOp: ""
     property string prettyHost: ""
     property string staticHost: ""
     property string userName: ""
@@ -31,71 +29,67 @@ PageBase {
     property string draftPretty: ""
     property string draftStatic: ""
 
-    function refresh() { sharingQuery.running = true; }
+    function refresh() {
+        var info = SystemdBridge.sharingInfo();
+        page.systemdOk = info.systemdOk === true;
+        page.prettyHost = info.prettyHostname || info.pretty || "";
+        page.staticHost = info.staticHostname || info.hostname || "";
+        page.userName = info.user || "";
+        page.localIp = info.ip || "";
+        page.sshInstalled = info.sshInstalled === true;
+        page.sshActive = info.sshActive === true;
+        page.sshUnit = info.sshUnit || "";
+        page.smbInstalled = info.smbInstalled === true;
+        page.smbActive = info.smbActive === true;
+        page.smbUnit = info.smbUnit || "";
+        page.mdnsActive = info.mdnsActive === true;
+    }
 
     function toggleService(which, on) {
         var unit = which === "ssh" ? page.sshUnit : page.smbUnit;
-        if (!page.systemdOk || unit === "") return;
+        if (!page.systemdOk || page.busy || unit === "") return;
         page.shareError = "";
-        svcProc.command = ["pkexec", "systemctl", on ? "enable" : "disable", "--now", unit];
-        svcProc.running = true;
+        page.busy = true;
+        page.pendingOp = "setUnitEnabled";
+        SystemdBridge.setUnitEnabled(unit, on, true);
     }
 
     function applyHostname() {
-        if (!page.systemdOk) return;
+        if (!page.systemdOk || page.busy) return;
         var st = page.draftStatic.trim().replace(/[^A-Za-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
         var pr = page.draftPretty.trim();
         if (st === "" && pr === "") return;
         page.shareError = "";
-        hostProc.command = ["pkexec", "sh", "-c",
-            "if [ -n \"$1\" ]; then hostnamectl set-hostname --static -- \"$1\" || exit 1; fi; "
-            + "if [ -n \"$2\" ]; then hostnamectl set-hostname --pretty -- \"$2\" || exit 1; fi",
-            "_", st, pr];
-        hostProc.running = true;
-    }
-
-    function parseSharing(text) {
-        var kv = Helpers.parseKeyValues(text);
-        if ("systemd_ok" in kv) page.systemdOk = kv.systemd_ok === "1";
-        if ("pretty" in kv) page.prettyHost = kv.pretty;
-        if ("hostname" in kv) page.staticHost = kv.hostname;
-        if ("user" in kv) page.userName = kv.user;
-        if ("ip" in kv) page.localIp = kv.ip;
-        if ("ssh_installed" in kv) page.sshInstalled = kv.ssh_installed === "1";
-        if ("ssh_active" in kv) page.sshActive = kv.ssh_active === "1";
-        if ("ssh_unit" in kv) page.sshUnit = kv.ssh_unit;
-        if ("smb_installed" in kv) page.smbInstalled = kv.smb_installed === "1";
-        if ("smb_active" in kv) page.smbActive = kv.smb_active === "1";
-        if ("smb_unit" in kv) page.smbUnit = kv.smb_unit;
-        if ("mdns_active" in kv) page.mdnsActive = kv.mdns_active === "1";
+        page.busy = true;
+        page.pendingOp = "setHostname";
+        SystemdBridge.setHostname(st, pr);
     }
 
     Component.onCompleted: page.refresh()
 
-    Process {
-        id: sharingQuery
-        command: ["sh", page.sharingScript]
-        stdout: StdioCollector { onStreamFinished: page.parseSharing(text) }
-    }
-
-    Process {
-        id: svcProc
-        command: []
-        stderr: StdioCollector { onStreamFinished: if (String(text || "").trim() !== "") page.shareError = String(text || "").trim() }
-        onExited: (code, status) => {
-            if (code !== 0 && page.shareError === "")
-                page.shareError = I18n.tr("Could not change the service state.");
+    Connections {
+        target: SystemdBridge
+        function onHostnameChanged() {
             page.refresh();
         }
-    }
-
-    Process {
-        id: hostProc
-        command: []
-        stderr: StdioCollector { onStreamFinished: if (String(text || "").trim() !== "") page.shareError = String(text || "").trim() }
-        onExited: (code, status) => {
-            if (code !== 0 && page.shareError === "")
-                page.shareError = I18n.tr("Could not update the hostname.");
+        function onUnitChanged(unit) {
+            if (!unit || unit === "" || unit === page.sshUnit || unit === page.smbUnit || unit === "avahi-daemon.service")
+                page.refresh();
+        }
+        function onOperationFinished(op, ok, error) {
+            if (op !== "setUnitEnabled" && op !== "setHostname") return;
+            if (!page.busy || (page.pendingOp !== "" && page.pendingOp !== op)) return;
+            page.busy = false;
+            page.pendingOp = "";
+            if (ok) {
+                page.shareError = "";
+            } else {
+                page.shareError = (error && error !== "")
+                    ? error
+                    : (op === "setHostname"
+                       ? I18n.tr("Could not update the hostname.")
+                       : I18n.tr("Could not change the service state."));
+            }
             page.refresh();
         }
     }
@@ -115,7 +109,7 @@ PageBase {
                 wg: "share"
                 c1: Theme.colors.ctrlSel; c2: Theme.colors.surfaceHigh
             }
-            enabled: page.sshInstalled && page.systemdOk
+            enabled: page.sshInstalled && page.systemdOk && !page.busy
             Row {
                 spacing: 8
                 Toggle {
@@ -146,7 +140,7 @@ PageBase {
                 wg: "storage"
                 c1: Theme.colors.ctrlSel; c2: Theme.colors.surfaceHigh
             }
-            enabled: page.smbInstalled && page.systemdOk
+            enabled: page.smbInstalled && page.systemdOk && !page.busy
             Toggle {
                 checked: page.smbActive
                 onToggled: v => page.toggleService("smb", v)
@@ -174,7 +168,7 @@ PageBase {
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Button {
-                    enabled: page.systemdOk
+                    enabled: page.systemdOk && !page.busy
                     text: I18n.tr("Edit\u2026")
                     onClicked: {
                         page.draftPretty = page.prettyHost;

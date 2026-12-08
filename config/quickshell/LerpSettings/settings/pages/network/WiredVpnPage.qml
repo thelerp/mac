@@ -7,6 +7,7 @@ import "../.."
 import "../../PageHelpers.js" as Helpers
 import LerpCore
 import LerpCore.I18n
+import LerpSystem
 
 PageBase {
     id: page
@@ -35,7 +36,6 @@ PageBase {
     readonly property var bar: ctx ? ctx.bar : null
     readonly property var networkDevices: Networking.devices ? Networking.devices.values : []
     readonly property string fwScript: Paths.asset("firewall-ctl.sh")
-    readonly property string ctlScript: Paths.asset("network-ctl.sh")
 
     property int wiredRevision: 0
     property var addresses: ({})
@@ -43,6 +43,7 @@ PageBase {
     property bool fwActive: false
     property var nmServices: []
     property string actionError: ""
+    property var _pendingOps: ({})
 
     property var selectedService: null
     property bool confirmDeleteService: false
@@ -63,6 +64,7 @@ PageBase {
             out.push({
                 name: d.network ? d.network.name : I18n.tr("Ethernet"),
                 con: d.network ? d.network.name : "",
+                uuid: "",
                 dev: d.name,
                 type: "802-3-ethernet",
                 wg: "ethernet",
@@ -86,6 +88,7 @@ PageBase {
         for (var j = 0; j < nmServices.length; j++) {
             var s = nmServices[j];
             if (byCon[s.name]) {
+                byCon[s.name].uuid = s.uuid || "";
                 byCon[s.name].mac = s.mac;
                 byCon[s.name].metric = s.metric;
                 continue;
@@ -95,6 +98,7 @@ PageBase {
             out.push({
                 name: s.name,
                 con: s.name,
+                uuid: s.uuid || "",
                 dev: s.dev === "--" ? "" : s.dev,
                 type: s.type,
                 wg: isVirt ? "bolt" : (s.type === "bluetooth" ? "bluetooth" : "ethernet"),
@@ -125,12 +129,44 @@ PageBase {
         function onValuesChanged() { page.wiredRevision++; page.refreshAddresses(); }
     }
 
+    function trackOp(op) {
+        var next = Object.assign({}, page._pendingOps);
+        next[op] = (next[op] || 0) + 1;
+        page._pendingOps = next;
+    }
+    function consumeOp(op) {
+        if (!page._pendingOps[op]) return false;
+        var next = Object.assign({}, page._pendingOps);
+        if (next[op] <= 1) delete next[op];
+        else next[op] = next[op] - 1;
+        page._pendingOps = next;
+        return true;
+    }
+    function loadServices() {
+        var raw = NetworkBridge.services() || [];
+        var rows = [];
+        for (var i = 0; i < raw.length; i++) {
+            var s = raw[i];
+            if (!s || s.type === "802-11-wireless") continue;
+            rows.push({
+                name: String(s.name || ""),
+                uuid: String(s.uuid || ""),
+                type: String(s.type || ""),
+                active: s.active === true,
+                dev: String(s.device || ""),
+                ip: String(s.ip || ""),
+                mac: String(s.mac || ""),
+                metric: s.metric !== undefined ? s.metric : -1
+            });
+        }
+        page.nmServices = rows;
+    }
     function refreshAddresses() { if (!ipProc.running) ipProc.running = true; }
     function refresh() {
         page.actionError = "";
         refreshAddresses();
         if (!fwProc.running) fwProc.running = true;
-        if (!svcProc.running) svcProc.running = true;
+        page.loadServices();
     }
     function openServiceSheet(svc) {
         page.selectedService = svc;
@@ -138,19 +174,19 @@ PageBase {
         serviceSheet.open();
     }
     function toggleSelectedService() {
-        if (!page.selectedService || page.selectedService.con === "" || opProc.running) return;
+        if (!page.selectedService || page.selectedService.con === "") return;
         page.actionError = "";
-        opProc.command = ["sh", page.ctlScript, "service-toggle",
-                          page.selectedService.con, page.selectedService.up ? "down" : "up"];
-        opProc.running = true;
+        page.trackOp("activateConnection");
+        NetworkBridge.activateConnection(page.selectedService.uuid || page.selectedService.con,
+                                         !page.selectedService.up);
         serviceSheet.close();
     }
     function deleteSelectedService() {
-        if (!page.selectedService || page.selectedService.con === "" || opProc.running) return;
+        if (!page.selectedService || page.selectedService.con === "") return;
         if (!page.confirmDeleteService) { page.confirmDeleteService = true; return; }
         page.actionError = "";
-        opProc.command = ["sh", page.ctlScript, "service-delete", page.selectedService.con];
-        opProc.running = true;
+        page.trackOp("deleteConnection");
+        NetworkBridge.deleteConnection(page.selectedService.uuid || page.selectedService.con);
         serviceSheet.close();
     }
     function openAddService(defaultType) {
@@ -163,10 +199,11 @@ PageBase {
         var types = ["ethernet", "bridge", "bond", "vlan"];
         var t = types[page.addTypeIndex] || "ethernet";
         var n = page.addName.trim();
-        if (n === "" || opProc.running) return;
+        var iface = page.addIfname.trim();
+        if (n === "" || (t === "vlan" && iface === "")) return;
         page.actionError = "";
-        opProc.command = ["sh", page.ctlScript, "service-add", t, n, page.addIfname.trim()];
-        opProc.running = true;
+        page.trackOp("addService");
+        NetworkBridge.addService(t, n, iface);
     }
     function openOrderSheet() {
         var list = [];
@@ -188,10 +225,10 @@ PageBase {
         page.orderList = next;
     }
     function commitOrder() {
-        if (page.orderList.length === 0 || opProc.running) return;
+        if (page.orderList.length === 0) return;
         page.actionError = "";
-        opProc.command = ["sh", page.ctlScript, "service-order"].concat(page.orderList);
-        opProc.running = true;
+        page.trackOp("setServiceOrder");
+        NetworkBridge.setServiceOrder(page.orderList);
     }
     function handleMenu(idx) {
         if (idx === 0) page.openAddService(0);
@@ -229,35 +266,20 @@ PageBase {
             }
         }
     }
-    Process {
-        id: svcProc
-        command: ["sh", page.ctlScript, "services"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var kv = Helpers.parseKeyValues(text, ["svc"]);
-                var rows = [];
-                for (var i = 0; i < kv.svc.length; i++) {
-                    var p = kv.svc[i].split("\t");
-                    if (p.length >= 7) {
-                        rows.push({
-                            name: p[0], type: p[1], active: p[2] === "yes",
-                            dev: p[3], ip: p[4], mac: p[5], metric: p[6]
-                        });
-                    }
-                }
-                page.nmServices = rows;
-            }
+    Connections {
+        target: NetworkBridge
+        function onNetworkChanged() {
+            page.loadServices();
+            page.refreshAddresses();
         }
-    }
-    Process {
-        id: opProc
-        stderr: StdioCollector { id: opErr }
-        onExited: code => {
-            if (code !== 0) {
-                var detail = String(opErr.text || "").replace(/\s+/g, " ").trim();
+        function onOperationFinished(op, ok, error) {
+            if (!page.consumeOp(op)) return;
+            if (!ok) {
+                var detail = String(error || "").replace(/\s+/g, " ").trim();
                 page.actionError = detail !== "" ? detail : I18n.tr("The network service operation failed.");
             }
-            page.refresh();
+            page.loadServices();
+            page.refreshAddresses();
         }
     }
 
@@ -416,7 +438,7 @@ PageBase {
         title: I18n.tr("Add Service")
         primaryText: I18n.tr("Create")
         secondaryText: I18n.tr("Cancel")
-        primaryEnabled: page.addName.trim() !== ""
+        primaryEnabled: page.addName.trim() !== "" && (page.addTypeIndex !== 3 || page.addIfname.trim() !== "")
         sheetWidth: 420
         onAccepted: page.commitAddService()
 
@@ -440,10 +462,10 @@ PageBase {
                 }
             }
             Field {
-                title: I18n.tr("Device (optional)")
+                title: page.addTypeIndex === 3 ? I18n.tr("Parent interface (required)") : I18n.tr("Device (optional)")
                 TextField {
                     width: 210
-                    placeholder: "eth0 / br0"
+                    placeholder: page.addTypeIndex === 3 ? "eth0" : "eth0 / br0"
                     text: page.addIfname
                     onTextChanged: if (focused) page.addIfname = text
                 }
@@ -473,8 +495,9 @@ PageBase {
                         text: I18n.tr("Remove")
                         onClicked: {
                             virtualSheet.close();
-                            opProc.command = ["sh", page.ctlScript, "service-delete", modelData.con];
-                            opProc.running = true;
+                            page.actionError = "";
+                            page.trackOp("deleteConnection");
+                            NetworkBridge.deleteConnection(modelData.uuid || modelData.con);
                         }
                     }
                 }

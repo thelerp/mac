@@ -1,9 +1,9 @@
 import QtQuick
 import UI
-import Quickshell.Io
 import "../.."
 import "../../PageHelpers.js" as Helpers
 import LerpCore.I18n
+import LerpSystem
 
 PageBase {
     id: page
@@ -28,33 +28,24 @@ PageBase {
         page.previewTime = Helpers.formatTime(d, page.use24h, false);
     }
 
+    function refreshLocale() {
+        var st = SystemdBridge.localeStatus();
+        page.systemLocale = st.lang || "";
+        page.localeSource = st.source === "locale1"
+            ? I18n.tr("System locale (systemd-localed)")
+            : I18n.tr("Read from /etc/locale.conf and environment");
+    }
+
     Component.onCompleted: {
         page.updatePreview();
-        localeProc.running = true;
+        page.refreshLocale();
     }
     onUse24hChanged: page.updatePreview()
 
-    Process {
-        id: localeProc
-        command: ["sh", "-c",
-            "if out=$(localectl status 2>/dev/null); then "
-            + "  l=$(printf '%s\\n' \"$out\" | sed -n 's/.*LANG=\\([^ ]*\\).*/\\1/p' | head -n1); "
-            + "  printf 'src=localectl\\nlang=%s\\n' \"$l\"; "
-            + "else "
-            + "  l=$(sed -n 's/^LANG=\\(.*\\)/\\1/p' /etc/locale.conf 2>/dev/null | tr -d '\"' | head -n1); "
-            + "  [ -n \"$l\" ] || l=\"${LANG:-C}\"; "
-            + "  printf 'src=env\\nlang=%s\\n' \"$l\"; "
-            + "fi"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var kv = Helpers.parseKeyValues(text);
-                if ("lang" in kv) page.systemLocale = kv.lang;
-                if ("src" in kv) {
-                    page.localeSource = kv.src === "localectl"
-                        ? I18n.tr("System locale (localectl)")
-                        : I18n.tr("Read from /etc/locale.conf and environment");
-                }
-            }
+    Connections {
+        target: SystemdBridge
+        function onLocaleChanged() {
+            page.refreshLocale();
         }
     }
 

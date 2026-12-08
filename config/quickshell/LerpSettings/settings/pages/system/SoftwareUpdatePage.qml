@@ -5,6 +5,7 @@ import "../.."
 import "../../PageHelpers.js" as Helpers
 import LerpCore
 import LerpCore.I18n
+import LerpSystem
 
 PageBase {
     id: page
@@ -31,6 +32,8 @@ PageBase {
     property bool systemdOk: false
     property string autoUnit: ""
     property bool autoEnabled: false
+    property bool autoBusy: false
+    property bool autoWanted: false
     property string autoError: ""
     property string lastChecked: ""
 
@@ -89,12 +92,18 @@ PageBase {
         );
     }
 
-    function toggleAutoTimer(on) {
+    function refreshAutoTimer() {
         if (!page.systemdOk || page.autoUnit === "") return;
+        var st = SystemdBridge.unitStatus(page.autoUnit);
+        page.autoEnabled = st.enabled === true;
+    }
+
+    function toggleAutoTimer(on) {
+        if (!page.systemdOk || page.autoBusy || page.autoUnit === "") return;
         page.autoError = "";
-        autoSet.wanted = on;
-        autoSet.command = ["pkexec", "systemctl", on ? "enable" : "disable", "--now", page.autoUnit];
-        autoSet.running = true;
+        page.autoWanted = on;
+        page.autoBusy = true;
+        SystemdBridge.setUnitEnabled(page.autoUnit, on, true);
     }
 
     function parseUpdateInfo(text) {
@@ -112,6 +121,7 @@ PageBase {
         if ("systemd_ok" in kv) page.systemdOk = kv.systemd_ok === "1";
         if ("auto_unit" in kv) page.autoUnit = kv.auto_unit;
         if ("auto_enabled" in kv) page.autoEnabled = kv.auto_enabled === "1";
+        if (page.systemdOk && page.autoUnit !== "") SystemdBridge.subscribe();
         page.pkgItems = kv.pkg_item.map(function(v) {
             var p = v.split("|");
             return { name: p[0] || "", detail: p[1] || "" };
@@ -154,18 +164,24 @@ PageBase {
         onExited: (code, status) => { page.desktopChecking = false; }
     }
 
-    Process {
-        id: autoSet
-        property bool wanted: false
-        command: []
-        stderr: StdioCollector { onStreamFinished: if (String(text || "").trim() !== "") page.autoError = String(text || "").trim() }
-        onExited: (code, status) => {
-            if (code === 0) {
-                page.autoEnabled = autoSet.wanted;
+    Connections {
+        target: SystemdBridge
+        function onUnitChanged(unit) {
+            if (page.systemdOk && page.autoUnit !== "" && (!unit || unit === "" || unit === page.autoUnit))
+                page.refreshAutoTimer();
+        }
+        function onOperationFinished(op, ok, error) {
+            if (op !== "setUnitEnabled" || !page.autoBusy) return;
+            page.autoBusy = false;
+            if (ok) {
+                page.autoEnabled = page.autoWanted;
                 page.autoError = "";
-            } else if (page.autoError === "") {
-                page.autoError = I18n.tr("Could not change the automatic update timer.");
+            } else {
+                page.autoError = (error && error !== "")
+                    ? error
+                    : I18n.tr("Could not change the automatic update timer.");
             }
+            page.refreshAutoTimer();
         }
     }
 
@@ -344,6 +360,7 @@ PageBase {
         Card {
             Field {
                 visible: page.systemdOk && page.autoUnit !== ""
+                enabled: !page.autoBusy
                 title: I18n.tr("Check for updates in the background")
                 subtitle: page.autoError !== "" ? page.autoError : page.autoUnit
                 Toggle {

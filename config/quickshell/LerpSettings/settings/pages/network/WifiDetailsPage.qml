@@ -1,9 +1,8 @@
 import QtQuick
 import UI
-import Quickshell.Io
 import "../.."
-import LerpCore
 import LerpCore.I18n
+import LerpSystem
 
 PageBase {
     id: page
@@ -12,7 +11,7 @@ PageBase {
 
     readonly property string ssid: routeProps && routeProps.ssid !== undefined
                                    ? String(routeProps.ssid) : ""
-    readonly property string ctlScript: Paths.asset("network-ctl.sh")
+    readonly property string uuid: page.value("uuid")
 
     property int tab: 0
     property var details: ({})
@@ -21,9 +20,12 @@ PageBase {
     property bool forgetting: false
     property bool dirty: false
     property bool saving: false
+    property var _pendingOps: ({})
 
     property bool autoConnect: true
     property int privateMacIndex: 0       // 0 Off (permanent), 1 Fixed (stable), 2 Rotating (random)
+    property bool privateMacDirty: false
+    property string clonedMacRaw: ""
     property bool lowDataMode: false
     property int ipv4MethodIndex: 0       // 0 auto, 1 manual, 2 link-local, 3 disabled
     property string ipv4AddressInput: ""
@@ -34,6 +36,7 @@ PageBase {
     property var dnsList: []
     property bool dnsCustom: false
     property var searchDomains: []
+    property bool searchDomainsCustom: false
     property bool proxyAutoDiscovery: false
     property bool proxyPacEnabled: false
     property string proxyPacUrl: ""
@@ -47,16 +50,17 @@ PageBase {
     property bool gsettingsProxy: false
     property bool mtuManual: false
     property int mtuValue: 1500
+    property string mtuInput: "1500"
 
     property string addKind: "dns"
     property string addDraft: ""
 
-    readonly property bool isConnected: page.value("device") !== ""
+    readonly property bool isConnected: (page.details && page.details.active === true) || page.value("device") !== ""
     readonly property string ipv4Display: {
-        var live = page.value("live_ipv4");
+        var live = page.value("liveIpv4");
         if (live !== "") return live;
-        var list = page.listValue("IP4.ADDRESS");
-        return list !== "" ? list.split(",")[0].split("/")[0].trim() : "";
+        var list = page.listArray("ip4Addresses");
+        return list.length > 0 ? list[0].split("/")[0].trim() : "";
     }
     readonly property string securityLabel: {
         var sec = page.value("security");
@@ -67,40 +71,54 @@ PageBase {
         return sec.toUpperCase();
     }
 
+    function trackOp(op) {
+        var next = Object.assign({}, page._pendingOps);
+        next[op] = (next[op] || 0) + 1;
+        page._pendingOps = next;
+    }
+    function consumeOp(op) {
+        if (!page._pendingOps[op]) return false;
+        var next = Object.assign({}, page._pendingOps);
+        if (next[op] <= 1) delete next[op];
+        else next[op] = next[op] - 1;
+        page._pendingOps = next;
+        return true;
+    }
     function value(name) {
         var v = page.details[name];
         return (v === undefined || v === null || v === "") ? "" : String(v);
     }
-    // nmcli repeats list keys as IP4.ADDRESS[1], IP4.ADDRESS[2]…; join them.
-    function listArray(prefix) {
+    function listArray(name) {
+        var raw = page.details ? page.details[name] : null;
         var out = [];
-        for (var k in page.details) {
-            if (k === prefix || k.indexOf(prefix + "[") === 0) {
-                var v = String(page.details[k] || "").trim();
+        if (raw && typeof raw === "object" && typeof raw.length === "number") {
+            for (var i = 0; i < raw.length; i++) {
+                var v = String(raw[i] || "").trim();
                 if (v !== "" && out.indexOf(v) < 0) out.push(v);
             }
+        } else if (raw !== undefined && raw !== null) {
+            var s = String(raw).trim();
+            if (s !== "") out.push(s);
         }
         return out;
     }
-    function listValue(prefix) {
-        return page.listArray(prefix).join(", ");
+    function listValue(name) {
+        return page.listArray(name).join(", ");
     }
     function hostPort(h, p) {
         return h !== "" ? (p !== "" && p !== "0" ? h + ":" + p : h) : "";
     }
-    function parse(text) {
-        var out = {}, lines = String(text || "").split("\n");
-        for (var i = 0; i < lines.length; i++) {
-            var line = lines[i];
-            if (line === "") continue;
-            var eq = line.indexOf("="), colon = line.indexOf(":");
-            var at = (eq >= 0 && (colon < 0 || eq < colon)) ? eq : colon;
-            if (at <= 0) continue;
-            var key = line.substring(0, at);
-            var val = line.substring(at + 1).replace(/\\:/g, ":").replace(/\\\\/g, "\\");
-            out[key] = out[key] === undefined ? val : String(out[key]) + ", " + val;
+    function parseHostPort(raw) {
+        var trimmed = String(raw || "").trim();
+        if (trimmed === "") return { host: "", port: 0 };
+        var idx = trimmed.lastIndexOf(":");
+        if (idx > 0 && trimmed.indexOf("]") < idx) {
+            var p = parseInt(trimmed.substring(idx + 1), 10);
+            if (!isNaN(p) && p >= 0 && p <= 65535) {
+                return { host: trimmed.substring(0, idx).trim(), port: p };
+            }
         }
-        return out;
+        return { host: trimmed, port: 0 };
     }
     function splitNonEmpty(raw) {
         var parts = String(raw || "").split(/[\s,;]+/), out = [];
@@ -110,50 +128,122 @@ PageBase {
         }
         return out;
     }
+    function applyProxyGSettings() {
+        if (!GSettingsBridge.hasSchema("org.gnome.system.proxy")) return;
+        var pacUrl = page.proxyPacUrl.trim();
+        if (page.proxyPacEnabled || page.proxyAutoDiscovery) {
+            GSettingsBridge.set("org.gnome.system.proxy", "mode", "auto");
+            GSettingsBridge.set("org.gnome.system.proxy", "autoconfig-url", page.proxyPacEnabled ? pacUrl : "");
+        } else if (page.httpProxyEnabled || page.httpsProxyEnabled || page.socksProxyEnabled) {
+            GSettingsBridge.set("org.gnome.system.proxy", "mode", "manual");
+            GSettingsBridge.set("org.gnome.system.proxy", "autoconfig-url", "");
+        } else {
+            GSettingsBridge.set("org.gnome.system.proxy", "mode", "none");
+            GSettingsBridge.set("org.gnome.system.proxy", "autoconfig-url", "");
+        }
+        var writeProto = function(schema, enabled, raw) {
+            if (!GSettingsBridge.hasSchema(schema)) return;
+            if (enabled && String(raw || "").trim() !== "") {
+                var hp = page.parseHostPort(raw);
+                GSettingsBridge.set(schema, "host", hp.host);
+                GSettingsBridge.set(schema, "port", hp.port);
+            } else {
+                GSettingsBridge.set(schema, "host", "");
+                GSettingsBridge.set(schema, "port", 0);
+            }
+        };
+        writeProto("org.gnome.system.proxy.http", page.httpProxyEnabled, page.httpProxyHost);
+        writeProto("org.gnome.system.proxy.https", page.httpsProxyEnabled, page.httpsProxyHost);
+        writeProto("org.gnome.system.proxy.socks", page.socksProxyEnabled, page.socksProxyHost);
+
+        var bypassItems = page.splitNonEmpty(page.proxyBypass);
+        GSettingsBridge.set("org.gnome.system.proxy", "ignore-hosts", bypassItems);
+    }
     function hydrate() {
-        page.autoConnect = page.value("autoconnect") !== "no";
-        var cm = page.value("cloned_mac").toLowerCase();
+        page.autoConnect = page.details.autoconnect !== false;
+        page.clonedMacRaw = page.value("clonedMac");
+        var cm = page.clonedMacRaw.toLowerCase();
         page.privateMacIndex = cm === "random" ? 2 : (cm === "stable" ? 1 : 0);
-        var mt = page.value("metered").toLowerCase();
-        page.lowDataMode = (mt === "yes" || mt === "1");
+        page.privateMacDirty = false;
+        page.lowDataMode = page.details.lowDataMode === true || Number(page.details.metered) === 1;
 
-        var m4 = page.value("ipv4_method").toLowerCase();
+        var m4 = page.value("ipv4Method").toLowerCase();
         page.ipv4MethodIndex = m4 === "manual" ? 1 : (m4 === "link-local" ? 2 : (m4 === "disabled" ? 3 : 0));
-        var cfgAddr = page.value("ipv4_addresses").split(",")[0].trim();
+        var cfgAddrs = page.listArray("ipv4Addresses");
+        var cfgAddr = cfgAddrs.length > 0 ? cfgAddrs[0] : "";
         page.ipv4AddressInput = cfgAddr !== "" ? cfgAddr.split("/")[0] : page.ipv4Display;
-        page.ipv4MaskInput = page.value("live_mask") !== "" ? page.value("live_mask") : "255.255.255.0";
-        page.ipv4GatewayInput = page.value("ipv4_gateway_cfg") !== ""
-            ? page.value("ipv4_gateway_cfg") : page.value("IP4.GATEWAY");
-        page.dhcpClientId = page.value("ipv4_dhcp_client_id");
+        page.ipv4MaskInput = page.value("ipv4MaskCfg") !== ""
+            ? page.value("ipv4MaskCfg")
+            : (page.value("liveMask") !== "" ? page.value("liveMask") : "255.255.255.0");
+        page.ipv4GatewayInput = page.value("ipv4GatewayCfg") !== ""
+            ? page.value("ipv4GatewayCfg") : page.value("ip4Gateway");
+        page.dhcpClientId = page.value("ipv4DhcpClientId");
 
-        var m6 = page.value("ipv6_method").toLowerCase();
+        var m6 = page.value("ipv6Method").toLowerCase();
         page.ipv6MethodIndex = m6 === "link-local" ? 1 : ((m6 === "disabled" || m6 === "ignore") ? 2 : 0);
 
-        var cfgDns = page.splitNonEmpty(page.value("ipv4_dns_cfg"));
+        var cfgDns = page.listArray("ipv4DnsCfg");
         page.dnsCustom = cfgDns.length > 0;
-        page.dnsList = page.dnsCustom ? cfgDns : page.listArray("IP4.DNS");
-        var cfgSearch = page.splitNonEmpty(page.value("ipv4_dns_search_cfg"));
-        page.searchDomains = cfgSearch.length > 0 ? cfgSearch : page.listArray("IP4.DOMAIN");
+        page.dnsList = page.dnsCustom ? cfgDns : page.listArray("ip4Dns");
+        var cfgSearch = page.listArray("ipv4DnsSearchCfg");
+        page.searchDomainsCustom = cfgSearch.length > 0;
+        page.searchDomains = page.searchDomainsCustom ? cfgSearch : page.listArray("ip4Domains");
 
-        var pm = page.value("proxy_method").toLowerCase();
-        var pac = page.value("proxy_pac_url");
-        page.gsettingsProxy = page.value("gsettings_proxy") === "1";
-        var gsMode = page.value("gs_mode");
-        page.proxyPacUrl = pac !== "" ? pac : page.value("gs_pac");
+        var pm = page.value("proxyMethod").toLowerCase();
+        var pac = page.value("proxyPacUrl");
+        page.gsettingsProxy = GSettingsBridge.hasSchema("org.gnome.system.proxy");
+        var gsMode = "";
+        var gsPac = "";
+        var gsHttpHost = "";
+        var gsHttpPort = "";
+        var gsHttpsHost = "";
+        var gsHttpsPort = "";
+        var gsSocksHost = "";
+        var gsSocksPort = "";
+        var gsIgnore = "";
+        if (page.gsettingsProxy) {
+            gsMode = String(GSettingsBridge.get("org.gnome.system.proxy", "mode", "none") || "");
+            gsPac = String(GSettingsBridge.get("org.gnome.system.proxy", "autoconfig-url", "") || "");
+            if (GSettingsBridge.hasSchema("org.gnome.system.proxy.http")) {
+                gsHttpHost = String(GSettingsBridge.get("org.gnome.system.proxy.http", "host", "") || "");
+                gsHttpPort = String(GSettingsBridge.get("org.gnome.system.proxy.http", "port", 0));
+            }
+            if (GSettingsBridge.hasSchema("org.gnome.system.proxy.https")) {
+                gsHttpsHost = String(GSettingsBridge.get("org.gnome.system.proxy.https", "host", "") || "");
+                gsHttpsPort = String(GSettingsBridge.get("org.gnome.system.proxy.https", "port", 0));
+            }
+            if (GSettingsBridge.hasSchema("org.gnome.system.proxy.socks")) {
+                gsSocksHost = String(GSettingsBridge.get("org.gnome.system.proxy.socks", "host", "") || "");
+                gsSocksPort = String(GSettingsBridge.get("org.gnome.system.proxy.socks", "port", 0));
+            }
+            var rawIgnore = GSettingsBridge.get("org.gnome.system.proxy", "ignore-hosts", []);
+            if (rawIgnore && typeof rawIgnore === "object" && typeof rawIgnore.length === "number") {
+                var ignoreList = [];
+                for (var ii = 0; ii < rawIgnore.length; ii++) {
+                    var ih = String(rawIgnore[ii] || "").trim();
+                    if (ih !== "") ignoreList.push(ih);
+                }
+                gsIgnore = ignoreList.join(", ");
+            } else if (rawIgnore !== undefined && rawIgnore !== null) {
+                gsIgnore = String(rawIgnore);
+            }
+        }
+        page.proxyPacUrl = pac !== "" ? pac : gsPac;
         page.proxyPacEnabled = (pm === "auto" || gsMode === "auto") && page.proxyPacUrl !== "";
         page.proxyAutoDiscovery = (pm === "auto" || gsMode === "auto") && !page.proxyPacEnabled;
 
-        page.httpProxyHost = page.hostPort(page.value("gs_http_host"), page.value("gs_http_port"));
+        page.httpProxyHost = page.hostPort(gsHttpHost, gsHttpPort);
         page.httpProxyEnabled = gsMode === "manual" && page.httpProxyHost !== "";
-        page.httpsProxyHost = page.hostPort(page.value("gs_https_host"), page.value("gs_https_port"));
+        page.httpsProxyHost = page.hostPort(gsHttpsHost, gsHttpsPort);
         page.httpsProxyEnabled = gsMode === "manual" && page.httpsProxyHost !== "";
-        page.socksProxyHost = page.hostPort(page.value("gs_socks_host"), page.value("gs_socks_port"));
+        page.socksProxyHost = page.hostPort(gsSocksHost, gsSocksPort);
         page.socksProxyEnabled = gsMode === "manual" && page.socksProxyHost !== "";
-        page.proxyBypass = page.value("gs_ignore");
+        page.proxyBypass = gsIgnore;
 
-        var mtuNum = parseInt(page.value("mtu"), 10);
-        page.mtuManual = !isNaN(mtuNum) && mtuNum > 0;
+        var mtuNum = Number(page.details.mtu);
+        page.mtuManual = isFinite(mtuNum) && mtuNum > 0;
         page.mtuValue = page.mtuManual ? mtuNum : 1500;
+        page.mtuInput = String(page.mtuValue);
         page.dirty = false;
     }
     function lastUsed() {
@@ -163,63 +253,86 @@ PageBase {
     }
     function refresh() {
         page.actionError = "";
-        if (page.ssid !== "" && !detailProc.running) detailProc.running = true;
+        if (page.ssid === "") return;
+        var d = NetworkBridge.wifiDetails(page.ssid);
+        if (!d || !d.available) {
+            page.details = ({});
+            page.actionError = I18n.tr("NetworkManager is not available.");
+            return;
+        }
+        if (!d.found) {
+            page.details = ({});
+            page.actionError = I18n.tr("Could not read the connection details.");
+            return;
+        }
+        page.details = d;
+        page.hydrate();
     }
     function disconnect() {
-        if (page.ssid === "" || actionProc.running) return;
+        if (page.ssid === "" || page.saving) return;
         page.actionError = "";
-        actionProc.command = ["nmcli", "connection", "down", "id", page.ssid];
-        actionProc.running = true;
+        page.trackOp("activateConnection");
+        NetworkBridge.activateConnection(page.uuid || page.ssid, false);
     }
     function renewDhcp() {
-        if (page.ssid === "" || actionProc.running) return;
+        if (page.ssid === "" || page.saving) return;
         page.actionError = "";
-        actionProc.command = ["sh", page.ctlScript, "wifi-renew", page.ssid];
-        actionProc.running = true;
+        page.trackOp("renewWifiLease");
+        NetworkBridge.renewWifiLease(page.uuid || page.ssid);
     }
     function forget() {
-        if (page.ssid === "" || actionProc.running) return;
+        if (page.ssid === "" || page.saving || page.forgetting) return;
         if (!page.confirmForget) { page.confirmForget = true; return; }
         page.actionError = "";
-        actionProc.command = ["nmcli", "connection", "delete", "id", page.ssid];
         page.forgetting = true;
-        actionProc.running = true;
+        page.trackOp("deleteConnection");
+        NetworkBridge.deleteConnection(page.uuid || page.ssid);
     }
     function applyChanges() {
-        if (page.ssid === "" || applyProc.running) return;
+        if (page.ssid === "" || page.saving) return;
         page.actionError = "";
+        var mtuToSave = 0;
+        if (page.mtuManual) {
+            var rawMtu = page.mtuInput.trim();
+            if (!/^\d+$/.test(rawMtu)) {
+                page.actionError = I18n.tr("MTU must be a whole number between 68 and 9000.");
+                return;
+            }
+            var parsedMtu = parseInt(rawMtu, 10);
+            if (!isFinite(parsedMtu) || parsedMtu < 68 || parsedMtu > 9000) {
+                page.actionError = I18n.tr("MTU must be between 68 and 9000.");
+                return;
+            }
+            mtuToSave = parsedMtu;
+            page.mtuValue = parsedMtu;
+        }
         page.saving = true;
         var macModes = ["permanent", "stable", "random"];
         var m4Modes = ["auto", "manual", "link-local", "disabled"];
         var m6Modes = ["auto", "link-local", "disabled"];
-        applyProc.command = [
-            "sh", page.ctlScript, "wifi-apply", page.ssid,
-            "autoconnect=" + (page.autoConnect ? "yes" : "no"),
-            "metered=" + (page.lowDataMode ? "yes" : "no"),
-            "cloned_mac=" + macModes[page.privateMacIndex],
-            "mtu=" + (page.mtuManual ? String(page.mtuValue) : "auto"),
-            "ipv4_method=" + m4Modes[page.ipv4MethodIndex],
-            "ipv4_ip=" + page.ipv4AddressInput.trim(),
-            "ipv4_mask=" + page.ipv4MaskInput.trim(),
-            "ipv4_gw=" + page.ipv4GatewayInput.trim(),
-            "dhcp_id=" + page.dhcpClientId.trim(),
-            "ipv6_method=" + m6Modes[page.ipv6MethodIndex],
-            "dns_custom=" + (page.dnsCustom ? "1" : "0"),
-            "dns_list=" + page.dnsList.join(","),
-            "dns_search=" + page.searchDomains.join(","),
-            "proxy_auto=" + (page.proxyAutoDiscovery ? "1" : "0"),
-            "proxy_pac=" + (page.proxyPacEnabled ? "1" : "0"),
-            "proxy_pac_url=" + page.proxyPacUrl.trim(),
-            "http_on=" + (page.httpProxyEnabled ? "1" : "0"),
-            "http_srv=" + page.httpProxyHost.trim(),
-            "https_on=" + (page.httpsProxyEnabled ? "1" : "0"),
-            "https_srv=" + page.httpsProxyHost.trim(),
-            "socks_on=" + (page.socksProxyEnabled ? "1" : "0"),
-            "socks_srv=" + page.socksProxyHost.trim(),
-            "bypass=" + page.proxyBypass.trim(),
-            "reapply=" + (page.isConnected ? "1" : "0")
-        ];
-        applyProc.running = true;
+        var changes = {
+            autoconnect: page.autoConnect,
+            lowDataMode: page.lowDataMode,
+            mtu: mtuToSave,
+            ipv4Method: m4Modes[page.ipv4MethodIndex],
+            ipv4Address: page.ipv4AddressInput.trim(),
+            ipv4Mask: page.ipv4MaskInput.trim(),
+            ipv4Gateway: page.ipv4GatewayInput.trim(),
+            dhcpClientId: page.dhcpClientId.trim(),
+            ipv6Method: m6Modes[page.ipv6MethodIndex],
+            dnsCustom: page.dnsCustom,
+            dnsList: page.dnsList,
+            dnsSearch: page.searchDomainsCustom ? page.searchDomains : [],
+            proxyAuto: page.proxyAutoDiscovery,
+            proxyPac: page.proxyPacEnabled,
+            proxyPacUrl: page.proxyPacUrl.trim(),
+            reapply: page.isConnected
+        };
+        if (page.privateMacDirty) {
+            changes.clonedMac = macModes[page.privateMacIndex];
+        }
+        page.trackOp("applyWifiDetails");
+        NetworkBridge.applyWifiDetails(page.uuid || page.ssid, changes);
     }
     function openAddDialog(kind) {
         page.addKind = kind;
@@ -238,6 +351,7 @@ PageBase {
             var nextS = page.searchDomains.slice();
             if (nextS.indexOf(v) < 0) nextS.push(v);
             page.searchDomains = nextS;
+            page.searchDomainsCustom = true;
         }
         page.dirty = true;
     }
@@ -254,6 +368,7 @@ PageBase {
         var next = page.searchDomains.slice();
         next.splice(index, 1);
         page.searchDomains = next;
+        page.searchDomainsCustom = next.length > 0;
         page.dirty = true;
     }
 
@@ -262,62 +377,54 @@ PageBase {
         page.details = ({});
         page.confirmForget = false;
         page.forgetting = false;
+        page.privateMacDirty = false;
+        page.searchDomainsCustom = false;
         page.dirty = false;
         page.tab = 0;
         refresh();
     }
 
-    Process {
-        id: detailProc
-        command: ["sh", page.ctlScript, "wifi-details", page.ssid]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                page.details = page.parse(text);
-                page.hydrate();
+    Connections {
+        target: NetworkBridge
+        function onNetworkChanged() {
+            if (!page.dirty && !page.saving && !page.forgetting && page.ssid !== "") {
+                page.refresh();
             }
         }
-        onExited: code => {
-            if (code !== 0) {
-                page.details = ({});
-                page.actionError = code === 127
-                    ? I18n.tr("NetworkManager (nmcli) is not installed.")
-                    : I18n.tr("Could not read the connection details.");
-            } else {
-                page.actionError = "";
-            }
-        }
-    }
-
-    Process {
-        id: actionProc
-        onExited: code => {
-            if (code !== 0) {
-                page.actionError = I18n.tr("The network operation failed.");
-                page.forgetting = false;
-                page.confirmForget = false;
+        function onOperationFinished(op, ok, error) {
+            if (!page.consumeOp(op)) return;
+            var detail = String(error || "").replace(/\s+/g, " ").trim();
+            if (op === "applyWifiDetails") {
+                page.saving = false;
+                if (!ok) {
+                    page.actionError = detail !== "" ? detail : I18n.tr("Could not save network settings.");
+                    return;
+                }
+                page.applyProxyGSettings();
+                page.dirty = false;
+                page.refresh();
                 return;
             }
-            if (page.forgetting) {
-                page.forgetting = false;
-                if (page.ctx) page.ctx.pop();
-            } else {
-                detailProc.running = true;
-            }
-        }
-    }
-
-    Process {
-        id: applyProc
-        stderr: StdioCollector { id: applyErr }
-        onExited: code => {
-            page.saving = false;
-            if (code !== 0) {
-                var detail = String(applyErr.text || "").replace(/\s+/g, " ").trim();
-                page.actionError = detail !== "" ? detail : I18n.tr("Could not save network settings.");
+            if (op === "deleteConnection") {
+                if (!ok) {
+                    page.actionError = detail !== "" ? detail : I18n.tr("The network operation failed.");
+                    page.forgetting = false;
+                    page.confirmForget = false;
+                    return;
+                }
+                if (page.forgetting) {
+                    page.forgetting = false;
+                    if (page.ctx) page.ctx.pop();
+                }
                 return;
             }
-            page.dirty = false;
-            page.refresh();
+            if (op === "activateConnection" || op === "renewWifiLease") {
+                if (!ok) {
+                    page.actionError = detail !== "" ? detail : I18n.tr("The network operation failed.");
+                    return;
+                }
+                page.refresh();
+            }
         }
     }
 
@@ -394,14 +501,14 @@ PageBase {
                     label: I18n.tr("Private Wi-Fi address")
                     model: [I18n.tr("Off"), I18n.tr("Fixed"), I18n.tr("Rotating")]
                     current: page.privateMacIndex
-                    onActivated: i => { page.privateMacIndex = i; page.dirty = true; }
+                    onActivated: i => { page.privateMacIndex = i; page.privateMacDirty = true; page.dirty = true; }
                 }
             }
             Field {
                 title: I18n.tr("Wi-Fi address")
                 Label {
                     width: implicitWidth
-                    text: page.value("active_mac") || page.value("hw_mac") || "—"
+                    text: page.value("activeMac") || page.value("hwMac") || "—"
                     font.pixelSize: Theme.type.body
                 }
             }
@@ -431,7 +538,7 @@ PageBase {
                 title: I18n.tr("Router")
                 Label {
                     width: implicitWidth
-                    text: page.value("IP4.GATEWAY") !== "" ? page.value("IP4.GATEWAY") : "—"
+                    text: page.value("ip4Gateway") !== "" ? page.value("ip4Gateway") : "—"
                     font.pixelSize: Theme.type.body
                 }
             }
@@ -497,7 +604,7 @@ PageBase {
                 Label {
                     visible: page.ipv4MethodIndex !== 1
                     width: implicitWidth
-                    text: page.value("live_mask") !== "" ? page.value("live_mask") : "—"
+                    text: page.value("liveMask") !== "" ? page.value("liveMask") : "—"
                     font.pixelSize: Theme.type.body
                 }
                 TextField {
@@ -514,7 +621,7 @@ PageBase {
                 Label {
                     visible: page.ipv4MethodIndex !== 1
                     width: implicitWidth
-                    text: page.value("IP4.GATEWAY") !== "" ? page.value("IP4.GATEWAY") : "—"
+                    text: page.value("ip4Gateway") !== "" ? page.value("ip4Gateway") : "—"
                     font.pixelSize: Theme.type.body
                 }
                 TextField {
@@ -562,22 +669,22 @@ PageBase {
                 }
             }
             Field {
-                visible: page.listValue("IP6.ADDRESS") !== ""
+                visible: page.listValue("ip6Addresses") !== ""
                 title: I18n.tr("IPv6 Address")
                 Label {
                     width: Math.min(implicitWidth, 260)
                     elide: Text.ElideRight
-                    text: page.listValue("IP6.ADDRESS")
+                    text: page.listValue("ip6Addresses")
                     font.pixelSize: Theme.type.body
                 }
             }
             Field {
-                visible: page.value("IP6.GATEWAY") !== ""
+                visible: page.value("ip6Gateway") !== ""
                 title: I18n.tr("Router")
                 Label {
                     width: Math.min(implicitWidth, 260)
                     elide: Text.ElideRight
-                    text: page.value("IP6.GATEWAY")
+                    text: page.value("ip6Gateway")
                     font.pixelSize: Theme.type.body
                 }
             }
@@ -754,7 +861,7 @@ PageBase {
                 title: I18n.tr("MAC address")
                 Label {
                     width: implicitWidth
-                    text: page.value("hw_mac") !== "" ? page.value("hw_mac") : "—"
+                    text: page.value("hwMac") !== "" ? page.value("hwMac") : "—"
                     font.pixelSize: Theme.type.body
                 }
             }
@@ -766,7 +873,10 @@ PageBase {
                     current: page.mtuManual ? 1 : 0
                     onActivated: i => {
                         page.mtuManual = (i === 1);
-                        if (!page.mtuManual) page.mtuValue = 1500;
+                        if (!page.mtuManual) {
+                            page.mtuValue = 1500;
+                            page.mtuInput = "1500";
+                        }
                         page.dirty = true;
                     }
                 }
@@ -784,11 +894,10 @@ PageBase {
                     visible: page.mtuManual
                     width: 120
                     placeholder: "1500"
-                    text: String(page.mtuValue)
+                    text: page.mtuInput
                     onTextChanged: {
                         if (!focused) return;
-                        var n = parseInt(text, 10);
-                        if (!isNaN(n) && n >= 576 && n <= 9000) page.mtuValue = n;
+                        page.mtuInput = text;
                         page.dirty = true;
                     }
                 }

@@ -1,10 +1,8 @@
 import QtQuick
 import UI
-import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
-import LerpCore
 import LerpCore.I18n
+import LerpSystem
 
 PageBase {
     id: page
@@ -15,7 +13,6 @@ PageBase {
     readonly property string initialName: routeProps && routeProps.name !== undefined ? String(routeProps.name) : ""
     readonly property string initialIcon: routeProps && routeProps.icon !== undefined ? String(routeProps.icon) : ""
     readonly property var bar: ctx ? ctx.bar : null
-    readonly property string ctlScript: Paths.asset("network-ctl.sh")
 
     readonly property var device: {
         var list = page.bar ? page.bar.btDevices : [];
@@ -34,6 +31,21 @@ PageBase {
     property string btModalias: ""
     property bool btTrusted: false
     property string trustError: ""
+    property var _pendingOps: ({})
+
+    function trackOp(op) {
+        var next = Object.assign({}, page._pendingOps);
+        next[op] = (next[op] || 0) + 1;
+        page._pendingOps = next;
+    }
+    function consumeOp(op) {
+        if (!page._pendingOps[op]) return false;
+        var next = Object.assign({}, page._pendingOps);
+        if (next[op] <= 1) delete next[op];
+        else next[op] = next[op] - 1;
+        page._pendingOps = next;
+        return true;
+    }
 
     readonly property string deviceTypeLabel: {
         var ic = (page.btIconRaw || (page.device ? page.device.icon : "") || page.initialIcon || "").toLowerCase();
@@ -54,16 +66,22 @@ PageBase {
     }
 
     function loadInfo() {
-        if (page.mac === "" || infoProc.running) return;
-        infoProc.command = ["sh", page.ctlScript, "bt-info", page.mac];
-        infoProc.running = true;
+        if (page.mac === "") return;
+        var info = NetworkBridge.btInfo(page.mac);
+        if (!info) return;
+        page.btCtlAvailable = info.available === true && info.found === true;
+        if (info.found) {
+            page.btIconRaw = String(info.icon || "");
+            page.btModalias = String(info.modalias || "");
+            page.btTrusted = info.trusted === true;
+        }
     }
     function setTrusted(on) {
-        if (page.mac === "" || trustProc.running) return;
+        if (page.mac === "") return;
         page.trustError = "";
         page.btTrusted = on;
-        trustProc.command = ["sh", page.ctlScript, "bt-trust", page.mac, on ? "yes" : "no"];
-        trustProc.running = true;
+        page.trackOp("btSetTrusted");
+        NetworkBridge.btSetTrusted(page.mac, on);
     }
     function forget() {
         if (!page.bar || page.mac === "") return;
@@ -85,25 +103,15 @@ PageBase {
         page.loadInfo();
     }
 
-    Process {
-        id: infoProc
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var kv = Helpers.parseKeyValues(text);
-                if ("available" in kv) page.btCtlAvailable = kv.available === "1";
-                if ("icon" in kv) page.btIconRaw = kv.icon;
-                if ("modalias" in kv) page.btModalias = kv.modalias;
-                if ("trusted" in kv) page.btTrusted = kv.trusted === "yes";
-            }
+    Connections {
+        target: NetworkBridge
+        function onBluetoothChanged() {
+            page.loadInfo();
         }
-    }
-
-    Process {
-        id: trustProc
-        stderr: StdioCollector { id: trustErr }
-        onExited: code => {
-            if (code !== 0) {
-                var detail = String(trustErr.text || "").replace(/\s+/g, " ").trim();
+        function onOperationFinished(op, ok, error) {
+            if (!page.consumeOp(op)) return;
+            if (!ok) {
+                var detail = String(error || "").replace(/\s+/g, " ").trim();
                 page.trustError = detail !== "" ? detail : I18n.tr("Could not update device trust state.");
                 page.loadInfo();
             }

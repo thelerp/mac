@@ -3,9 +3,9 @@ import UI
 import Quickshell
 import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
 import LerpCore
 import LerpCore.I18n
+import LerpSystem
 
 PageBase {
     id: page
@@ -13,17 +13,32 @@ PageBase {
     description: I18n.tr("Accounts on this computer.")
     helpLabel: I18n.tr("Users & Groups Help")
 
-    readonly property string infoScript: Paths.asset("users-info.sh")
-
+    property bool accountsServiceAvailable: false
+    property bool actionBusy: false
     property string picError: ""
     property string actionError: ""
     property string selfUser: Quickshell.env("USER") || ""
+    property int selfUid: -1
     property string autoLoginUser: ""
     property string autoLoginSrc: ""
     property var users: []
     property var selectedUser: null
     readonly property string selectedName: page.selectedUser ? (page.selectedUser.fullName || page.selectedUser.user) : ""
+    readonly property int adminCount: {
+        var count = 0;
+        for (var i = 0; i < page.users.length; i++) {
+            if (page.users[i] && page.users[i].isAdmin) count++;
+        }
+        return count;
+    }
+    readonly property bool selectedIsSoleAdmin: !!(page.selectedUser && page.selectedUser.isAdmin && page.adminCount <= 1)
+    readonly property bool canEditSelectedAccountType: page.accountsServiceAvailable
+                                                       && !page.actionBusy
+                                                       && !!page.selectedUser
+                                                       && !page.selectedUser.isSelf
+                                                       && !page.selectedIsSoleAdmin
 
+    property string editFullName: ""
     property int newUserRole: 0         // 0 Standard, 1 Administrator
     property string newFullName: ""
     property string newAccountName: ""
@@ -64,8 +79,6 @@ PageBase {
                 + "elif command -v gm >/dev/null 2>&1; then gm convert \"$f\" -resize 512x512^ -gravity center -extent 512x512 png:\"$tmp\"; "
                 + "elif command -v ffmpeg >/dev/null 2>&1; then ffmpeg -y -loglevel error -i \"$f\" -vf \"scale=512:512:force_original_aspect_ratio=increase,crop=512:512\" -frames:v 1 -f image2 -vcodec png \"$tmp\"; fi; "
                 + "if [ -s \"$tmp\" ]; then mv -f \"$tmp\" \"$HOME/.face\"; cp -f \"$HOME/.face\" \"$HOME/.face.icon\"; "
-                + "gdbus call --system --dest org.freedesktop.Accounts --object-path /org/freedesktop/Accounts/User$(id -u) "
-                + "--method org.freedesktop.Accounts.User.SetIconFile \"$HOME/.face.icon\" >/dev/null 2>&1 || true; "
                 + "echo ok; else rm -f \"$tmp\"; echo fail; fi",
                 "_", filePath];
             picProc.running = true;
@@ -74,30 +87,29 @@ PageBase {
 
     function openUserSheet(u) {
         page.selectedUser = u;
+        page.editFullName = u ? (u.fullName || "") : "";
         page.actionError = "";
         userSheet.open();
     }
 
-    function parseUsers(raw) {
-        var kv = Helpers.parseKeyValues(raw, ["user"]);
-        if (kv.self !== undefined) page.selfUser = kv.self;
-        if (kv.autologin_user !== undefined) page.autoLoginUser = kv.autologin_user;
-        if (kv.autologin_src !== undefined) page.autoLoginSrc = kv.autologin_src;
-        var list = [];
-        for (var i = 0; i < kv.user.length; i++) {
-            var p = kv.user[i].split("\t");
-            if (p.length >= 8) {
-                list.push({
-                    isSelf: p[0] === "1", user: p[1], uid: Number(p[2]),
-                    fullName: p[3], isAdmin: p[4] === "1",
-                    home: p[5], shell: p[6], icon: p[7]
-                });
-            }
-        }
+    function refreshUsers() {
+        var info = AccountsBridge.usersInfo();
+        page.accountsServiceAvailable = info.accountsServiceAvailable === true;
+        if (info.self !== undefined && info.self !== "") page.selfUser = info.self;
+        if (info.selfUid !== undefined) page.selfUid = Number(info.selfUid);
+        page.autoLoginUser = info.autoLoginUser || "";
+        page.autoLoginSrc = info.autoLoginSrc || "";
+        var list = info.users || [];
         page.users = list;
         if (page.selectedUser) {
-            var refreshed = list.find(u => u.user === page.selectedUser.user);
-            if (refreshed) page.selectedUser = refreshed;
+            var refreshed = null;
+            for (var i = 0; i < list.length; i++) {
+                if (list[i].user === page.selectedUser.user) {
+                    refreshed = list[i];
+                    break;
+                }
+            }
+            page.selectedUser = refreshed;
         }
     }
 
@@ -106,6 +118,7 @@ PageBase {
     }
 
     function createUser() {
+        if (!page.accountsServiceAvailable || page.actionBusy) return;
         var acct = page.newAccountName.trim();
         var full = page.newFullName.trim();
         if (!page.validAccountName(acct)) {
@@ -113,24 +126,36 @@ PageBase {
             return;
         }
         page.actionError = "";
-        var args = ["pkexec", "useradd", "-m"];
-        if (full !== "") args.push("-c", full);
-        if (page.newUserRole === 1) args.push("-G", "wheel");
-        args.push(acct);
-        adminProc.actionLabel = I18n.tr("Could not create the user account.");
-        adminProc.command = args;
-        adminProc.running = true;
+        page.actionBusy = true;
+        AccountsBridge.createUser(acct, full, page.newUserRole === 1);
     }
 
     function deleteSelectedUser() {
-        if (!page.selectedUser || page.selectedUser.isSelf) return;
+        if (!page.accountsServiceAvailable || page.actionBusy || !page.selectedUser || page.selectedUser.isSelf) return;
         page.actionError = "";
-        adminProc.actionLabel = I18n.tr("Could not delete the user account.");
-        adminProc.command = ["pkexec", "userdel", "-r", page.selectedUser.user];
-        adminProc.running = true;
+        page.actionBusy = true;
+        AccountsBridge.deleteUser(page.selectedUser.uid, true);
     }
 
-    Component.onCompleted: usersProc.running = true
+    function saveSelectedFullName() {
+        if (!page.accountsServiceAvailable || page.actionBusy || !page.selectedUser) return;
+        var next = page.editFullName.trim();
+        var current = String(page.selectedUser.fullName || "").trim();
+        if (next === current) return;
+        page.actionError = "";
+        page.actionBusy = true;
+        AccountsBridge.setRealName(page.selectedUser.uid, next);
+    }
+
+    function setSelectedAccountType(isAdmin) {
+        if (!page.canEditSelectedAccountType || !page.selectedUser) return;
+        if (!!page.selectedUser.isAdmin === isAdmin) return;
+        page.actionError = "";
+        page.actionBusy = true;
+        AccountsBridge.setAccountType(page.selectedUser.uid, isAdmin);
+    }
+
+    Component.onCompleted: page.refreshUsers()
 
     // 1 px and transparent: only the alpha-aware hasImage is read.
     Avatar {
@@ -148,29 +173,44 @@ PageBase {
         onStatusChanged: page.faceStatus = status
     }
 
-    Process {
-        id: usersProc
-        command: ["sh", page.infoScript]
-        stdout: StdioCollector { onStreamFinished: page.parseUsers(text) }
-    }
-
-    Process {
-        id: adminProc
-        property string actionLabel: ""
-        stderr: StdioCollector {
-            onStreamFinished: {
-                var e = String(text || "").trim();
-                if (e !== "") page.actionError = e;
-            }
+    Connections {
+        target: AccountsBridge
+        function onUsersChanged() {
+            page.refreshUsers();
         }
-        onExited: code => {
-            if (code !== 0 && page.actionError === "")
-                page.actionError = adminProc.actionLabel;
-            else if (code === 0) {
-                page.actionError = "";
-                userSheet.close();
+        function onOperationFinished(op, ok, error) {
+            if (op === "setIconFile") {
+                if (ok) {
+                    page.picError = "";
+                    page.refreshUsers();
+                } else {
+                    page.picError = (error && error !== "")
+                        ? error
+                        : I18n.tr("Could not update the account picture.");
+                }
+                return;
             }
-            usersProc.running = true;
+            if (op !== "createUser" && op !== "deleteUser" && op !== "setRealName" && op !== "setAccountType")
+                return;
+            page.actionBusy = false;
+            if (ok) {
+                page.actionError = "";
+                if (op === "deleteUser") userSheet.close();
+            } else {
+                page.actionError = (error && error !== "")
+                    ? error
+                    : (op === "createUser"
+                       ? I18n.tr("Could not create the user account.")
+                       : (op === "deleteUser"
+                          ? I18n.tr("Could not delete the user account.")
+                          : (op === "setRealName"
+                             ? I18n.tr("Could not update the full name.")
+                             : I18n.tr("Could not change the account type."))));
+            }
+            page.refreshUsers();
+            if (op === "setRealName" && ok && page.selectedUser) {
+                page.editFullName = page.selectedUser.fullName || "";
+            }
         }
     }
 
@@ -182,7 +222,10 @@ PageBase {
                 if (text.indexOf("ok") >= 0) {
                     page.picError = "";
                     if (page.ctx) page.ctx.bumpFace();
-                    usersProc.running = true;
+                    if (page.accountsServiceAvailable && page.selfUid >= 1000 && page.homeDir !== "") {
+                        AccountsBridge.setIconFile(page.selfUid, page.homeDir + "/.face.icon");
+                    }
+                    page.refreshUsers();
                 } else if (text.indexOf("fail") >= 0) {
                     page.picError = I18n.tr("Could not use that picture. Install ImageMagick or GraphicsMagick, or choose a PNG or JPEG image.");
                 }
@@ -230,6 +273,7 @@ PageBase {
             anchors.right: parent.right
             spacing: 8
             Button {
+                enabled: page.accountsServiceAvailable && !page.actionBusy
                 text: I18n.tr("Add User\u2026")
                 onClicked: {
                     page.newUserRole = 0;
@@ -240,6 +284,14 @@ PageBase {
                 }
             }
         }
+    }
+
+    Label {
+        visible: !page.accountsServiceAvailable
+        width: parent.width
+        secondary: true
+        text: I18n.tr("AccountsService is unavailable in this session. Creating or deleting accounts is disabled.")
+        font.pixelSize: Theme.type.footnote
     }
 
     Card {
@@ -281,7 +333,7 @@ PageBase {
         id: userSheet
         title: page.selectedName
         primaryText: I18n.tr("Done")
-        leftText: page.selectedUser && !page.selectedUser.isSelf ? I18n.tr("Delete User\u2026") : ""
+        leftText: page.accountsServiceAvailable && page.selectedUser && !page.selectedUser.isSelf && !page.actionBusy ? I18n.tr("Delete User\u2026") : ""
         leftVariant: "destructive"
         onLeftClicked: deleteConfirmSheet.open()
 
@@ -309,7 +361,30 @@ PageBase {
         Card {
             Field {
                 title: I18n.tr("Full name")
-                Label { width: implicitWidth; text: page.selectedName }
+                Row {
+                    visible: page.accountsServiceAvailable
+                    spacing: 6
+                    TextField {
+                        width: 170
+                        enabled: !page.actionBusy
+                        placeholder: page.selectedUser ? page.selectedUser.user : ""
+                        text: page.editFullName
+                        onTextChanged: if (text !== page.editFullName) page.editFullName = text
+                        onAccepted: page.saveSelectedFullName()
+                    }
+                    Button {
+                        enabled: !page.actionBusy
+                                 && !!page.selectedUser
+                                 && page.editFullName.trim() !== String(page.selectedUser.fullName || "").trim()
+                        text: I18n.tr("Save")
+                        onClicked: page.saveSelectedFullName()
+                    }
+                }
+                Label {
+                    visible: !page.accountsServiceAvailable
+                    width: implicitWidth
+                    text: page.selectedName
+                }
             }
             Field {
                 title: I18n.tr("Account name")
@@ -321,7 +396,16 @@ PageBase {
             }
             Field {
                 title: I18n.tr("Account type")
+                SPopUp {
+                    visible: page.accountsServiceAvailable
+                    enabled: page.canEditSelectedAccountType
+                    opacity: enabled ? 1.0 : 0.5
+                    model: [I18n.tr("Standard"), I18n.tr("Administrator")]
+                    current: page.selectedUser && page.selectedUser.isAdmin ? 1 : 0
+                    onPicked: i => page.setSelectedAccountType(i === 1)
+                }
                 Label {
+                    visible: !page.accountsServiceAvailable
                     width: implicitWidth
                     text: page.selectedUser && page.selectedUser.isAdmin ? I18n.tr("Admin") : I18n.tr("Standard")
                     color: Theme.colors.text2
@@ -353,6 +437,13 @@ PageBase {
                 }
             }
         }
+
+        Label {
+            visible: page.actionError !== ""
+            width: parent.width
+            text: page.actionError
+            color: Theme.colors.danger
+        }
     }
 
     Sheet {
@@ -360,7 +451,7 @@ PageBase {
         title: I18n.tr("New Account")
         primaryText: I18n.tr("Create User")
         secondaryText: I18n.tr("Cancel")
-        primaryEnabled: page.validAccountName(page.newAccountName.trim())
+        primaryEnabled: page.accountsServiceAvailable && !page.actionBusy && page.validAccountName(page.newAccountName.trim())
         onAccepted: page.createUser()
 
         Card {
@@ -394,7 +485,9 @@ PageBase {
 
         Label {
             width: parent.width
-            text: I18n.tr("Creating an account uses pkexec useradd. You can set the new user's password afterwards with passwd.")
+            text: page.accountsServiceAvailable
+                  ? I18n.tr("Creating an account requires administrator authorization via AccountsService. You can set the new user's password afterwards with passwd.")
+                  : I18n.tr("AccountsService is unavailable in this session. User accounts cannot be created.")
         }
     }
 
@@ -403,6 +496,7 @@ PageBase {
         title: I18n.tr("Delete User Account")
         primaryText: I18n.tr("Delete User")
         primaryVariant: "destructive"
+        primaryEnabled: page.accountsServiceAvailable && !page.actionBusy && !!(page.selectedUser && !page.selectedUser.isSelf)
         secondaryText: I18n.tr("Cancel")
         onAccepted: page.deleteSelectedUser()
 

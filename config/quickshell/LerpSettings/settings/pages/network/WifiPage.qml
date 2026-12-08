@@ -1,10 +1,8 @@
 import QtQuick
 import UI
-import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
-import LerpCore
 import LerpCore.I18n
+import LerpSystem
 
 PageBase {
     id: page
@@ -23,8 +21,8 @@ PageBase {
     readonly property var saved: nets.filter(n => n.saved || n.inUse)
     readonly property var nearby: nets.filter(n => !n.saved && !n.inUse)
     readonly property var activeNet: nets.find(n => n.inUse) || null
-    readonly property string ctlScript: Paths.asset("network-ctl.sh")
 
+    property bool wifiEnabled: false
     property int askJoinIndex: 1          // 0 Off, 1 Notify, 2 Ask
     property int askHotspotIndex: 1       // 0 Never, 1 Ask To Join, 2 Automatic
     property string wifiMac: ""
@@ -33,6 +31,21 @@ PageBase {
     property string advError: ""
     property string actionError: ""
     property bool _reloadAdvAfterAction: false
+    property var _pendingOps: ({})
+
+    function trackOp(op) {
+        var next = Object.assign({}, page._pendingOps);
+        next[op] = (next[op] || 0) + 1;
+        page._pendingOps = next;
+    }
+    function consumeOp(op) {
+        if (!page._pendingOps[op]) return false;
+        var next = Object.assign({}, page._pendingOps);
+        if (next[op] <= 1) delete next[op];
+        else next[op] = next[op] - 1;
+        page._pendingOps = next;
+        return true;
+    }
 
     function signalBars(pct) {
         var p = Number(pct) || 0;
@@ -57,112 +70,113 @@ PageBase {
         if (idx === 0) {
             if (page.ctx) page.ctx.push("wifi-details", { ssid: net.ssid });
         } else if (idx === 1) {
-            if (net.inUse) runNm(["nmcli", "connection", "down", "id", net.ssid], false);
-            else page.join(net);
+            if (net.inUse) {
+                page.actionError = "";
+                page.trackOp("activateConnection");
+                NetworkBridge.activateConnection(net.ssid, false);
+            } else {
+                page.join(net);
+            }
         } else if (idx === 3) {
-            runNm(["nmcli", "connection", "delete", "id", net.ssid], false);
+            page.actionError = "";
+            page.trackOp("deleteConnection");
+            NetworkBridge.deleteConnection(net.ssid);
         }
     }
     function advKnownAction(entry, idx) {
         if (!entry) return;
         if (idx === 0) {
-            runNm(["sh", page.ctlScript, "wifi-autoconnect", entry.name, entry.autoconnect ? "no" : "yes"], true);
+            page.actionError = "";
+            page._reloadAdvAfterAction = true;
+            page.trackOp("setConnectionAutoconnect");
+            NetworkBridge.setConnectionAutoconnect(entry.uuid || entry.name, !entry.autoconnect);
         } else if (idx === 1) {
             advSheet.close();
             if (page.ctx) page.ctx.push("wifi-details", { ssid: entry.name });
         } else if (idx === 3) {
-            runNm(["nmcli", "connection", "delete", "id", entry.name], true);
+            page.actionError = "";
+            page._reloadAdvAfterAction = true;
+            page.trackOp("deleteConnection");
+            NetworkBridge.deleteConnection(entry.uuid || entry.name);
         }
     }
     function setAskJoin(i) {
         page.askJoinIndex = i;
-        runNm(["sh", page.ctlScript, "wifi-autoconnect-device", i === 0 ? "no" : "yes"], false);
+        page.actionError = "";
+        page.trackOp("setWifiDeviceAutoconnect");
+        NetworkBridge.setWifiDeviceAutoconnect(i !== 0);
     }
     function setAskHotspot(i) {
         page.askHotspotIndex = i;
-        runNm(["sh", page.ctlScript, "wifi-hotspot-autoconnect", i === 2 ? "yes" : "no"], false);
+        page.actionError = "";
+        page.trackOp("setHotspotAutoconnect");
+        NetworkBridge.setHotspotAutoconnect(i === 2);
+    }
+    function loadState() {
+        var st = NetworkBridge.wifiState();
+        if (!st || !st.available) return;
+        page.wifiEnabled = st.enabled === true;
+        if (st.mac) page.wifiMac = String(st.mac);
+        if (st.autoconnect !== undefined) {
+            if (!st.autoconnect) page.askJoinIndex = 0;
+            else if (page.askJoinIndex === 0) page.askJoinIndex = 1;
+        }
+    }
+    function loadAdvanced() {
+        page.advError = "";
+        page.advLoading = false;
+        var adv = NetworkBridge.wifiAdvanced();
+        if (!adv || !adv.available) {
+            page.advKnown = [];
+            page.advError = I18n.tr("NetworkManager is not available.");
+            return;
+        }
+        if (adv.mac) page.wifiMac = String(adv.mac);
+        var list = adv.known || [];
+        var rows = [];
+        for (var i = 0; i < list.length; i++) {
+            var item = list[i];
+            rows.push({
+                name: String(item.name || ""),
+                ssid: String(item.ssid || ""),
+                uuid: String(item.uuid || ""),
+                security: String(item.security || ""),
+                autoconnect: item.autoconnect === true,
+                active: item.active === true,
+                secure: item.secure === true
+            });
+        }
+        page.advKnown = rows;
     }
     function openAdvanced() {
-        page.advError = "";
-        page.advLoading = true;
+        page.loadAdvanced();
         advSheet.open();
-        if (!advProc.running) advProc.running = true;
-    }
-    function runNm(cmd, reloadAdv) {
-        if (nmActionProc.running) return;
-        page.actionError = "";
-        page._reloadAdvAfterAction = !!reloadAdv;
-        nmActionProc.command = cmd;
-        nmActionProc.running = true;
     }
 
     Component.onCompleted: {
         if (page.bar && page.bar.wifiOn) page.bar.scanWifi();
-        if (!stateProc.running) stateProc.running = true;
+        page.loadState();
     }
     Component.onDestruction: if (page.bar) page.bar.stopWifiScan()
 
-    Process {
-        id: stateProc
-        command: ["sh", page.ctlScript, "wifi-state"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var kv = Helpers.parseKeyValues(text);
-                if (kv.mac) page.wifiMac = kv.mac;
-                if (kv.autoconnect !== undefined) {
-                    if (kv.autoconnect === "no" || kv.autoconnect === "0") page.askJoinIndex = 0;
-                    else if (page.askJoinIndex === 0) page.askJoinIndex = 1;
-                }
-            }
+    Connections {
+        target: NetworkBridge
+        function onNetworkChanged() {
+            page.loadState();
+            if (advSheet.opened) page.loadAdvanced();
         }
-    }
-    Process {
-        id: advProc
-        command: ["sh", page.ctlScript, "wifi-advanced"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var kv = Helpers.parseKeyValues(text, ["known"]);
-                if (kv.mac) page.wifiMac = kv.mac;
-                var rows = [];
-                for (var i = 0; i < kv.known.length; i++) {
-                    var parts = kv.known[i].split("\t");
-                    if (parts.length >= 5) {
-                        rows.push({
-                            name: parts[0],
-                            security: parts[1],
-                            autoconnect: parts[2] === "yes",
-                            active: parts[3] === "yes",
-                            secure: parts[4] === "1"
-                        });
-                    }
-                }
-                rows.sort((a, b) => a.name.localeCompare(b.name));
-                page.advKnown = rows;
-            }
-        }
-        stderr: StdioCollector { id: advErr }
-        onExited: code => {
-            page.advLoading = false;
-            if (code !== 0) {
-                page.advKnown = [];
-                page.advError = code === 127
-                    ? I18n.tr("NetworkManager (nmcli) is not installed.")
-                    : (String(advErr.text || "").trim() || I18n.tr("Could not read saved Wi-Fi networks."));
-            }
-        }
-    }
-    Process {
-        id: nmActionProc
-        stderr: StdioCollector { id: nmActionErr }
-        onExited: code => {
-            if (code !== 0) {
-                var detail = String(nmActionErr.text || "").replace(/\s+/g, " ").trim();
+        function onOperationFinished(op, ok, error) {
+            if (!page.consumeOp(op)) return;
+            if (!ok) {
+                var detail = String(error || "").replace(/\s+/g, " ").trim();
                 page.actionError = detail !== "" ? detail : I18n.tr("The Wi-Fi operation failed.");
+                if (op === "setWifiEnabled" || op === "setWifiDeviceAutoconnect") {
+                    page.loadState();
+                }
             }
             if (page._reloadAdvAfterAction) {
                 page._reloadAdvAfterAction = false;
-                page.advLoading = true;
-                if (!advProc.running) advProc.running = true;
+                page.loadAdvanced();
             }
         }
     }
@@ -178,8 +192,15 @@ PageBase {
                          + I18n.tr("Learn More…") + "</a>"
             Toggle {
                 large: true
-                checked: page.bar ? page.bar.wifiOn : false
-                onToggled: v => { if (page.bar && page.bar.wifiOn !== v) page.bar.toggleWifi(); }
+                checked: page.bar ? page.bar.wifiOn : page.wifiEnabled
+                onToggled: v => {
+                    if ((page.bar ? page.bar.wifiOn : page.wifiEnabled) !== v) {
+                        page.actionError = "";
+                        page.wifiEnabled = v;
+                        page.trackOp("setWifiEnabled");
+                        NetworkBridge.setWifiEnabled(v);
+                    }
+                }
             }
         }
 

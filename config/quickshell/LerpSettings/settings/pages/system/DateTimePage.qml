@@ -1,9 +1,9 @@
 import QtQuick
 import UI
-import Quickshell.Io
 import "../.."
 import "../../PageHelpers.js" as Helpers
 import LerpCore.I18n
+import LerpSystem
 
 PageBase {
     id: page
@@ -12,13 +12,16 @@ PageBase {
     helpUrl: "https://wiki.archlinux.org/title/System_time"
 
     property bool systemdOk: false
+    property bool busy: false
     property bool ntpEnabled: false
     property bool ntpSynced: false
+    property bool canNtp: false
     property string timezone: ""
     property var timezones: []
     property string tzSearch: ""
     property string selectedTz: ""
-    property string statusError: ""
+    property string ntpError: ""
+    property string tzError: ""
     property string formattedNow: ""
 
     readonly property bool use24h: page.ctx && page.ctx.bar ? page.ctx.bar.use24h !== false : true
@@ -41,26 +44,33 @@ PageBase {
         page.formattedNow = Helpers.formatDateTime(new Date(), page.use24h, page.showSeconds);
     }
 
+    function refreshTimedate() {
+        var st = SystemdBridge.timedateStatus();
+        page.systemdOk = st.available === true;
+        page.timezone = st.timezone || "";
+        page.ntpEnabled = st.ntp === true;
+        page.ntpSynced = st.ntpSynchronized === true;
+        page.canNtp = st.canNtp === true;
+    }
+
     function setNtp(on) {
-        if (!page.systemdOk) return;
-        page.statusError = "";
-        ntpProc.wanted = on;
-        ntpProc.command = ["pkexec", "timedatectl", "set-ntp", on ? "true" : "false"];
-        ntpProc.running = true;
+        if (!page.systemdOk || !page.canNtp || page.busy) return;
+        page.ntpError = "";
+        page.busy = true;
+        SystemdBridge.setNtp(on);
     }
 
     function applyTimezone(tz) {
-        if (!page.systemdOk || tz === "" || tz === page.timezone) return;
-        page.statusError = "";
-        tzSetProc.wanted = tz;
-        tzSetProc.command = ["pkexec", "timedatectl", "set-timezone", tz];
-        tzSetProc.running = true;
+        if (!page.systemdOk || page.busy || tz === "" || tz === page.timezone) return;
+        page.tzError = "";
+        page.busy = true;
+        SystemdBridge.setTimezone(tz);
     }
 
     Component.onCompleted: {
         page.updateClock();
-        tdQuery.running = true;
-        tzListProc.running = true;
+        page.refreshTimedate();
+        page.timezones = SystemdBridge.listTimezones();
     }
 
     onUse24hChanged: page.updateClock()
@@ -73,72 +83,43 @@ PageBase {
         onTriggered: page.updateClock()
     }
 
-    Process {
-        id: tdQuery
-        command: ["sh", "-c",
-            "if timedatectl show -p Timezone -p NTP -p NTPSynchronized 2>/dev/null; then echo systemd_ok=1; "
-            + "else echo systemd_ok=0; "
-            + "tz=$(readlink /etc/localtime 2>/dev/null | sed 's|.*/zoneinfo/||'); "
-            + "[ -n \"$tz\" ] || tz=$(cat /etc/timezone 2>/dev/null | tr -d '\\n'); "
-            + "echo Timezone=$tz; fi"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var kv = Helpers.parseKeyValues(text);
-                if ("systemd_ok" in kv) page.systemdOk = kv.systemd_ok === "1";
-                if (kv.Timezone) page.timezone = kv.Timezone;
-                if ("NTP" in kv) page.ntpEnabled = kv.NTP === "yes";
-                if ("NTPSynchronized" in kv) page.ntpSynced = kv.NTPSynchronized === "yes";
-            }
+    Connections {
+        target: SystemdBridge
+        function onTimedateChanged() {
+            page.refreshTimedate();
+            page.updateClock();
         }
-    }
-
-    Process {
-        id: tzListProc
-        command: ["sh", "-c",
-            "timedatectl list-timezones 2>/dev/null "
-            + "|| awk '!/^#/ && NF>=3 { print $3 }' /usr/share/zoneinfo/zone1970.tab 2>/dev/null | sort -u"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var raw = String(text || "").trim().split("\n");
-                var out = [];
-                for (var i = 0; i < raw.length; i++) {
-                    var z = raw[i].trim();
-                    if (z !== "") out.push(z);
+        function onOperationFinished(op, ok, error) {
+            if (op !== "setNtp" && op !== "setTimezone") return;
+            page.busy = false;
+            if (ok) {
+                if (op === "setNtp") page.ntpError = "";
+                else page.tzError = "";
+                page.refreshTimedate();
+                page.updateClock();
+            } else {
+                if (op === "setNtp") {
+                    page.ntpError = (error && error !== "")
+                        ? error
+                        : I18n.tr("Could not change network time synchronisation.");
+                } else {
+                    page.tzError = (error && error !== "")
+                        ? error
+                        : I18n.tr("Could not change the time zone.");
                 }
-                page.timezones = out;
+                page.refreshTimedate();
             }
-        }
-    }
-
-    Process {
-        id: ntpProc
-        property bool wanted: false
-        command: []
-        stderr: StdioCollector { onStreamFinished: if (String(text || "").trim() !== "") page.statusError = String(text || "").trim() }
-        onExited: (code, status) => {
-            if (code === 0) { page.ntpEnabled = ntpProc.wanted; page.statusError = ""; }
-            else if (page.statusError === "") page.statusError = I18n.tr("Could not change network time synchronisation.");
-        }
-    }
-
-    Process {
-        id: tzSetProc
-        property string wanted: ""
-        command: []
-        stderr: StdioCollector { onStreamFinished: if (String(text || "").trim() !== "") page.statusError = String(text || "").trim() }
-        onExited: (code, status) => {
-            if (code === 0) { page.timezone = tzSetProc.wanted; page.statusError = ""; page.updateClock(); }
-            else if (page.statusError === "") page.statusError = I18n.tr("Could not change the time zone.");
         }
     }
 
     Card {
         Field {
             title: I18n.tr("Set time and date automatically")
-            subtitle: page.statusError !== "" ? page.statusError
-                      : (!page.systemdOk ? I18n.tr("timedatectl is unavailable in this session.")
-                      : (page.ntpSynced ? I18n.tr("Synchronised via NTP") : I18n.tr("Use network time servers (systemd-timesyncd)")))
-            enabled: page.systemdOk
+            subtitle: page.ntpError !== "" ? page.ntpError
+                      : (!page.systemdOk ? I18n.tr("systemd-timedated is unavailable in this session.")
+                      : (!page.canNtp ? I18n.tr("No NTP service is installed on this system.")
+                      : (page.ntpSynced ? I18n.tr("Synchronised via NTP") : I18n.tr("Use network time servers (systemd-timesyncd)"))))
+            enabled: page.systemdOk && page.canNtp && !page.busy
             Toggle {
                 checked: page.ntpEnabled
                 onToggled: v => page.setNtp(v)
@@ -158,7 +139,8 @@ PageBase {
     Card {
         Field {
             title: I18n.tr("Time zone")
-            subtitle: !page.systemdOk && page.timezone !== "" ? I18n.tr("Read from /etc/localtime") : ""
+            subtitle: page.tzError !== "" ? page.tzError
+                      : (!page.systemdOk && page.timezone !== "" ? I18n.tr("Read from /etc/localtime") : "")
             Row {
                 spacing: 8
                 Label {
@@ -169,7 +151,7 @@ PageBase {
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Button {
-                    enabled: page.systemdOk && page.timezones.length > 0
+                    enabled: page.systemdOk && !page.busy && page.timezones.length > 0
                     text: I18n.tr("Change\u2026")
                     onClicked: {
                         page.tzSearch = "";

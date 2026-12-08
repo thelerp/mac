@@ -3,9 +3,8 @@ import UI
 import Quickshell
 import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
-import LerpCore
 import LerpCore.I18n
+import LerpSystem
 
 PageBase {
     id: page
@@ -35,18 +34,57 @@ PageBase {
         }
     ]
 
-    readonly property string ctlScript: Paths.asset("network-ctl.sh")
-
     property var vpns: []
     property string profileError: ""
     property string actionError: ""
     property string busyId: ""
     property bool importing: false
+    property var _pendingOps: ({})
 
     property var selectedVpn: null
     property var vpnDetails: ({})
     property bool detailAutoconnect: false
     property bool confirmDeleteVpn: false
+
+    readonly property string detailServiceType: page.vpnDetails && page.vpnDetails.serviceType
+        ? String(page.vpnDetails.serviceType).trim() : ""
+    readonly property string detailAddresses: page.joinList(page.vpnDetails ? page.vpnDetails.addresses : null,
+                                                            page.vpnDetails ? page.vpnDetails.ip : "")
+    readonly property string detailDns: page.joinList(page.vpnDetails ? page.vpnDetails.dns : null, "")
+    readonly property string detailEndpoints: page.joinList(page.vpnDetails ? page.vpnDetails.endpoints : null,
+                                                            page.vpnDetails ? page.vpnDetails.remote : "")
+
+    function joinList(raw, fallback) {
+        var out = [];
+        if (raw && typeof raw === "object" && typeof raw.length === "number") {
+            for (var i = 0; i < raw.length; i++) {
+                var v = String(raw[i] || "").trim();
+                if (v !== "" && out.indexOf(v) < 0) out.push(v);
+            }
+        } else if (raw !== undefined && raw !== null) {
+            var s = String(raw).trim();
+            if (s !== "") out.push(s);
+        }
+        if (out.length === 0 && fallback !== undefined && fallback !== null) {
+            var fb = String(fallback).trim();
+            if (fb !== "") out.push(fb);
+        }
+        return out.join(", ");
+    }
+
+    function trackOp(op) {
+        var next = Object.assign({}, page._pendingOps);
+        next[op] = (next[op] || 0) + 1;
+        page._pendingOps = next;
+    }
+    function consumeOp(op) {
+        if (!page._pendingOps[op]) return false;
+        var next = Object.assign({}, page._pendingOps);
+        if (next[op] <= 1) delete next[op];
+        else next[op] = next[op] - 1;
+        page._pendingOps = next;
+        return true;
+    }
 
     function typeLabel(t) {
         if (t === "wireguard") return "WireGuard";
@@ -60,14 +98,41 @@ PageBase {
         return detail === "" ? message : message + " " + detail;
     }
     function refresh() {
-        if (!listProc.running) listProc.running = true;
+        if (!NetworkBridge.available) {
+            page.vpns = [];
+            page.profileError = I18n.tr("NetworkManager is not available.");
+            return;
+        }
+        page.profileError = "";
+        var list = NetworkBridge.vpnList() || [];
+        var rows = [];
+        for (var i = 0; i < list.length; i++) {
+            var item = list[i];
+            rows.push({
+                name: String(item.name || ""),
+                uuid: String(item.uuid || ""),
+                type: String(item.type || ""),
+                active: item.active === true,
+                dev: String(item.device || ""),
+                autoconnect: item.autoconnect === true
+            });
+        }
+        page.vpns = rows;
+        if (detailSheet.opened && page.selectedVpn) {
+            var updated = rows.find(r => (page.selectedVpn.uuid && r.uuid === page.selectedVpn.uuid)
+                                      || r.name === page.selectedVpn.name) || null;
+            if (updated) {
+                page.selectedVpn = updated;
+                page.loadDetails(updated);
+            }
+        }
     }
     function activate(profile, up) {
-        if (!profile || page.busyId !== "" || actionProc.running) return;
+        if (!profile || page.busyId !== "") return;
         page.actionError = "";
         page.busyId = profile.name;
-        actionProc.command = ["nmcli", "connection", up ? "up" : "down", "id", profile.name];
-        actionProc.running = true;
+        page.trackOp("activateConnection");
+        NetworkBridge.activateConnection(profile.uuid || profile.name, up);
     }
     function importVpn(kind) {
         if (!page.ctx || page.importing || importProc.running) return;
@@ -95,28 +160,37 @@ PageBase {
             page.importing = false;
         }
     }
+    function loadDetails(profile) {
+        if (!profile) return;
+        var d = NetworkBridge.vpnDetails(profile.uuid || profile.name);
+        if (d && d.found) {
+            page.vpnDetails = d;
+            page.detailAutoconnect = d.autoconnect === true;
+        } else {
+            page.vpnDetails = ({});
+        }
+    }
     function openDetails(profile) {
         page.selectedVpn = profile;
         page.vpnDetails = ({});
         page.detailAutoconnect = !!profile.autoconnect;
         page.confirmDeleteVpn = false;
+        page.loadDetails(profile);
         detailSheet.open();
-        detailProc.command = ["sh", page.ctlScript, "vpn-details", profile.name];
-        detailProc.running = true;
     }
     function setDetailAutoconnect(on) {
-        if (!page.selectedVpn || detailOpProc.running) return;
+        if (!page.selectedVpn) return;
+        page.actionError = "";
         page.detailAutoconnect = on;
-        detailOpProc.command = ["sh", page.ctlScript, "vpn-autoconnect",
-                                page.selectedVpn.name, on ? "yes" : "no"];
-        detailOpProc.running = true;
+        page.trackOp("setConnectionAutoconnect");
+        NetworkBridge.setConnectionAutoconnect(page.selectedVpn.uuid || page.selectedVpn.name, on);
     }
     function deleteSelectedVpn() {
-        if (!page.selectedVpn || detailOpProc.running) return;
+        if (!page.selectedVpn) return;
         if (!page.confirmDeleteVpn) { page.confirmDeleteVpn = true; return; }
         page.actionError = "";
-        detailOpProc.command = ["sh", page.ctlScript, "vpn-delete", page.selectedVpn.name];
-        detailOpProc.running = true;
+        page.trackOp("deleteConnection");
+        NetworkBridge.deleteConnection(page.selectedVpn.uuid || page.selectedVpn.name);
         detailSheet.close();
     }
     function handleAddMenu(idx) {
@@ -128,42 +202,23 @@ PageBase {
 
     Component.onCompleted: refresh()
 
-    Process {
-        id: listProc
-        command: ["sh", page.ctlScript, "vpn-list"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var kv = Helpers.parseKeyValues(text, ["vpn"]);
-                var rows = [];
-                for (var i = 0; i < kv.vpn.length; i++) {
-                    var p = kv.vpn[i].split("\t");
-                    if (p.length >= 5) {
-                        rows.push({
-                            name: p[0],
-                            type: p[1],
-                            active: p[2] === "yes",
-                            dev: p[3] === "--" ? "" : p[3],
-                            autoconnect: p[4] === "yes"
-                        });
-                    }
+    Connections {
+        target: NetworkBridge
+        function onNetworkChanged() {
+            page.refresh();
+        }
+        function onOperationFinished(op, ok, error) {
+            if (!page.consumeOp(op)) return;
+            if (op === "activateConnection") {
+                page.busyId = "";
+                if (!ok) {
+                    page.actionError = page.errorWithDetail(I18n.tr("The VPN operation failed."), error);
                 }
-                page.vpns = rows;
+            } else if (op === "setConnectionAutoconnect" || op === "deleteConnection") {
+                if (!ok) {
+                    page.actionError = page.errorWithDetail(I18n.tr("Could not update VPN configuration."), error);
+                }
             }
-        }
-        onExited: code => {
-            if (code === 0) { page.profileError = ""; return; }
-            page.vpns = [];
-            page.profileError = code === 127 ? I18n.tr("NetworkManager (nmcli) is not installed.") : "";
-        }
-    }
-
-    Process {
-        id: actionProc
-        stderr: StdioCollector { id: actionErr }
-        onExited: code => {
-            page.busyId = "";
-            if (code !== 0)
-                page.actionError = page.errorWithDetail(I18n.tr("The VPN operation failed."), actionErr.text);
             page.refresh();
         }
     }
@@ -178,27 +233,6 @@ PageBase {
                     ? I18n.tr("NetworkManager (nmcli) is not installed.")
                     : page.errorWithDetail(I18n.tr("The VPN configuration could not be imported."), importErr.text);
             }
-            page.refresh();
-        }
-    }
-
-    Process {
-        id: detailProc
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var out = Helpers.parseKeyValues(text);
-                page.vpnDetails = out;
-                if (out.autoconnect !== undefined) page.detailAutoconnect = out.autoconnect === "yes";
-            }
-        }
-    }
-
-    Process {
-        id: detailOpProc
-        stderr: StdioCollector { id: detailOpErr }
-        onExited: code => {
-            if (code !== 0)
-                page.actionError = page.errorWithDetail(I18n.tr("Could not update VPN configuration."), detailOpErr.text);
             page.refresh();
         }
     }
@@ -307,6 +341,16 @@ PageBase {
                 }
             }
             Field {
+                visible: page.detailServiceType !== ""
+                title: I18n.tr("Service Type")
+                Label {
+                    width: Math.min(implicitWidth, 240)
+                    elide: Text.ElideRight
+                    text: page.detailServiceType
+                    font.pixelSize: Theme.type.body
+                }
+            }
+            Field {
                 title: I18n.tr("Status")
                 Label {
                     width: implicitWidth
@@ -325,20 +369,32 @@ PageBase {
                 }
             }
             Field {
-                visible: !!page.vpnDetails.ip && page.vpnDetails.ip !== ""
+                visible: page.detailAddresses !== ""
                 title: I18n.tr("IP Address")
                 Label {
-                    width: implicitWidth
-                    text: page.vpnDetails.ip || ""
+                    width: Math.min(implicitWidth, 240)
+                    elide: Text.ElideRight
+                    text: page.detailAddresses
                     font.pixelSize: Theme.type.body
                 }
             }
             Field {
-                visible: !!page.vpnDetails.remote && page.vpnDetails.remote !== ""
+                visible: page.detailDns !== ""
+                title: I18n.tr("DNS")
+                Label {
+                    width: Math.min(implicitWidth, 240)
+                    elide: Text.ElideRight
+                    text: page.detailDns
+                    font.pixelSize: Theme.type.body
+                }
+            }
+            Field {
+                visible: page.detailEndpoints !== ""
                 title: I18n.tr("Server Address")
                 Label {
-                    width: implicitWidth
-                    text: page.vpnDetails.remote || ""
+                    width: Math.min(implicitWidth, 240)
+                    elide: Text.ElideRight
+                    text: page.detailEndpoints
                     font.pixelSize: Theme.type.body
                 }
             }
