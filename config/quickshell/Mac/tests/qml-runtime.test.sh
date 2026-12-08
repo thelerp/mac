@@ -86,6 +86,7 @@ QtObject {
     function stat(p) { return ({ size: 0, birth: 0, mod: 0, perms: "", owner: "", extra: "", link: "", ready: false }); }
     function listStack(d, limit) { return []; }
     function scanDesktopEntries(dirs, opts) { return []; }
+    function writeSolidColorPng(hex) { return ""; }
 }
 EOF2
 cat > "$tmp/pages-stubs/LerpFiles/AtomicFile.qml" <<'EOF2'

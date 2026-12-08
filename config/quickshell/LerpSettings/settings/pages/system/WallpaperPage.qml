@@ -5,6 +5,7 @@ import UI
 import "../.."
 import LerpCore
 import LerpCore.I18n
+import LerpFiles
 
 PageBase {
     id: page
@@ -152,24 +153,18 @@ PageBase {
     }
     function applySolidColor(hex) {
         var clean = String(hex || "").replace(/^#/, "").toLowerCase();
-        if (!/^[0-9a-f]{6}$/.test(clean) || solidProc.running) return;
+        if (!/^[0-9a-f]{6}$/.test(clean)) return;
         page.activeSolidColor = "#" + clean;
         page.solidStatus = "";
-        solidProc.command = ["python3", "-c",
-            "import os, struct, sys, zlib\n"
-            + "h = sys.argv[1]\n"
-            + "r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)\n"
-            + "base = os.environ.get('XDG_CACHE_HOME') or os.path.join(os.path.expanduser('~'), '.cache')\n"
-            + "d = os.path.join(base, 'lerp', 'solid-wallpapers')\n"
-            + "os.makedirs(d, exist_ok=True)\n"
-            + "p = os.path.join(d, 'solid-' + h + '.png')\n"
-            + "w = ht = 64\n"
-            + "raw = b''.join(b'\\x00' + bytes([r, g, b]) * w for _ in range(ht))\n"
-            + "def chk(t, data): return struct.pack('>I', len(data)) + t + data + struct.pack('>I', zlib.crc32(t + data) & 0xffffffff)\n"
-            + "png = b'\\x89PNG\\r\\n\\x1a\\n' + chk(b'IHDR', struct.pack('>IIBBBBB', w, ht, 8, 2, 0, 0, 0)) + chk(b'IDAT', zlib.compress(raw)) + chk(b'IEND', b'')\n"
-            + "open(p, 'wb').write(png)\n"
-            + "print(p)\n", clean];
-        solidProc.running = true;
+        var outPath = PathInfo.writeSolidColorPng(clean);
+        if (outPath !== "") {
+            if (page.ctx && page.ctx.bar) {
+                page.ctx.bar.wpApply(outPath);
+                page.solidStatus = I18n.tr("Applied solid wallpaper.");
+            }
+        } else {
+            page.solidStatus = I18n.tr("Could not generate solid colour image.");
+        }
     }
     function nameOf(p) {
         var n = p.substring(p.lastIndexOf("/") + 1);
@@ -206,21 +201,6 @@ PageBase {
                     page.ctx.bar.wpApply(added);
                 }
             }
-        }
-    }
-    Process {
-        id: solidProc
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var outPath = text.trim();
-                if (outPath !== "" && page.ctx && page.ctx.bar) {
-                    page.ctx.bar.wpApply(outPath);
-                    page.solidStatus = I18n.tr("Applied solid wallpaper.");
-                }
-            }
-        }
-        onExited: (code) => {
-            if (code !== 0) page.solidStatus = I18n.tr("Could not generate solid colour image (python3 required).");
         }
     }
 
