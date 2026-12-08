@@ -27,8 +27,8 @@ PageBase {
 
     function clearSelectedHistory() {
         if (!page.ctx) return;
-        if (page.clearApps) page.ctx.setBar("appUsage", ({}));
-        if (page.clearEmoji) page.ctx.setBar("emojiRecent", []);
+        if (page.clearApps) page.ctx.setState("appUsage", ({}));
+        if (page.clearEmoji) page.ctx.setSpotlight("emojiRecent", []);
         page.historyStatus = (page.clearApps || page.clearEmoji)
             ? I18n.tr("Spotlight history cleared.") : "";
     }
@@ -61,7 +61,7 @@ PageBase {
             Toggle {
                 large: true
                 checked: page.spotOn
-                onToggled: v => { if (page.ctx) page.ctx.setBar("spotlightEnabled", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setSpotlight("spotlightEnabled", v); }
             }
         }
     }
@@ -101,7 +101,7 @@ PageBase {
             Toggle {
                 enabled: page.spotOn
                 checked: page.bar ? page.bar.spotlightApps !== false : true
-                onToggled: v => { if (page.ctx) page.ctx.setBar("spotlightApps", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setSpotlight("spotlightApps", v); }
             }
         }
         Field {
@@ -117,7 +117,7 @@ PageBase {
                     anchors.verticalCenter: parent.verticalCenter
                     enabled: page.spotOn
                     checked: page.bar ? page.bar.spotlightFiles !== false : true
-                    onToggled: v => { if (page.ctx) page.ctx.setBar("spotlightFiles", v); }
+                    onToggled: v => { if (page.ctx) page.ctx.setSpotlight("spotlightFiles", v); }
                 }
             }
         }
@@ -126,7 +126,7 @@ PageBase {
             Toggle {
                 enabled: page.spotOn
                 checked: page.bar ? page.bar.spotlightCalc !== false : true
-                onToggled: v => { if (page.ctx) page.ctx.setBar("spotlightCalc", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setSpotlight("spotlightCalc", v); }
             }
         }
         Field {
@@ -134,7 +134,7 @@ PageBase {
             Toggle {
                 enabled: page.spotOn
                 checked: page.bar ? page.bar.spotlightActions !== false : true
-                onToggled: v => { if (page.ctx) page.ctx.setBar("spotlightActions", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setSpotlight("spotlightActions", v); }
             }
         }
         Field {
@@ -142,7 +142,7 @@ PageBase {
             Toggle {
                 enabled: page.spotOn
                 checked: page.bar ? page.bar.spotlightWindows !== false : true
-                onToggled: v => { if (page.ctx) page.ctx.setBar("spotlightWindows", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setSpotlight("spotlightWindows", v); }
             }
         }
         Field {
@@ -150,7 +150,7 @@ PageBase {
             Toggle {
                 enabled: page.spotOn
                 checked: page.bar ? page.bar.spotlightWeb !== false : true
-                onToggled: v => { if (page.ctx) page.ctx.setBar("spotlightWeb", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setSpotlight("spotlightWeb", v); }
             }
         }
     }
@@ -161,7 +161,7 @@ PageBase {
             subtitle: I18n.tr("Allow Spotlight to search and display items you've copied to your clipboard. Personal and sensitive information may appear in search results.")
             Toggle {
                 checked: page.clipOn
-                onToggled: v => { if (page.ctx) page.ctx.setBar("clipHistory", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setSpotlight("clipHistory", v); }
             }
         }
         Field {
@@ -171,7 +171,7 @@ PageBase {
             Toggle {
                 enabled: page.clipOn
                 checked: page.bar ? page.bar.clipAutoPaste !== false : true
-                onToggled: v => { if (page.ctx) page.ctx.setBar("clipAutoPaste", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setSpotlight("clipAutoPaste", v); }
             }
         }
         Field {

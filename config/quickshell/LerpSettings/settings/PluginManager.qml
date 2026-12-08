@@ -57,6 +57,7 @@ Column {
         manager.shellRows = [];
         manager.shellRowsValid = false;
         manager.reloading = true;
+        verifyDelay.interval = 250;
         verifyDelay.restart();
     }
     function verifyFailed(message) {
@@ -191,7 +192,7 @@ Column {
 
     Timer {
         id: verifyDelay
-        interval: 400
+        interval: 250
         repeat: false
         onTriggered: verifyProc.running = true
     }
@@ -224,12 +225,15 @@ Column {
             if (manager.registrySettled()) {
                 manager.reloading = false;
                 manager.status = manager.lastOutput || I18n.tr("Plugin list updated.");
+                if (manager.host && manager.host.sourceBar && typeof manager.host.sourceBar.refreshPlugins === "function")
+                    manager.host.sourceBar.refreshPlugins();
                 return;
             }
-            if (++manager.verifyTries >= 8) {
+            if (++manager.verifyTries >= 3) {
                 manager.verifyFailed(I18n.tr("The shell still reports an old plugin registry. Restart the desktop shell to finish the reload."));
                 return;
             }
+            verifyDelay.interval = Math.min(1000, verifyDelay.interval * 2);
             verifyDelay.restart();
         }
     }

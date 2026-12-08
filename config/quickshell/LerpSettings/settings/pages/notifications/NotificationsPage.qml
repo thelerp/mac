@@ -18,7 +18,7 @@ PageBase {
     readonly property bool notificationsEnabled: {
         if (!page.ctx || !page.ctx.settings) return true;
         page.ctx.settings.generation;
-        return page.ctx.settings.get("bar", "notificationsEnabled") !== false;
+        return page.ctx.settings.get("notifications", "notificationsEnabled") !== false;
     }
 
     property var apps: []
@@ -127,7 +127,7 @@ PageBase {
             subtitle: I18n.tr("Receive desktop notifications through the built-in notification daemon")
             Toggle {
                 checked: page.notificationsEnabled
-                onToggled: v => { if (page.ctx) page.ctx.setBar("notificationsEnabled", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setNotifications("notificationsEnabled", v); }
             }
         }
         Field {
@@ -148,14 +148,14 @@ PageBase {
             subtitle: I18n.tr("Notifications, volume changes, screenshots and the lock screen")
             Toggle {
                 checked: page.uiSounds
-                onToggled: v => { if (page.ctx) page.ctx.setBar("uiSounds", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setSystem("uiSounds", v); }
             }
         }
         Field {
             title: I18n.tr("Screenshot notifications")
             Toggle {
                 checked: page.bar ? page.bar.screenshotNotify !== false : true
-                onToggled: v => { if (page.ctx) page.ctx.setBar("screenshotNotify", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setSystem("screenshotNotify", v); }
             }
         }
     }

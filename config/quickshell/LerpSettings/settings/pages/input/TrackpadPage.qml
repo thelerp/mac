@@ -50,14 +50,14 @@ PageBase {
 
     function setDragStyle(idx) {
         if (!page.ctx) return;
-        page.ctx.setBar("tpThreeFingerDrag", idx === 3);
-        page.ctx.setBar("tpTapAndDrag", idx !== 0);
-        page.ctx.setBar("tpDragLock", idx === 2 ? 1 : 0);
+        page.ctx.setInput("tpThreeFingerDrag", idx === 3);
+        page.ctx.setInput("tpTapAndDrag", idx !== 0);
+        page.ctx.setInput("tpDragLock", idx === 2 ? 1 : 0);
     }
 
     function setThreeFingerTap(idx) {
         if (!page.ctx) return;
-        page.ctx.setBar("tpThreeFingerTap", idx === 1 ? "spotlight" : (idx === 2 ? "off" : "middle"));
+        page.ctx.setInput("tpThreeFingerTap", idx === 1 ? "spotlight" : (idx === 2 ? "off" : "middle"));
     }
 
     TrackpadPreview {
@@ -89,7 +89,7 @@ PageBase {
                 from: -1
                 to: 1
                 value: page.bar && page.bar.mouseSens !== undefined ? page.bar.mouseSens : 0
-                onMoved: v => { if (page.ctx) page.ctx.setBar("mouseSens", v); }
+                onMoved: v => { if (page.ctx) page.ctx.setInput("mouseSens", v); }
             }
         }
         Field {
@@ -98,7 +98,7 @@ PageBase {
                 label: I18n.tr("Secondary click")
                 model: [I18n.tr("Click or Tap with Two Fingers"), I18n.tr("Click in Bottom Right Corner")]
                 current: page.clickfinger ? 0 : 1
-                onActivated: i => { if (page.ctx) page.ctx.setBar("tpClickfinger", i === 0); }
+                onActivated: i => { if (page.ctx) page.ctx.setInput("tpClickfinger", i === 0); }
             }
         }
         Field {
@@ -106,7 +106,7 @@ PageBase {
             subtitle: I18n.tr("Tap with one finger")
             Toggle {
                 checked: page.tapToClick
-                onToggled: v => { if (page.ctx) page.ctx.setBar("tpTap", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setInput("tpTap", v); }
             }
         }
         Field {
@@ -141,7 +141,7 @@ PageBase {
             subtitle: I18n.tr("Disable built-in touchpad while an external mouse is connected")
             Toggle {
                 checked: page.disableOnMouse
-                onToggled: v => { if (page.ctx) page.ctx.setBar("tpDisableOnMouse", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setInput("tpDisableOnMouse", v); }
             }
         }
     }
@@ -154,7 +154,7 @@ PageBase {
             subtitle: I18n.tr("Content tracks finger movement")
             Toggle {
                 checked: page.naturalScroll
-                onToggled: v => { if (page.ctx) page.ctx.setBar("tpNatural", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setInput("tpNatural", v); }
             }
         }
         Field {
@@ -167,7 +167,7 @@ PageBase {
                 from: 0.2
                 to: 2
                 value: page.scrollSpeed
-                onMoved: v => { if (page.ctx) page.ctx.setBar("tpScroll", v); }
+                onMoved: v => { if (page.ctx) page.ctx.setInput("tpScroll", v); }
             }
         }
         Field {
@@ -175,7 +175,7 @@ PageBase {
             subtitle: I18n.tr("Disable touchpad input while typing")
             Toggle {
                 checked: page.dwt
-                onToggled: v => { if (page.ctx) page.ctx.setBar("tpDwt", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setInput("tpDwt", v); }
             }
         }
         Field {
@@ -201,7 +201,7 @@ PageBase {
             subtitle: I18n.tr("Swipe left or right with ") + page.coreFingersLabel
             Toggle {
                 checked: page.gSpaces
-                onToggled: v => { page.previewHint = "spaces"; if (page.ctx) page.ctx.setBar("tpGestureSpaces", v); }
+                onToggled: v => { page.previewHint = "spaces"; if (page.ctx) page.ctx.setInput("tpGestureSpaces", v); }
             }
         }
         Field {
@@ -209,7 +209,7 @@ PageBase {
             subtitle: I18n.tr("Swipe up with ") + page.coreFingersLabel
             Toggle {
                 checked: page.gMission
-                onToggled: v => { page.previewHint = "mission"; if (page.ctx) page.ctx.setBar("tpGestureMissionControl", v); }
+                onToggled: v => { page.previewHint = "mission"; if (page.ctx) page.ctx.setInput("tpGestureMissionControl", v); }
             }
         }
         Field {
@@ -217,7 +217,7 @@ PageBase {
             subtitle: I18n.tr("Swipe down with ") + page.coreFingersLabel
             Toggle {
                 checked: page.gExpose
-                onToggled: v => { page.previewHint = "expose"; if (page.ctx) page.ctx.setBar("tpGestureAppExpose", v); }
+                onToggled: v => { page.previewHint = "expose"; if (page.ctx) page.ctx.setInput("tpGestureAppExpose", v); }
             }
         }
         Field {
@@ -228,7 +228,7 @@ PageBase {
             Toggle {
                 enabled: !page.threeFingerDrag
                 checked: page.gSwitcher
-                onToggled: v => { page.previewHint = "switcher"; if (page.ctx) page.ctx.setBar("tpGestureSwitcher", v); }
+                onToggled: v => { page.previewHint = "switcher"; if (page.ctx) page.ctx.setInput("tpGestureSwitcher", v); }
             }
         }
         Field {
@@ -239,7 +239,7 @@ PageBase {
             Toggle {
                 enabled: !page.threeFingerDrag
                 checked: page.gVolume
-                onToggled: v => { page.previewHint = "volume"; if (page.ctx) page.ctx.setBar("tpGestureVolume", v); }
+                onToggled: v => { page.previewHint = "volume"; if (page.ctx) page.ctx.setInput("tpGestureVolume", v); }
             }
         }
         Field {
@@ -247,7 +247,7 @@ PageBase {
             subtitle: I18n.tr("Pinch closed with thumb and three fingers")
             Toggle {
                 checked: page.gAppsGrid
-                onToggled: v => { page.previewHint = "apps"; if (page.ctx) page.ctx.setBar("tpGestureAppsGrid", v); }
+                onToggled: v => { page.previewHint = "apps"; if (page.ctx) page.ctx.setInput("tpGestureAppsGrid", v); }
             }
         }
         Field {
@@ -255,7 +255,7 @@ PageBase {
             subtitle: I18n.tr("Spread thumb and three fingers apart")
             Toggle {
                 checked: page.gShowDesktop
-                onToggled: v => { page.previewHint = "desktop"; if (page.ctx) page.ctx.setBar("tpGestureShowDesktop", v); }
+                onToggled: v => { page.previewHint = "desktop"; if (page.ctx) page.ctx.setInput("tpGestureShowDesktop", v); }
             }
         }
         Field {
@@ -263,7 +263,7 @@ PageBase {
             subtitle: I18n.tr("Tap with four fingers")
             Toggle {
                 checked: page.gNotif
-                onToggled: v => { page.previewHint = "notif"; if (page.ctx) page.ctx.setBar("tpGestureNotifications", v); }
+                onToggled: v => { page.previewHint = "notif"; if (page.ctx) page.ctx.setInput("tpGestureNotifications", v); }
             }
         }
         Field {
@@ -271,7 +271,7 @@ PageBase {
             subtitle: I18n.tr("Invert horizontal swipe direction between Spaces")
             Toggle {
                 checked: page.swipeInvert
-                onToggled: v => { if (page.ctx) page.ctx.setBar("tpSwipeInvert", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setInput("tpSwipeInvert", v); }
             }
         }
         Field {
@@ -286,7 +286,7 @@ PageBase {
                 to: 1100
                 stepSize: 50
                 value: page.swipeDistance
-                onMoved: v => { if (page.ctx) page.ctx.setBar("tpSwipeDistance", Math.round(v)); }
+                onMoved: v => { if (page.ctx) page.ctx.setInput("tpSwipeDistance", Math.round(v)); }
             }
         }
     }

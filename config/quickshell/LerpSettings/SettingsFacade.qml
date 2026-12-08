@@ -1,10 +1,10 @@
 pragma Singleton
 
 import QtQuick
-import Quickshell.Io
 import SettingsCore
 
-// Read-only SettingsStore view; writes serialize over shell IPC so only the shell edits config.json.
+// Read-only SettingsStore facade; in LERP_SETTINGS_READ_ONLY=1 mode SettingsStore
+// forwards writes over org.lerp.Settings D-Bus and receives SectionChanged push updates.
 QtObject {
     id: facade
 
@@ -22,16 +22,30 @@ QtObject {
     function toJs(value) {
         if (value === undefined || value === null || typeof value !== "object")
             return value;
-        try {
-            return JSON.parse(JSON.stringify(value));
-        } catch (e) {
-            return value;
+        if (Array.isArray(value)
+                || (typeof value.length === "number" && typeof value[Symbol.iterator] === "function")) {
+            var arr = new Array(value.length);
+            for (var i = 0; i < value.length; ++i)
+                arr[i] = toJs(value[i]);
+            return arr;
         }
+        var out = {};
+        var keys = Object.keys(value);
+        for (var j = 0; j < keys.length; ++j) {
+            var k = keys[j];
+            out[k] = toJs(value[k]);
+        }
+        return out;
     }
 
     readonly property var appearance: facade.toJs(SettingsStore.appearance)
     readonly property var glass: facade.toJs(SettingsStore.glass)
     readonly property var bar: facade.toJs(SettingsStore.bar)
+    readonly property var input: facade.toJs(SettingsStore.input)
+    readonly property var power: facade.toJs(SettingsStore.power)
+    readonly property var notifications: facade.toJs(SettingsStore.notifications)
+    readonly property var spotlight: facade.toJs(SettingsStore.spotlight)
+    readonly property var system: facade.toJs(SettingsStore.system)
     readonly property var dock: facade.toJs(SettingsStore.dock)
     readonly property var widgets: facade.toJs(SettingsStore.widgets)
     readonly property var tokens: facade.toJs(SettingsStore.tokens)
@@ -39,56 +53,80 @@ QtObject {
     readonly property var titlebars: facade.toJs(SettingsStore.titlebars)
     readonly property var diagnostics: facade.toJs(SettingsStore.diagnostics)
 
-    // Pending entries only; the entry currently in flight is in _inFlight.
-    readonly property int maxPendingWrites: 32
-    property var writeQueue: []
     property string writeError: ""
+    property int _diagSeen: 0
 
-    property Process writer: Process {
-        command: []
-        stdout: StdioCollector {
-            onStreamFinished: if (facade._inFlight && String(text).trim() === "false") facade._refusalSeen = true
+    property Connections storeDiagnostics: Connections {
+        target: SettingsStore
+        ignoreUnknownSignals: true
+        function onDiagnosticsChanged() {
+            var list = SettingsStore.diagnostics || [];
+            if (list.length < facade._diagSeen)
+                facade._diagSeen = 0;
+            for (var i = facade._diagSeen; i < list.length; ++i) {
+                var entry = list[i];
+                if (entry && entry.code === "dbus.call")
+                    facade.writeError = "shell-unavailable";
+            }
+            facade._diagSeen = list.length;
         }
-        onExited: (code, status) => { if (!running) facade.finishWrite(code); }
-        onRunningChanged: facade.processRunningChanged()
     }
 
-    property var _inFlight: null
-    property int _serial: 0
-    property int _dispatchExitCode: 0
-    property bool _refusalSeen: false
-    property string _stdoutBaseline: ""
+    function _recordWrite(ok) {
+        if (!ok)
+            writeError = "shell-unavailable";
+        return ok;
+    }
 
     function get(section, key) { return facade.toJs(SettingsStore.get(section, key)); }
     function reload() { return SettingsStore.reload(); }
     function forScreen(section, screenName) { return facade.toJs(SettingsStore.forScreen(section, screenName)); }
+    function flush() { SettingsStore.flush(); }
 
     function set(section, key, value) {
         if (value === undefined) return false;
-        var encoded = stringify(value);
-        // CLI11 expands argv values wrapped in [...] as vector tokens on setJson; patch wraps in {...}.
-        if (encoded.charAt(0) === "[") {
-            var obj = ({});
-            obj[key] = value;
-            return patch(section, obj);
-        }
-        return queueWrite(["setJson", section, "", key, encoded]);
+        writeError = "";
+        return _recordWrite(SettingsStore.set(section, key, value) === true);
     }
 
     function setForScreen(section, screenName, key, value) {
-        return queueWrite(["setForScreenJson", section, screenName, key, stringify(value)]);
+        if (value === undefined) return false;
+        writeError = "";
+        return _recordWrite(SettingsStore.setForScreen(section, screenName, key, value) === true);
     }
 
     function patch(section, values) {
         if (!values || typeof values !== "object" || Array.isArray(values)) return false;
         if (Object.keys(values).length === 0) return false;
-        return queueWrite(["patch", section, "", "", stringify(values)]);
+        writeError = "";
+        return _recordWrite(SettingsStore.patch(section, values) === true);
     }
 
-    function reset(section) { return queueWrite(["reset", section, "", "", ""]); }
+    function patchBatch(sectionPatches) {
+        if (!sectionPatches || typeof sectionPatches !== "object" || Array.isArray(sectionPatches)) return false;
+        if (Object.keys(sectionPatches).length === 0) return false;
+        writeError = "";
+        return _recordWrite(SettingsStore.patchBatch(sectionPatches) === true);
+    }
 
+    function reset(section) {
+        writeError = "";
+        return _recordWrite(SettingsStore.reset(section) === true);
+    }
+
+    function setState(key, value) {
+        if (value === undefined) return false;
+        return StateStore.set(key, value) === true;
+    }
+
+    function defaults(section) { return facade.toJs(SettingsStore.defaults(section)); }
     function defaultsAppearance() { return facade.toJs(SettingsStore.defaults("appearance")); }
     function defaultsBar() { return facade.toJs(SettingsStore.defaults("bar")); }
+    function defaultsInput() { return facade.toJs(SettingsStore.defaults("input")); }
+    function defaultsPower() { return facade.toJs(SettingsStore.defaults("power")); }
+    function defaultsNotifications() { return facade.toJs(SettingsStore.defaults("notifications")); }
+    function defaultsSpotlight() { return facade.toJs(SettingsStore.defaults("spotlight")); }
+    function defaultsSystem() { return facade.toJs(SettingsStore.defaults("system")); }
     function defaultsDock() { return facade.toJs(SettingsStore.defaults("dock")); }
     function defaultGlass() { return facade.toJs(SettingsStore.defaults("glass")); }
     function defaultsWidgets() { return facade.toJs(SettingsStore.defaults("widgets")); }
@@ -102,101 +140,13 @@ QtObject {
         return "liquid";
     }
 
-    // Reading generation re-evaluates bindings on this function after any store change.
     function glassMode() {
-        generation;
-        return resolveGlassMode(glass, bar ? bar.profile : "full");
+        void generation;
+        var b = SettingsStore.bar;
+        return resolveGlassMode(SettingsStore.glass, b ? b.profile : "full");
     }
 
     function glassBlurOn() {
-        return glassMode() !== "none" && glass.blurEnabled !== false;
-    }
-
-    function stringify(value) { return JSON.stringify(value) || "null"; }
-
-    function queueWrite(entry) {
-        writeError = "";
-        var pending = writeQueue.slice();
-        if (entry[0] === "setJson" || entry[0] === "setForScreenJson") {
-            for (var i = 0; i < pending.length; i++) {
-                var q = pending[i];
-                if (q[0] === entry[0] && q[1] === entry[1]
-                        && q[2] === entry[2] && q[3] === entry[3]) {
-                    pending.splice(i, 1);
-                    break;
-                }
-            }
-        }
-        pending.push(entry);
-        while (pending.length > maxPendingWrites) pending.shift();
-        writeQueue = pending;
-        startNextWrite();
-        return true;
-    }
-
-    function writeCommand(entry) {
-        var prefix = ["qs", "-c", "Lerp", "ipc", "call", "config", entry[0]];
-        if (entry[0] === "setJson") return prefix.concat([entry[1], entry[3], entry[4]]);
-        if (entry[0] === "setForScreenJson") return prefix.concat(entry.slice(1));
-        if (entry[0] === "patch") return prefix.concat([entry[1], entry[4]]);
-        if (entry[0] === "reset") return prefix.concat([entry[1]]);
-        return prefix;
-    }
-
-    function startNextWrite() {
-        if (writer.running || _inFlight !== null || writeQueue.length === 0) return;
-        var entry = writeQueue[0];
-        writeQueue = writeQueue.slice(1);
-        _serial += 1;
-        _inFlight = entry;
-        _dispatchExitCode = writer.exitCode || 0;
-        _refusalSeen = false;
-        _stdoutBaseline = currentStdout();
-        writer.command = writeCommand(entry);
-        writer.running = true;
-    }
-
-    function currentStdout() {
-        return writer.stdout ? String(writer.stdout.text || "") : "";
-    }
-
-    function processRunningChanged() {
-        if (writer.running) return;
-        if (_inFlight === null) {
-            Qt.callLater(function () { facade.startNextWrite(); });
-            return;
-        }
-        // Fallback when a Process stops without emitting exited; serial guards against newer runs.
-        var serial = _serial;
-        var text = currentStdout();
-        if (text.trim() === "false" && text !== _stdoutBaseline) _refusalSeen = true;
-        Qt.callLater(function () { facade.finishStopped(serial); });
-    }
-
-    function finishStopped(serial) {
-        if (_inFlight === null || serial !== _serial) return;
-        // Without an exited signal, reuse exitCode only if this run changed it.
-        var code = writer.exitCode || 0;
-        if (code === _dispatchExitCode) code = 0;
-        finishWrite(code);
-    }
-
-    function finishWrite(code) {
-        if (_inFlight === null) return;
-        var entry = _inFlight;
-        var text = currentStdout();
-        var refused = _refusalSeen
-            || (text.trim() === "false" && (text !== _stdoutBaseline || code === 0));
-        _inFlight = null;
-        _dispatchExitCode = 0;
-        _refusalSeen = false;
-        _stdoutBaseline = "";
-
-        if (refused) writeError = "rejected";
-        else if (code !== 0) writeError = "shell-unavailable";
-
-        // Per-screen overlays are outside the main config watch, so reload on success.
-        if (entry[0] === "setForScreenJson" && code === 0) SettingsStore.reload();
-        Qt.callLater(function () { facade.startNextWrite(); });
+        return glassMode() !== "none" && SettingsStore.glass && SettingsStore.glass.blurEnabled !== false;
     }
 }

@@ -51,6 +51,11 @@ QtObject {
     }
 
     readonly property var barKeys: _keyMap(ctx.store ? ctx.store.defaultsBar() : null)
+    readonly property var inputKeys: _keyMap(ctx.store && typeof ctx.store.defaultsInput === "function" ? ctx.store.defaultsInput() : null)
+    readonly property var powerKeys: _keyMap(ctx.store && typeof ctx.store.defaultsPower === "function" ? ctx.store.defaultsPower() : null)
+    readonly property var notificationsKeys: _keyMap(ctx.store && typeof ctx.store.defaultsNotifications === "function" ? ctx.store.defaultsNotifications() : null)
+    readonly property var spotlightKeys: _keyMap(ctx.store && typeof ctx.store.defaultsSpotlight === "function" ? ctx.store.defaultsSpotlight() : null)
+    readonly property var systemKeys: _keyMap(ctx.store && typeof ctx.store.defaultsSystem === "function" ? ctx.store.defaultsSystem() : null)
     readonly property var dockKeys: _keyMap(ctx.store ? ctx.store.defaultsDock() : null)
     readonly property var titlebarKeys: _keyMap(ctx.store ? ctx.store.defaultsTitlebars() : null)
 
@@ -91,7 +96,9 @@ QtObject {
     }
 
     function openTerminal(cmd) {
-        var term = ctx.bar && ctx.bar.terminal ? String(ctx.bar.terminal) : "kitty";
+        var term = ctx.store && ctx.store.system && ctx.store.system.terminal
+            ? String(ctx.store.system.terminal)
+            : (ctx.bar && ctx.bar.terminal ? String(ctx.bar.terminal) : "kitty");
         Quickshell.execDetached(Helpers.terminalCommand(term, cmd));
     }
 
@@ -130,6 +137,39 @@ QtObject {
             ctx.store.set("bar", key, value);
     }
 
+    function setInput(key, value) {
+        if (ctx.store && _knownKey(ctx.inputKeys, key, "input"))
+            ctx.store.set("input", key, value);
+    }
+
+    function setPower(key, value) {
+        if (ctx.store && _knownKey(ctx.powerKeys, key, "power"))
+            ctx.store.set("power", key, value);
+    }
+
+    function setNotifications(key, value) {
+        if (ctx.store && _knownKey(ctx.notificationsKeys, key, "notifications"))
+            ctx.store.set("notifications", key, value);
+    }
+
+    function setSpotlight(key, value) {
+        if (ctx.store && _knownKey(ctx.spotlightKeys, key, "spotlight"))
+            ctx.store.set("spotlight", key, value);
+    }
+
+    function setSystem(key, value) {
+        if (ctx.store && _knownKey(ctx.systemKeys, key, "system"))
+            ctx.store.set("system", key, value);
+    }
+
+    function setState(key, value) {
+        if (typeof key !== "string" || key === "") return;
+        if (ctx.store && typeof ctx.store.setState === "function" && ctx.store.setState(key, value))
+            return;
+        if (key === "appUsage" && ctx.sourceBar && typeof ctx.sourceBar.clearAppUsage === "function")
+            ctx.sourceBar.clearAppUsage();
+    }
+
     function setDock(key, value) {
         if (ctx.store && _knownKey(ctx.dockKeys, key, "dock"))
             ctx.store.set("dock", key, value);
@@ -153,6 +193,11 @@ QtObject {
             ? ctx.store.widgets.widgets : null;
         ctx.store.reset("appearance");
         ctx.store.reset("bar");
+        ctx.store.reset("input");
+        ctx.store.reset("power");
+        ctx.store.reset("notifications");
+        ctx.store.reset("spotlight");
+        ctx.store.reset("system");
         ctx.store.reset("dock");
         ctx.store.reset("widgets");
         ctx.store.reset("tokens");

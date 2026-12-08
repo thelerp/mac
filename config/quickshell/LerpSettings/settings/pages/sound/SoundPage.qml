@@ -210,7 +210,7 @@ PageBase {
             subtitle: I18n.tr("Includes feedback when volume is changed, notifications and screenshots")
             Toggle {
                 checked: page.bar ? page.bar.uiSounds !== false : true
-                onToggled: v => { if (page.ctx) page.ctx.setBar("uiSounds", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setSystem("uiSounds", v); }
             }
         }
     }

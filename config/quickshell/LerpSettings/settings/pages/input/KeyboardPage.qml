@@ -47,7 +47,7 @@ PageBase {
                     from: 10
                     to: 80
                     value: page.ctx && page.ctx.bar && page.ctx.bar.kbRepeatRate !== undefined ? page.ctx.bar.kbRepeatRate : 35
-                    onMoved: v => { if (page.ctx) page.ctx.setBar("kbRepeatRate", Math.round(v)); }
+                    onMoved: v => { if (page.ctx) page.ctx.setInput("kbRepeatRate", Math.round(v)); }
                 }
             }
 
@@ -71,7 +71,7 @@ PageBase {
                     from: 0
                     to: 1
                     value: page.ctx && page.ctx.bar && page.ctx.bar.kbRepeatDelay !== undefined ? 1 - (page.ctx.bar.kbRepeatDelay - 150) / 650 : 0.6
-                    onMoved: v => { if (page.ctx) page.ctx.setBar("kbRepeatDelay", Math.round(150 + (1 - v) * 650)); }
+                    onMoved: v => { if (page.ctx) page.ctx.setInput("kbRepeatDelay", Math.round(150 + (1 - v) * 650)); }
                 }
             }
         }

@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import LerpSystem
 import LerpCore.I18n
 import "settings/PageHelpers.js" as Helpers
 
@@ -34,8 +35,8 @@ QtObject {
         (barData.uiScaleAuto !== false ? autoUiScale : 1)
         * (barData.uiScaleManual !== undefined ? barData.uiScaleManual : 1)))
     readonly property bool darkMode: barData.darkMode !== false
-    readonly property string fontFamily: dockData.fontFamily || barData.fontFamily || "Open Runde"
-    readonly property string accent: dockData.accent || barData.accent || "#0a84ff"
+    readonly property string fontFamily: barData.fontFamily || "Inter"
+    readonly property string accent: barData.accent || "#0a84ff"
     readonly property string appearanceMode: barData.appearanceMode || "dark"
     readonly property string userName: Quickshell.env("USER") || ""
     readonly property bool dockDark: darkMode
@@ -70,9 +71,27 @@ QtObject {
 
     property string pinError: ""
     property string pickerError: ""
+    property int _portalPickId: 0
     function pickFolderToPin() {
         facade.pickerError = "";
-        pickProc.running = true;
+        if (typeof PortalDialogs !== "undefined" && PortalDialogs
+                && typeof PortalDialogs.pickFolder === "function") {
+            var id = PortalDialogs.pickFolder(I18n.tr("Choose folder"), Quickshell.env("HOME") || "");
+            if (id > 0) {
+                facade._portalPickId = id;
+                return;
+            }
+        }
+        if (!pickProc.running) pickProc.running = true;
+    }
+    property Connections portalPickConnections: Connections {
+        target: PortalDialogs
+        ignoreUnknownSignals: true
+        function onFolderPicked(requestId, path, ok) {
+            if (requestId !== facade._portalPickId) return;
+            facade._portalPickId = 0;
+            if (ok && path !== "") facade.pinFolder(path);
+        }
     }
     function pinFolder(path) {
         if (!facade.store || !path) return;
@@ -109,7 +128,6 @@ QtObject {
             facade.store.patch("glass", { opacity: value });
             return;
         }
-        facade.store.patch("dock", { [key]: value });
         facade.store.patch("bar", { [key]: value });
     }
     // Cache last display IPC snapshot so property reads never spawn a process.
@@ -210,13 +228,22 @@ QtObject {
             facade.refreshPins();
     }
 
-    // Poll only while open; tick at 1s during a mode-revert countdown.
+    // Poll only while a display/dock/apps route is active; tick at 1s during a mode-revert countdown.
     onActiveRouteChanged: if (!facade.eagerRefresh) facade.syncRouteRefresh()
     onSettingsOpenChanged: if (facade.settingsOpen) facade.syncRouteRefresh()
+    property Connections screenConnections: Connections {
+        target: Quickshell
+        ignoreUnknownSignals: true
+        function onScreensChanged() {
+            if (facade.settingsOpen && (facade.eagerRefresh || facade.routeNeedsDisplays(facade.activeRoute)))
+                facade.refreshDisplays();
+        }
+    }
     property Timer displayPoll: Timer {
         interval: 7000
         repeat: true
         running: facade.settingsOpen
+            && (facade.eagerRefresh || facade.routeNeedsDisplays(facade.activeRoute) || facade.activeRoute === "apps")
         onTriggered: facade.syncRouteRefresh()
     }
     property Timer displayCountdown: Timer {

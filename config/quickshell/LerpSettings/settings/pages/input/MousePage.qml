@@ -107,7 +107,7 @@ PageBase {
                 from: -1
                 to: 1
                 value: page.ctx && page.ctx.bar && page.ctx.bar.mouseSens !== undefined ? page.ctx.bar.mouseSens : 0
-                onMoved: v => { if (page.ctx) page.ctx.setBar("mouseSens", v); }
+                onMoved: v => { if (page.ctx) page.ctx.setInput("mouseSens", v); }
             }
         }
         Field {
@@ -115,7 +115,7 @@ PageBase {
             subtitle: I18n.tr("Content tracks finger movement")
             Toggle {
                 checked: page.ctx && page.ctx.bar && page.ctx.bar.mouseNatural !== undefined ? page.ctx.bar.mouseNatural : false
-                onToggled: v => { if (page.ctx) page.ctx.setBar("mouseNatural", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setInput("mouseNatural", v); }
             }
         }
         Field {

@@ -71,7 +71,7 @@ PageBase {
                 label: I18n.tr("Ignore built-in trackpad when mouse is present")
                 checked: page.tpDisableOnMouse
                 onToggled: v => {
-                    if (page.ctx) page.ctx.setBar("tpDisableOnMouse", v);
+                    if (page.ctx) page.ctx.setInput("tpDisableOnMouse", v);
                     if (page.gsettingsAvailable)
                         gs.set("org.gnome.desktop.peripherals.touchpad", "send-events", v ? "'disabled-on-external-mouse'" : "'enabled'");
                 }
@@ -83,7 +83,7 @@ PageBase {
             Toggle {
                 label: I18n.tr("Disable trackpad while typing")
                 checked: page.tpDwt
-                onToggled: v => { if (page.ctx) page.ctx.setBar("tpDwt", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setInput("tpDwt", v); }
             }
         }
     }

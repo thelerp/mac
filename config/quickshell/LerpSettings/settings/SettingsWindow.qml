@@ -50,19 +50,38 @@ Window {
             appearanceMode: "appearance",
             darkMode: "appearance",
             fontFamily: "appearance",
-            language: "language",
             highContrast: "a11y-display",
-            reduceMotion: "a11y-motion",
+            reduceMotion: "a11y-motion"
+        } },
+        { section: "input", route: "trackpad", fields: {
+            kbRepeatRate: "keyboard",
+            kbRepeatDelay: "keyboard",
+            mouseSens: "mouse",
+            mouseNatural: "mouse"
+        } },
+        { section: "power", route: "lockscreen", fields: {
+            keepAwake: "battery"
+        } },
+        { section: "notifications", route: "notifications", fields: {
+            notifDnd: "focus"
+        } },
+        { section: "spotlight", route: "spotlight" },
+        { section: "system", route: "general", fields: {
+            language: "language",
+            nightTemp: "displays",
+            nightOn: "displays",
             uiSounds: "sound",
-            spotlightEnabled: "spotlight",
-            spotlightApps: "spotlight",
-            spotlightFiles: "spotlight",
-            spotlightCalc: "spotlight",
-            spotlightActions: "spotlight",
-            spotlightWindows: "spotlight",
-            spotlightWeb: "spotlight",
-            clipHistory: "spotlight",
-            clipAutoPaste: "spotlight"
+            gamingMode: "battery",
+            gamingAuto: "battery",
+            gamingClassRegex: "battery",
+            screenshotDir: "menubar",
+            screenshotSave: "menubar",
+            screenshotClipboard: "menubar",
+            screenshotNotify: "menubar",
+            recordAudio: "menubar",
+            recordDir: "menubar",
+            recordAllOutputs: "menubar",
+            centerNewWindows: "dock"
         } },
         { section: "dock", route: "dock-appearance", fields: {
             accent: "appearance",
@@ -94,6 +113,11 @@ Window {
         var maps = {
             appearance: paneCtx.settings.defaultsAppearance(),
             bar: paneCtx.settings.defaultsBar(),
+            input: paneCtx.settings.defaultsInput(),
+            power: paneCtx.settings.defaultsPower(),
+            notifications: paneCtx.settings.defaultsNotifications(),
+            spotlight: paneCtx.settings.defaultsSpotlight(),
+            system: paneCtx.settings.defaultsSystem(),
             dock: paneCtx.settings.defaultsDock(),
             glass: paneCtx.settings.defaultGlass(),
             widgets: paneCtx.settings.defaultsWidgets(),

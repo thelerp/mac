@@ -33,7 +33,7 @@ PageBase {
                 Toggle {
                     anchors.verticalCenter: parent.verticalCenter
                     checked: page.dnd
-                    onToggled: v => { if (page.ctx) page.ctx.setBar("notifDnd", v); }
+                    onToggled: v => { if (page.ctx) page.ctx.setNotifications("notifDnd", v); }
                 }
             }
         }
@@ -57,7 +57,7 @@ PageBase {
                 Toggle {
                     anchors.verticalCenter: parent.verticalCenter
                     checked: page.keepAwake
-                    onToggled: v => { if (page.ctx) page.ctx.setBar("keepAwake", v); }
+                    onToggled: v => { if (page.ctx) page.ctx.setPower("keepAwake", v); }
                 }
             }
         }

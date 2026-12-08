@@ -66,7 +66,7 @@ PageBase {
             SPopUp {
                 model: page.languageLabels
                 current: Math.max(0, page.languageCodes.indexOf(page.ctx && page.ctx.bar ? page.ctx.bar.language : "auto"))
-                onPicked: i => { if (page.ctx) page.ctx.setBar("language", page.languageCodes[i]); }
+                onPicked: i => { if (page.ctx) page.ctx.setSystem("language", page.languageCodes[i]); }
             }
         }
     }

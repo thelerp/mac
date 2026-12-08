@@ -273,7 +273,7 @@ PageBase {
             subtitle: I18n.tr("New floating windows open in the middle of the screen. Off uses smart window placement.")
             Toggle {
                 checked: ctx.bar ? ctx.bar.centerNewWindows !== false : true
-                onToggled: v => { if (ctx.bar) ctx.setBar("centerNewWindows", v); }
+                onToggled: v => { if (ctx.bar) ctx.setSystem("centerNewWindows", v); }
             }
         }
         Field {

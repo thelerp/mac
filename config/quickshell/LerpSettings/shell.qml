@@ -30,7 +30,7 @@ ShellRoot {
     }
 
     function applyLanguage() {
-        var lang = SettingsFacade.bar ? SettingsFacade.bar.language : "auto";
+        var lang = SettingsFacade.system ? SettingsFacade.system.language : "auto";
         Qt.uiLanguage = (!lang || lang === "auto") ? "" : String(lang);
     }
 

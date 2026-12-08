@@ -46,7 +46,7 @@ PageBase {
 
     function idleMinutes(key, fallback) {
         var gen = page.ctx && page.ctx.settings ? page.ctx.settings.generation : 0;
-        var v = page.ctx && page.ctx.settings ? page.ctx.settings.get("bar", key) : undefined;
+        var v = page.ctx && page.ctx.settings ? page.ctx.settings.get("power", key) : undefined;
         var n = Number(v);
         return isFinite(n) && n >= 0 ? n : fallback;
     }
@@ -82,7 +82,7 @@ PageBase {
             SPopUp {
                 model: page.idleBlankLabels
                 current: Math.max(0, page.idleLockChoices.indexOf(page.idleMinutes("idleBlankMinutes", 20)))
-                onActivated: i => { if (page.ctx) page.ctx.setBar("idleBlankMinutes", page.idleLockChoices[i]); }
+                onActivated: i => { if (page.ctx) page.ctx.setPower("idleBlankMinutes", page.idleLockChoices[i]); }
             }
         }
         Field {
@@ -90,7 +90,7 @@ PageBase {
             SPopUp {
                 model: page.idleLockLabels
                 current: Math.max(0, page.idleLockChoices.indexOf(page.idleMinutes("idleLockMinutes", 10)))
-                onActivated: i => { if (page.ctx) page.ctx.setBar("idleLockMinutes", page.idleLockChoices[i]); }
+                onActivated: i => { if (page.ctx) page.ctx.setPower("idleLockMinutes", page.idleLockChoices[i]); }
             }
         }
         Field {
@@ -99,7 +99,7 @@ PageBase {
             SPopUp {
                 model: page.idleSuspendLabels
                 current: Math.max(0, page.idleSuspendChoices.indexOf(page.idleMinutes("idleSuspendMinutes", 0)))
-                onActivated: i => { if (page.ctx) page.ctx.setBar("idleSuspendMinutes", page.idleSuspendChoices[i]); }
+                onActivated: i => { if (page.ctx) page.ctx.setPower("idleSuspendMinutes", page.idleSuspendChoices[i]); }
             }
         }
     }
@@ -190,8 +190,8 @@ PageBase {
                 current: Math.max(0, page.fontIds.indexOf(page.clockFontId))
                 onActivated: i => {
                     if (!page.bar) return;
-                    ctx.setBar("lockClockFont", page.fontIds[i]);
-                    ctx.setBar("lockClockStyle", "custom");
+                    ctx.setPower("lockClockFont", page.fontIds[i]);
+                    ctx.setPower("lockClockStyle", "custom");
                 }
             }
         }
@@ -203,8 +203,8 @@ PageBase {
                 value: page.clockWeight
                 onMoved: v => {
                     if (!page.bar) return;
-                    ctx.setBar("lockClockWeight", Math.round(v));
-                    ctx.setBar("lockClockStyle", "custom");
+                    ctx.setPower("lockClockWeight", Math.round(v));
+                    ctx.setPower("lockClockStyle", "custom");
                 }
             }
         }
@@ -215,8 +215,8 @@ PageBase {
                 current: page.clockIsGlass ? 1 : 0
                 onPicked: i => {
                     if (!page.bar) return;
-                    ctx.setBar("lockClockMaterial", i === 0 ? "solid" : "glass");
-                    ctx.setBar("lockClockStyle", "custom");
+                    ctx.setPower("lockClockMaterial", i === 0 ? "solid" : "glass");
+                    ctx.setPower("lockClockStyle", "custom");
                 }
             }
         }
@@ -226,7 +226,7 @@ PageBase {
                 colors: ["#FFFFFF", "#FFE7C2", "#FFC2D6", "#D9C8FF", "#BFE3FF", "#C6F2D6", "#FFF3A8"]
                 current: String(page.clockTint)
                 style: "ring"
-                onPicked: c => { if (page.bar) ctx.setBar("lockClockTint", c); }
+                onPicked: c => { if (page.bar) ctx.setPower("lockClockTint", c); }
             }
         }
         Field {
@@ -236,8 +236,8 @@ PageBase {
                 current: page.clockShortDate ? 1 : 0
                 onActivated: i => {
                     if (!page.bar) return;
-                    ctx.setBar("lockClockDate", i === 1 ? "short" : "long");
-                    ctx.setBar("lockClockStyle", "custom");
+                    ctx.setPower("lockClockDate", i === 1 ? "short" : "long");
+                    ctx.setPower("lockClockStyle", "custom");
                 }
             }
         }

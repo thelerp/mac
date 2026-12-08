@@ -198,14 +198,14 @@ PageBase {
             title: I18n.tr("Menu bar size")
             Row {
                 spacing: 10
-                Text {
+                Label {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 38
                     horizontalAlignment: Text.AlignRight
                     text: Math.round(ctx.bar ? ctx.bar.barHeight : 28) + " px"
                     color: Theme.colors.text2
-                    font.family: Theme.fontFamily
                     font.pixelSize: Theme.type.footnote
+                    topPadding: 0; leftPadding: 0
                 }
                 Slider {
                     anchors.verticalCenter: parent.verticalCenter
@@ -461,12 +461,13 @@ PageBase {
                 page.readPlacements();
                 pluginOrderSheet.open();
             }
-            Text {
+            Label {
                 visible: page.placementCount > 0
+                width: implicitWidth
                 text: String(page.placementCount)
                 color: Theme.colors.text2
-                font.family: Theme.fontFamily
                 font.pixelSize: Theme.type.body
+                topPadding: 0; leftPadding: 0
             }
         }
     }
@@ -724,7 +725,7 @@ PageBase {
                 subtitle: I18n.tr("Save copied items for Spotlight Clipboard")
                 Toggle {
                     checked: ctx.bar ? ctx.bar.clipHistory : true
-                    onToggled: v => { if (ctx.bar) ctx.setBar("clipHistory", v); }
+                    onToggled: v => { if (ctx.bar) ctx.setSpotlight("clipHistory", v); }
                 }
             }
             Field {
@@ -732,7 +733,7 @@ PageBase {
                 subtitle: I18n.tr("Insert the selected item directly into the focused app (hold Shift+Return to copy only)")
                 Toggle {
                     checked: ctx.bar ? ctx.bar.clipAutoPaste : true
-                    onToggled: v => { if (ctx.bar) ctx.setBar("clipAutoPaste", v); }
+                    onToggled: v => { if (ctx.bar) ctx.setSpotlight("clipAutoPaste", v); }
                 }
             }
         }
@@ -753,7 +754,7 @@ PageBase {
                 subtitle: I18n.tr("Turn off to copy screenshots to the clipboard only")
                 Toggle {
                     checked: ctx.bar ? ctx.bar.screenshotSave : true
-                    onToggled: v => { if (ctx.bar) ctx.setBar("screenshotSave", v); }
+                    onToggled: v => { if (ctx.bar) ctx.setSystem("screenshotSave", v); }
                 }
             }
             Field {
@@ -767,7 +768,7 @@ PageBase {
                         width: 180
                         placeholder: "~/Pictures/Screenshots"
                         text: ctx.bar ? ctx.bar.screenshotDir : ""
-                        onEditingFinished: { if (ctx.bar) ctx.setBar("screenshotDir", text); }
+                        onEditingFinished: { if (ctx.bar) ctx.setSystem("screenshotDir", text); }
                         Connections {
                             target: ctx.bar
                             function onScreenshotDirChanged() {
@@ -781,7 +782,7 @@ PageBase {
                         text: I18n.tr("Choose…")
                         size: "small"
                         onClicked: if (page.ctx) page.ctx.pickFile(I18n.tr("Screenshot folder"), "directory", function(d) {
-                            if (d !== "" && page.ctx) page.ctx.setBar("screenshotDir", d);
+                            if (d !== "" && page.ctx) page.ctx.setSystem("screenshotDir", d);
                         })
                     }
                 }
@@ -796,21 +797,21 @@ PageBase {
                         var d = ctx.bar ? ctx.bar.screenshotDir.replace(/\/+$/, "") : "";
                         return Math.max(0, dirs.indexOf(d === "" ? "~/Desktop" : d));
                     }
-                    onActivated: i => { if (ctx.bar) ctx.setBar("screenshotDir", dirs[i]); }
+                    onActivated: i => { if (ctx.bar) ctx.setSystem("screenshotDir", dirs[i]); }
                 }
             }
             Field {
                 title: I18n.tr("Copy to clipboard")
                 Toggle {
                     checked: ctx.bar ? ctx.bar.screenshotClipboard : true
-                    onToggled: v => { if (ctx.bar) ctx.setBar("screenshotClipboard", v); }
+                    onToggled: v => { if (ctx.bar) ctx.setSystem("screenshotClipboard", v); }
                 }
             }
             Field {
                 title: I18n.tr("Show a notification")
                 Toggle {
                     checked: ctx.bar ? ctx.bar.screenshotNotify : true
-                    onToggled: v => { if (ctx.bar) ctx.setBar("screenshotNotify", v); }
+                    onToggled: v => { if (ctx.bar) ctx.setSystem("screenshotNotify", v); }
                 }
             }
         }
@@ -823,7 +824,7 @@ PageBase {
                 subtitle: I18n.tr("Include the default audio source in screen recordings")
                 Toggle {
                     checked: ctx.bar ? ctx.bar.recordAudio === true : false
-                    onToggled: v => { if (ctx.bar) ctx.setBar("recordAudio", v); }
+                    onToggled: v => { if (ctx.bar) ctx.setSystem("recordAudio", v); }
                 }
             }
             Field {
@@ -837,7 +838,7 @@ PageBase {
                         width: 180
                         placeholder: "~/Videos"
                         text: ctx.bar ? (ctx.bar.recordDir || "") : ""
-                        onEditingFinished: { if (ctx.bar) ctx.setBar("recordDir", text); }
+                        onEditingFinished: { if (ctx.bar) ctx.setSystem("recordDir", text); }
                         Connections {
                             target: ctx.bar
                             function onRecordDirChanged() {
@@ -851,7 +852,7 @@ PageBase {
                         text: I18n.tr("Choose…")
                         size: "small"
                         onClicked: if (page.ctx) page.ctx.pickFile(I18n.tr("Recording folder"), "directory", function(d) {
-                            if (d !== "" && page.ctx) page.ctx.setBar("recordDir", d);
+                            if (d !== "" && page.ctx) page.ctx.setSystem("recordDir", d);
                         })
                     }
                 }
@@ -861,7 +862,7 @@ PageBase {
                 subtitle: I18n.tr("Off records the focused display; On saves one file per display")
                 Toggle {
                     checked: ctx.bar ? ctx.bar.recordAllOutputs === true : false
-                    onToggled: v => { if (ctx.bar) ctx.setBar("recordAllOutputs", v); }
+                    onToggled: v => { if (ctx.bar) ctx.setSystem("recordAllOutputs", v); }
                 }
             }
         }

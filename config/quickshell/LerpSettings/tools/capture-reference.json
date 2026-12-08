@@ -1,4 +1,3 @@
-{ "schemaVersion": 4,
+{ "schemaVersion": 1,
   "appearance": { "iconStyle": "dark" },
-  "bar": { "accent": "#4C7086" },
-  "dock": { "accent": "#4C7086" } }
+  "bar": { "accent": "#4C7086" } }

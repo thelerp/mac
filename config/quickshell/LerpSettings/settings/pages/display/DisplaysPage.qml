@@ -115,7 +115,7 @@ PageBase {
         onMoved: v => {
             tempSlider.draft = v;
             tempSlider.holding = true;
-            if (page.ctx) page.ctx.setBar("nightTemp", Math.round(2500 + (1 - v) * 3500));
+            if (page.ctx) page.ctx.setSystem("nightTemp", Math.round(2500 + (1 - v) * 3500));
         }
         onReleased: tempRelease.restart()
         Timer { id: tempRelease; interval: 900; onTriggered: tempSlider.holding = false }
@@ -267,7 +267,7 @@ PageBase {
             subtitle: I18n.tr("Automatically shift display colours to the warmer end of the spectrum.")
             Toggle {
                 checked: page.bar ? page.bar.nightOn === true : false
-                onToggled: v => { if (page.ctx) page.ctx.setBar("nightOn", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setSystem("nightOn", v); }
             }
         }
         Field {
@@ -347,7 +347,7 @@ PageBase {
                 subtitle: I18n.tr("Uses hyprsunset to warm the display colour temperature.")
                 Toggle {
                     checked: page.bar ? page.bar.nightOn === true : false
-                    onToggled: v => { if (page.ctx) page.ctx.setBar("nightOn", v); }
+                    onToggled: v => { if (page.ctx) page.ctx.setSystem("nightOn", v); }
                 }
             }
             Field {

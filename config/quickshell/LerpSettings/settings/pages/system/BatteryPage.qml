@@ -468,7 +468,7 @@ PageBase {
             subtitle: I18n.tr("Keeps the system awake while the display turns off.")
             Toggle {
                 checked: page.ctx && page.ctx.bar ? page.ctx.bar.keepAwake === true : false
-                onToggled: v => { if (page.ctx) page.ctx.setBar("keepAwake", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setPower("keepAwake", v); }
             }
         }
     }
@@ -480,7 +480,7 @@ PageBase {
             subtitle: I18n.tr("Turns off blur, shadows, animations and Liquid Glass, pauses an animated wallpaper and uses the performance power profile. Everything comes back when it turns off.")
             Toggle {
                 checked: page.ctx && page.ctx.bar ? page.ctx.bar.gamingMode === true : false
-                onToggled: v => { if (page.ctx) page.ctx.setBar("gamingMode", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setSystem("gamingMode", v); }
             }
         }
         Field {
@@ -488,7 +488,7 @@ PageBase {
             subtitle: I18n.tr("Steam, Sober (Roblox), Minecraft, Lutris, Heroic and Windows games")
             Toggle {
                 checked: page.ctx && page.ctx.bar ? page.ctx.bar.gamingAuto !== false : true
-                onToggled: v => { if (page.ctx) page.ctx.setBar("gamingAuto", v); }
+                onToggled: v => { if (page.ctx) page.ctx.setSystem("gamingAuto", v); }
             }
         }
     }
@@ -601,7 +601,7 @@ PageBase {
                 title: I18n.tr("Prevent automatic sleeping on power adapter when the display is off")
                 Toggle {
                     checked: page.ctx && page.ctx.bar ? page.ctx.bar.keepAwake === true : false
-                    onToggled: v => { if (page.ctx) page.ctx.setBar("keepAwake", v); }
+                    onToggled: v => { if (page.ctx) page.ctx.setPower("keepAwake", v); }
                 }
             }
             Field {
