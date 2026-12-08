@@ -1,8 +1,5 @@
 import QtQuick
-import Quickshell
-import Quickshell.Io
-import LerpCore
-import "PageHelpers.js" as Helpers
+import LerpSystem
 
 QtObject {
     id: gs
@@ -13,34 +10,62 @@ QtObject {
 
     signal statusLoaded(var kv)
 
-    readonly property string script: Paths.asset("a11y-gsettings.sh")
+    readonly property var watchedSchemas: [
+        "org.gnome.desktop.interface",
+        "org.gnome.desktop.a11y.interface",
+        "org.gnome.desktop.a11y.applications",
+        "org.gnome.desktop.a11y.keyboard",
+        "org.gnome.desktop.peripherals.mouse",
+        "org.gnome.desktop.peripherals.touchpad",
+        "org.gnome.desktop.wm.preferences"
+    ]
 
     function refresh() {
-        if (!statusProc.running) statusProc.running = true;
+        var kv = GSettingsBridge.a11yStatus();
+        gs.available = GSettingsBridge.available || kv.gsettings === "1";
+        gs.values = kv;
+        gs.checked = true;
+        gs.statusLoaded(kv);
     }
 
     function set(schema, key, value) {
-        if (!available) return;
-        Quickshell.execDetached(["sh", script, "set", schema, key, String(value)]);
+        if (!gs.available) return;
+        GSettingsBridge.set(schema, key, value);
+        gs.refresh();
     }
 
     function run(args) {
-        Quickshell.execDetached(["sh", script].concat(args));
-    }
-
-    property Process statusProc: Process {
-        command: ["sh", gs.script, "status"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var kv = Helpers.parseKeyValues(text);
-                gs.available = kv.gsettings === "1";
-                gs.values = kv;
-                gs.checked = true;
-                gs.statusLoaded(kv);
-            }
+        if (!Array.isArray(args) || args.length === 0) return;
+        if (args[0] === "osk") {
+            GSettingsBridge.setOskEnabled(String(args[1]) === "1" || args[1] === true);
+            oskRefreshTimer.restart();
+        } else if (args[0] === "set" && args.length >= 4) {
+            gs.set(String(args[1]), String(args[2]), args[3]);
+        } else if (args[0] === "status") {
+            gs.refresh();
         }
-        onExited: gs.checked = true
     }
 
-    Component.onCompleted: refresh()
+    property Timer oskRefreshTimer: Timer {
+        interval: 250
+        repeat: false
+        running: false
+        onTriggered: gs.refresh()
+    }
+
+    property Connections bridgeConn: Connections {
+        target: GSettingsBridge
+        function onKeyChanged(schema) {
+            if (gs.watchedSchemas.indexOf(schema) >= 0)
+                gs.refresh();
+        }
+    }
+
+    Component.onCompleted: {
+        if (GSettingsBridge.available) {
+            for (var i = 0; i < gs.watchedSchemas.length; i++)
+                GSettingsBridge.watchSchema(gs.watchedSchemas[i]);
+        }
+        gs.refresh();
+    }
 }

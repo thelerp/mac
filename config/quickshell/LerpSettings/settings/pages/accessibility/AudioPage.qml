@@ -1,9 +1,7 @@
 import QtQuick
 import UI
-import Quickshell.Io
+import LerpSystem
 import "../.."
-import "../../PageHelpers.js" as Helpers
-import LerpCore
 import LerpCore.I18n
 
 PageBase {
@@ -13,8 +11,6 @@ PageBase {
     helpLabel: I18n.tr("Audio accessibility help")
     helpUrl: "https://wiki.archlinux.org/title/PipeWire"
 
-    readonly property string audioHelper: Paths.asset("a11y-audio.sh")
-
     property bool statusChecked: false
     property bool audioAvailable: false
     property bool monoActive: false
@@ -23,12 +19,22 @@ PageBase {
     property bool gsettingsAvailable: false
     property bool visualBell: false
 
-    function parseStatus(raw) {
-        var kv = Helpers.parseKeyValues(raw);
-        if ("audio" in kv) page.audioAvailable = kv.audio === "1";
-        if ("mono" in kv) page.monoActive = kv.mono === "1";
-        if ("gsettings" in kv) page.gsettingsAvailable = kv.gsettings === "1";
-        if ("visual_bell" in kv) page.visualBell = kv.visual_bell === "1";
+    function refreshStatus() {
+        var st = SystemInfo.audioA11yStatus();
+        if (st) {
+            page.audioAvailable = st.audioAvailable === true || st.audio === "1";
+            page.monoActive = st.monoActive === true || st.mono === "1";
+        } else {
+            page.audioAvailable = false;
+            page.monoActive = false;
+        }
+        page.gsettingsAvailable = GSettingsBridge.available
+            && GSettingsBridge.hasKey("org.gnome.desktop.wm.preferences", "visual-bell");
+        if (page.gsettingsAvailable) {
+            page.visualBell = GSettingsBridge.get("org.gnome.desktop.wm.preferences", "visual-bell", false) === true;
+        } else {
+            page.visualBell = false;
+        }
         page.statusChecked = true;
     }
 
@@ -36,44 +42,37 @@ PageBase {
         if (!page.audioAvailable || page.audioBusy) return;
         page.audioError = "";
         page.audioBusy = true;
-        monoProc.wanted = on;
-        monoProc.command = ["sh", page.audioHelper, "mono", on ? "1" : "0"];
-        monoProc.running = true;
+        var ok = SystemInfo.setMonoAudio(on);
+        page.audioBusy = false;
+        if (ok) {
+            page.monoActive = on;
+        } else {
+            page.audioError = I18n.tr("Could not change mono audio state.");
+            page.refreshStatus();
+        }
     }
 
     function setFlash(on) {
         page.visualBell = on;
-        flashProc.command = ["sh", page.audioHelper, "flash", on ? "1" : "0"];
-        flashProc.running = true;
+        if (!page.gsettingsAvailable) return;
+        GSettingsBridge.set("org.gnome.desktop.wm.preferences", "visual-bell", on);
+        if (GSettingsBridge.hasKey("org.gnome.desktop.wm.preferences", "visual-bell-type"))
+            GSettingsBridge.set("org.gnome.desktop.wm.preferences", "visual-bell-type", "fullscreen-flash");
     }
 
-    Component.onCompleted: statusProc.running = true
-
-    Process {
-        id: statusProc
-        command: ["sh", page.audioHelper, "status"]
-        stdout: StdioCollector { onStreamFinished: page.parseStatus(text) }
-        onExited: page.statusChecked = true
+    Component.onCompleted: {
+        if (GSettingsBridge.available)
+            GSettingsBridge.watchSchema("org.gnome.desktop.wm.preferences");
+        Qt.callLater(page.refreshStatus);
     }
 
-    Process {
-        id: monoProc
-        property bool wanted: false
-        command: []
-        stderr: StdioCollector {
-            onStreamFinished: {
-                var err = String(text || "").trim();
-                if (err !== "") page.audioError = err;
-            }
-        }
-        onExited: code => {
-            page.audioBusy = false;
-            if (code === 0) page.monoActive = monoProc.wanted;
-            else statusProc.running = true;
+    Connections {
+        target: GSettingsBridge
+        function onKeyChanged(schema, key, value) {
+            if (schema === "org.gnome.desktop.wm.preferences" && key === "visual-bell")
+                page.visualBell = value === true;
         }
     }
-
-    Process { id: flashProc; command: [] }
 
     Card {
         Field {

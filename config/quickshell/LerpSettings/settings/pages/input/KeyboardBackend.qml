@@ -1,5 +1,8 @@
 import QtQuick
+import Quickshell.Hyprland
 import Quickshell.Io
+import LerpFiles
+import LerpSystem
 import "../.."
 import LerpCore
 import LerpCore.I18n
@@ -9,6 +12,7 @@ QtObject {
 
     readonly property string inputScript: Paths.asset("input-ctl.sh")
     readonly property string shortcutsScript: Paths.asset("keyboard-shortcuts.sh")
+    readonly property string kbNavPath: Paths.config("lerp/keyboard-nav")
 
     property bool kbdBacklightAvailable: false
     property int kbdBrightness: 0
@@ -16,6 +20,8 @@ QtObject {
     property string kbLayoutRaw: "us"
     property string kbOptionsRaw: ""
     property string actionError: ""
+    property var _pendingReqs: ({})
+    property int _pendingApplies: 0
 
     property var allShortcuts: []
     property string shortcutConflict: ""
@@ -158,8 +164,38 @@ QtObject {
         backend.runShortcutAction(["restore"]);
     }
 
+    function _sendHypr(cmd, kind) {
+        var sock = Hyprland.requestSocketPath ? String(Hyprland.requestSocketPath) : "";
+        if (sock === "") {
+            if (kind === "apply")
+                backend.actionError = I18n.tr("Could not apply keyboard option (active compositor session required).");
+            return 0;
+        }
+        var id = HyprlandRequest.requestAsync(sock, cmd);
+        if (id > 0) {
+            backend._pendingReqs[id] = kind;
+            if (kind === "apply") backend._pendingApplies += 1;
+        }
+        return id;
+    }
+
+    function _applyFallbackLayout() {
+        var loc = SystemdBridge.localeStatus();
+        var x11 = loc && loc.x11Layout ? String(loc.x11Layout).trim() : "";
+        if (x11 !== "")
+            backend.kbLayoutRaw = x11;
+    }
+
+    function refreshHyprOptions() {
+        var layoutId = backend._sendHypr("j/getoption input:kb_layout", "kb_layout");
+        if (layoutId <= 0) backend._applyFallbackLayout();
+        backend._sendHypr("j/getoption input:kb_options", "kb_options");
+    }
+
     function refreshStatus() {
-        if (!statusProc.running) statusProc.running = true;
+        backend.refreshHyprOptions();
+        kbNavFile.reload();
+        if (!kbdBacklightProc.running) kbdBacklightProc.running = true;
     }
 
     function loadShortcuts() {
@@ -171,13 +207,16 @@ QtObject {
     }
 
     function setKbdBrightness(pct) {
-        backend.kbdBrightness = pct;
-        kbdBrightProc.enqueue(["sh", backend.inputScript, "kbd-backlight", String(pct)], "kbd-backlight");
+        var clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+        backend.kbdBrightness = clamped;
+        kbdBrightProc.enqueue(["brightnessctl", "-q", "--device=*kbd_backlight*", "set", clamped + "%"], "kbd-backlight");
     }
 
     function setKbNav(on) {
         backend.kbNav = on;
-        kbNavProc.enqueue(["sh", backend.inputScript, "set-kbnav", on ? "true" : "false"], "set-kbnav");
+        AtomicFile.write(backend.kbNavPath, on ? "true\n" : "false\n");
+        if (GSettingsBridge.available)
+            GSettingsBridge.set("org.gnome.desktop.interface", "toolkit-accessibility", on);
     }
 
     function syncModifierIndices() {
@@ -204,10 +243,10 @@ QtObject {
 
     function applyInputSources(layouts) {
         var joined = (layouts || []).join(",");
-        if (joined === "") return;
+        if (joined === "" || !/^[a-zA-Z0-9_,+-]+$/.test(joined)) return;
         backend.kbLayoutRaw = joined;
         backend.actionError = "";
-        applyProc.enqueue(["sh", backend.inputScript, "set-layout", joined], "set-layout");
+        backend._sendHypr('eval hl.config({ input = { kb_layout = "' + joined + '" } })', "apply");
     }
 
     function applyModifiers() {
@@ -218,31 +257,94 @@ QtObject {
             if (o.indexOf("caps:") === 0 || o.indexOf("compose:") === 0 || o.indexOf("grp:") === 0) continue;
             kept.push(o);
         }
-        if (backend.grpCodes[backend.editGrpIdx] !== "") kept.push(backend.grpCodes[backend.editGrpIdx]);
-        if (backend.capsCodes[backend.editCapsIdx] !== "") kept.push(backend.capsCodes[backend.editCapsIdx]);
-        if (backend.composeCodes[backend.editComposeIdx] !== "") kept.push(backend.composeCodes[backend.editComposeIdx]);
+        if (backend.editGrpIdx >= 0 && backend.editGrpIdx < backend.grpCodes.length
+                && backend.grpCodes[backend.editGrpIdx] && backend.grpCodes[backend.editGrpIdx] !== "")
+            kept.push(backend.grpCodes[backend.editGrpIdx]);
+        if (backend.editCapsIdx >= 0 && backend.editCapsIdx < backend.capsCodes.length
+                && backend.capsCodes[backend.editCapsIdx] && backend.capsCodes[backend.editCapsIdx] !== "")
+            kept.push(backend.capsCodes[backend.editCapsIdx]);
+        if (backend.editComposeIdx >= 0 && backend.editComposeIdx < backend.composeCodes.length
+                && backend.composeCodes[backend.editComposeIdx] && backend.composeCodes[backend.editComposeIdx] !== "")
+            kept.push(backend.composeCodes[backend.editComposeIdx]);
         var joined = kept.join(",");
+        if (!/^[a-zA-Z0-9_,:+-]*$/.test(joined)) return;
         backend.kbOptionsRaw = joined;
         backend.actionError = "";
-        applyProc.enqueue(["sh", backend.inputScript, "set-options", joined], "set-options");
+        backend._sendHypr('eval hl.config({ input = { kb_options = "' + joined + '" } })', "apply");
     }
 
     Component.onCompleted: backend.refreshStatus()
+    Component.onDestruction: {
+        for (var id in backend._pendingReqs)
+            HyprlandRequest.cancel(Number(id));
+        backend._pendingReqs = ({});
+        backend._pendingApplies = 0;
+    }
 
-    property Process statusProc: Process {
-        command: ["sh", backend.inputScript, "status"]
+    property Connections hyprConn: Connections {
+        target: HyprlandRequest
+        function onFinished(requestId, reply, ok) {
+            var kind = backend._pendingReqs[requestId];
+            if (!kind) return;
+            delete backend._pendingReqs[requestId];
+            if (kind === "apply") {
+                backend._pendingApplies = Math.max(0, backend._pendingApplies - 1);
+                if (ok && reply === "ok") {
+                    backend.actionError = "";
+                    if (backend._pendingApplies === 0) backend.refreshHyprOptions();
+                } else {
+                    var msg = String(reply || "").trim();
+                    backend.actionError = (msg !== "" && msg !== "ok")
+                        ? msg
+                        : I18n.tr("Could not apply keyboard option (active compositor session required).");
+                    backend.refreshHyprOptions();
+                }
+                return;
+            }
+            if (!ok || !reply) {
+                if (kind === "kb_layout") backend._applyFallbackLayout();
+                return;
+            }
+            try {
+                var obj = JSON.parse(String(reply));
+                if (kind === "kb_layout") {
+                    if (typeof obj.str === "string" && obj.str.trim() !== "")
+                        backend.kbLayoutRaw = obj.str.trim();
+                    else
+                        backend._applyFallbackLayout();
+                } else if (kind === "kb_options") {
+                    if (typeof obj.str === "string")
+                        backend.kbOptionsRaw = obj.str;
+                }
+            } catch (e) {
+                if (kind === "kb_layout") backend._applyFallbackLayout();
+            }
+        }
+    }
+
+    property FileView kbNavFile: FileView {
+        path: backend.kbNavPath
+        printErrors: false
+        onLoaded: {
+            var val = String(text() || "").trim();
+            backend.kbNav = val !== "false";
+        }
+    }
+
+    property Process kbdBacklightProc: Process {
+        command: ["brightnessctl", "-m", "--device=*kbd_backlight*"]
         stdout: StdioCollector {
             onStreamFinished: {
-                try {
-                    var d = JSON.parse(String(text || "{}"));
-                    if (d.kbdBacklight) {
-                        backend.kbdBacklightAvailable = d.kbdBacklight.available === true;
-                        backend.kbdBrightness = Number(d.kbdBacklight.percent) || 0;
-                    }
-                    if (d.kbLayout) backend.kbLayoutRaw = String(d.kbLayout);
-                    if (d.kbOptions !== undefined) backend.kbOptionsRaw = String(d.kbOptions);
-                    if (d.kbNav !== undefined) backend.kbNav = d.kbNav === true;
-                } catch (e) {}
+                var firstLine = String(text || "").split("\n")[0].trim();
+                if (firstLine === "") {
+                    backend.kbdBacklightAvailable = false;
+                    backend.kbdBrightness = 0;
+                    return;
+                }
+                var parts = firstLine.split(",");
+                var pct = parseInt(String(parts[3] || "").replace(/[^0-9]/g, ""), 10);
+                backend.kbdBacklightAvailable = true;
+                backend.kbdBrightness = isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0;
             }
         }
     }
@@ -281,18 +383,4 @@ QtObject {
     }
 
     property QueuedProcess kbdBrightProc: QueuedProcess {}
-    property QueuedProcess kbNavProc: QueuedProcess {}
-
-    property QueuedProcess applyProc: QueuedProcess {
-        onFinished: (code, stdoutText, stderrText) => {
-            var msg = String(stderrText || "").trim();
-            if (msg !== "") backend.actionError = msg;
-            if (code === 0) {
-                backend.actionError = "";
-                if (!applyProc.pending) backend.refreshStatus();
-            } else if (backend.actionError === "") {
-                backend.actionError = I18n.tr("Could not apply keyboard option (active compositor session required).");
-            }
-        }
-    }
 }

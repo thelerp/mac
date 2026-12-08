@@ -1,7 +1,6 @@
 import QtQuick
-import Quickshell
-import Quickshell.Io
 import UI
+import LerpSystem
 import "../.."
 import LerpCore.I18n
 
@@ -109,29 +108,32 @@ PageBase {
         if (page.ctx) page.ctx.dock.setLook("accent", c);
     }
 
-    property bool scrollBarsAvailable: true
+    property bool scrollBarsAvailable: GSettingsBridge.available
+        && GSettingsBridge.hasKey("org.gnome.desktop.interface", "overlay-scrolling")
     property bool overlayScrolling: true
+    function refreshOverlayScrolling() {
+        page.scrollBarsAvailable = GSettingsBridge.available
+            && GSettingsBridge.hasKey("org.gnome.desktop.interface", "overlay-scrolling");
+        if (!page.scrollBarsAvailable) return;
+        page.overlayScrolling = GSettingsBridge.get("org.gnome.desktop.interface", "overlay-scrolling", true) === true;
+    }
     function setOverlayScrolling(on) {
         page.overlayScrolling = on;
-        scrollSetProc.command = ["gsettings", "set", "org.gnome.desktop.interface", "overlay-scrolling", on ? "true" : "false"];
-        scrollSetProc.running = true;
+        if (!page.scrollBarsAvailable) return;
+        GSettingsBridge.set("org.gnome.desktop.interface", "overlay-scrolling", on);
     }
-    Process {
-        id: scrollQueryProc
-        command: ["gsettings", "get", "org.gnome.desktop.interface", "overlay-scrolling"]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var out = text.trim();
-                if (out === "true" || out === "false") {
-                    page.overlayScrolling = (out === "true");
-                    page.scrollBarsAvailable = true;
-                }
-            }
+    Component.onCompleted: {
+        if (GSettingsBridge.available)
+            GSettingsBridge.watchSchema("org.gnome.desktop.interface");
+        page.refreshOverlayScrolling();
+    }
+    Connections {
+        target: GSettingsBridge
+        function onKeyChanged(schema, key, value) {
+            if (schema === "org.gnome.desktop.interface" && key === "overlay-scrolling")
+                page.overlayScrolling = value === true;
         }
-        onExited: (code) => { if (code !== 0) page.scrollBarsAvailable = false; }
     }
-    Process { id: scrollSetProc }
 
     Card {
         visible: !!page.ctx && page.ctx.pluginTheme !== ""

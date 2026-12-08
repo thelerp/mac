@@ -1,9 +1,8 @@
 import QtQuick
 import UI
 import Quickshell
-import Quickshell.Io
+import LerpSystem
 import "../.."
-import "../../PageHelpers.js" as Helpers
 import LerpCore
 import LerpCore.I18n
 
@@ -12,8 +11,6 @@ PageBase {
     title: I18n.tr("About")
     description: I18n.tr("Name, hardware, software versions and Lerp credits.")
     helpUrl: page.homeUrl
-
-    readonly property string infoScript: Paths.asset("about-info.sh")
 
     property string model: ""
     property string sub: ""
@@ -34,35 +31,30 @@ PageBase {
     property string pretty: "Linux"
     property string homeUrl: "https://www.kernel.org"
 
-    function parseInfo(text) {
-        var kv = Helpers.parseKeyValues(text);
-        if ("model" in kv) page.model = kv.model;
-        if ("sub" in kv) page.sub = kv.sub;
-        if (kv.kind) page.deviceKind = kv.kind;
-        if ("hostname" in kv) page.hostname = kv.hostname;
-        if ("serial" in kv) page.serial = kv.serial;
-        if ("cpu" in kv) page.cpu = kv.cpu;
-        if ("cpusub" in kv) page.cpusub = kv.cpusub;
-        if ("gpu" in kv) page.gpu = kv.gpu;
-        if ("mem" in kv) page.mem = kv.mem;
-        if ("disk" in kv) page.disk = kv.disk;
-        if ("disksub" in kv) page.disksub = kv.disksub;
-        if ("kernel" in kv) page.kernel = kv.kernel;
-        if ("hyprland" in kv) page.hyprland = kv.hyprland;
-        if ("quickshell" in kv) page.quickshell = kv.quickshell;
-        if (kv.osname) page.osname = kv.osname;
-        if ("osver" in kv) page.osver = kv.osver;
-        if (kv.pretty) page.pretty = kv.pretty;
-        if (kv.home) page.homeUrl = kv.home;
+    function loadInfo() {
+        var kv = SystemInfo.aboutInfo();
+        if (!kv) return;
+        if (kv.model !== undefined) page.model = String(kv.model);
+        if (kv.sub !== undefined) page.sub = String(kv.sub);
+        if (kv.kind) page.deviceKind = String(kv.kind);
+        if (kv.hostname !== undefined) page.hostname = String(kv.hostname);
+        if (kv.serial !== undefined) page.serial = String(kv.serial);
+        if (kv.cpu !== undefined) page.cpu = String(kv.cpu);
+        if (kv.cpusub !== undefined) page.cpusub = String(kv.cpusub);
+        if (kv.gpu !== undefined) page.gpu = String(kv.gpu);
+        if (kv.mem !== undefined) page.mem = String(kv.mem);
+        if (kv.disk !== undefined) page.disk = String(kv.disk);
+        if (kv.disksub !== undefined) page.disksub = String(kv.disksub);
+        if (kv.kernel !== undefined) page.kernel = String(kv.kernel);
+        if (kv.hyprland !== undefined) page.hyprland = String(kv.hyprland);
+        if (kv.quickshell !== undefined) page.quickshell = String(kv.quickshell);
+        if (kv.osname) page.osname = String(kv.osname);
+        if (kv.osver !== undefined) page.osver = String(kv.osver);
+        if (kv.pretty) page.pretty = String(kv.pretty);
+        if (kv.home) page.homeUrl = String(kv.home);
     }
 
-    Component.onCompleted: aboutInfo.running = true
-
-    Process {
-        id: aboutInfo
-        command: ["sh", page.infoScript]
-        stdout: StdioCollector { onStreamFinished: page.parseInfo(text) }
-    }
+    Component.onCompleted: Qt.callLater(page.loadInfo)
 
     Column {
         width: parent.width

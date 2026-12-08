@@ -1,11 +1,9 @@
 import QtQuick
 import UI
 import Quickshell
-import Quickshell.Io
 import Quickshell.Services.Pipewire
+import LerpSystem
 import "../.."
-import "../../PageHelpers.js" as Helpers
-import LerpCore
 import LerpCore.I18n
 
 PageBase {
@@ -29,8 +27,6 @@ PageBase {
     property var alertSounds: []
     property int alertIndex: 0
     property int effectOutputIndex: 0
-
-    readonly property string infoScript: Paths.asset("sound-info.sh")
 
     readonly property var alertLabels: {
         if (page.alertSounds.length === 0) return [I18n.tr("Default")];
@@ -94,45 +90,46 @@ PageBase {
         var clamped = Math.max(-1, Math.min(1, b));
         page.balance = clamped;
         if (!page.hasOutput || !page.hasPactl) return;
-        var base = page.bar ? Math.max(0.05, Math.min(1, page.bar.volume)) : 0.5;
-        var left = Math.round((clamped > 0 ? base * (1 - clamped) : base) * 100);
-        var right = Math.round((clamped < 0 ? base * (1 + clamped) : base) * 100);
-        balanceProc.enqueue(["pactl", "set-sink-volume", "@DEFAULT_SINK@", left + "%", right + "%"], "balance");
+        balanceTimer.restart();
     }
 
-    function parseInfo(raw) {
-        var kv = Helpers.parseKeyValues(raw, ["sound"]);
-        if (kv.player !== undefined) page.playerBin = kv.player;
-        if (kv.pactl !== undefined) page.hasPactl = kv.pactl === "1";
-        if (kv.balance !== undefined) {
-            var bv = Number(kv.balance);
+    function commitBalance() {
+        if (!page.hasOutput || !page.hasPactl) return;
+        var clamped = Math.max(-1, Math.min(1, page.balance));
+        SystemInfo.setSinkBalance(clamped);
+    }
+
+    function loadInfo() {
+        var info = SystemInfo.soundInfo();
+        if (!info) return;
+        if (info.player !== undefined) page.playerBin = String(info.player);
+        if (info.pulseAvailable !== undefined) page.hasPactl = info.pulseAvailable === true;
+        else if (info.pactl !== undefined) page.hasPactl = info.pactl === "1";
+        if (info.balance !== undefined) {
+            var bv = Number(info.balance);
             if (isFinite(bv)) page.balance = Math.max(-1, Math.min(1, bv));
         }
+        var rawSounds = (info.sounds && typeof info.sounds === "object" && typeof info.sounds.length === "number")
+            ? info.sounds : [];
         var sounds = [], preferred = -1;
-        for (var i = 0; i < kv.sound.length; i++) {
-            var rest = kv.sound[i];
-            var tabAt = rest.indexOf("\t");
-            if (tabAt > 0) {
-                var lbl = rest.substring(0, tabAt);
-                var pth = rest.substring(tabAt + 1);
-                if (preferred < 0 && (lbl === "Pop" || lbl === "Bell" || lbl === "Tink")) preferred = sounds.length;
-                sounds.push({ label: lbl, path: pth });
-            }
+        for (var i = 0; i < rawSounds.length; i++) {
+            var it = rawSounds[i];
+            if (!it || !it.label || !it.path) continue;
+            var lbl = String(it.label);
+            var pth = String(it.path);
+            if (preferred < 0 && (lbl === "Pop" || lbl === "Bell" || lbl === "Tink")) preferred = sounds.length;
+            sounds.push({ label: lbl, path: pth });
         }
         page.alertSounds = sounds;
         page.alertIndex = preferred >= 0 ? preferred : 0;
     }
 
-    Component.onCompleted: infoProc.running = true
+    Component.onCompleted: Qt.callLater(page.loadInfo)
 
-    Process {
-        id: infoProc
-        command: ["sh", page.infoScript]
-        stdout: StdioCollector { onStreamFinished: page.parseInfo(text) }
-    }
-
-    QueuedProcess {
-        id: balanceProc
+    Timer {
+        id: balanceTimer
+        interval: 50
+        onTriggered: page.commitBalance()
     }
 
     Section {

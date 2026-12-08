@@ -1,8 +1,8 @@
 import QtQuick
-import Quickshell.Io
+import Quickshell.Hyprland
+import LerpSystem
 import UI
 import "../.."
-import LerpCore
 import LerpCore.I18n
 
 PageBase {
@@ -22,21 +22,48 @@ PageBase {
         }
     ]
 
-    readonly property string inputScript: Paths.asset("input-ctl.sh")
-
     property bool leftHanded: false
     property real scrollFactor: 1.0
     property string accelProfile: "flat"
     property string actionError: ""
+    property var _pendingReqs: ({})
+
+    function _send(cmd, kind) {
+        var sock = Hyprland.requestSocketPath ? String(Hyprland.requestSocketPath) : "";
+        if (sock === "") {
+            if (kind === "apply")
+                page.actionError = I18n.tr("Could not apply pointer option (active compositor session required).");
+            return 0;
+        }
+        var id = HyprlandRequest.requestAsync(sock, cmd);
+        if (id > 0) page._pendingReqs[id] = kind;
+        return id;
+    }
 
     function refreshStatus() {
-        if (!statusProc.running) statusProc.running = true;
+        page._send("j/getoption input:left_handed", "left_handed");
+        page._send("j/getoption input:scroll_factor", "scroll_factor");
+        page._send("j/getoption input:accel_profile", "accel_profile");
     }
 
     function applyMouse(key, value) {
         page.actionError = "";
-        applyProc.command = ["sh", page.inputScript, "set-mouse", key, String(value)];
-        applyProc.running = true;
+        var expr = "";
+        if (key === "left_handed") {
+            var b = value === true || value === "true";
+            expr = "hl.config({ input = { left_handed = " + (b ? "true" : "false") + " } })";
+        } else if (key === "scroll_factor") {
+            var sf = Number(value);
+            if (!isFinite(sf) || sf < 0.2 || sf > 3.0) return;
+            expr = "hl.config({ input = { scroll_factor = " + sf.toFixed(1) + " } })";
+        } else if (key === "accel_profile") {
+            var p = String(value);
+            if (p !== "flat" && p !== "adaptive" && p !== "") return;
+            expr = 'hl.config({ input = { accel_profile = "' + p + '" } })';
+        } else {
+            return;
+        }
+        page._send("eval " + expr, "apply");
     }
 
     function setLeftHanded(on) {
@@ -56,6 +83,11 @@ PageBase {
     }
 
     Component.onCompleted: page.refreshStatus()
+    Component.onDestruction: {
+        for (var id in page._pendingReqs)
+            HyprlandRequest.cancel(Number(id));
+        page._pendingReqs = ({});
+    }
 
     Timer {
         id: scrollTimer
@@ -63,36 +95,38 @@ PageBase {
         onTriggered: page.applyMouse("scroll_factor", page.scrollFactor.toFixed(1))
     }
 
-    Process {
-        id: statusProc
-        command: ["sh", page.inputScript, "status"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    var d = JSON.parse(String(text || "{}"));
-                    page.leftHanded = d.leftHanded === true;
-                    var sf = Number(d.scrollFactor);
+    Connections {
+        target: HyprlandRequest
+        function onFinished(requestId, reply, ok) {
+            var kind = page._pendingReqs[requestId];
+            if (!kind) return;
+            delete page._pendingReqs[requestId];
+            if (kind === "apply") {
+                if (ok && reply === "ok") {
+                    page.actionError = "";
+                } else {
+                    var msg = String(reply || "").trim();
+                    page.actionError = (msg !== "" && msg !== "ok")
+                        ? msg
+                        : I18n.tr("Could not apply pointer option (active compositor session required).");
+                    page.refreshStatus();
+                }
+                return;
+            }
+            if (!ok || !reply) return;
+            try {
+                var obj = JSON.parse(String(reply));
+                if (kind === "left_handed") {
+                    if (typeof obj.bool === "boolean") page.leftHanded = obj.bool;
+                    else if (typeof obj.int === "number") page.leftHanded = obj.int !== 0;
+                } else if (kind === "scroll_factor") {
+                    var sf = Number(obj["float"]);
                     if (isFinite(sf) && sf >= 0.2 && sf <= 3.0) page.scrollFactor = sf;
-                    if (d.accelProfile !== undefined && d.accelProfile !== "")
-                        page.accelProfile = String(d.accelProfile);
-                } catch (e) {}
-            }
-        }
-    }
-
-    Process {
-        id: applyProc
-        command: []
-        stderr: StdioCollector {
-            onStreamFinished: {
-                var msg = String(text || "").trim();
-                if (msg !== "") page.actionError = msg;
-            }
-        }
-        onExited: (code, status) => {
-            if (code === 0) page.actionError = "";
-            else if (page.actionError === "")
-                page.actionError = I18n.tr("Could not apply pointer option (active compositor session required).");
+                } else if (kind === "accel_profile") {
+                    if (typeof obj.str === "string" && obj.str !== "")
+                        page.accelProfile = obj.str;
+                }
+            } catch (e) {}
         }
     }
 

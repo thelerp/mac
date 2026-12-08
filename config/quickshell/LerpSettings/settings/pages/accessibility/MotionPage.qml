@@ -31,7 +31,7 @@ PageBase {
                 checked: page.reduceMotion
                 onToggled: v => {
                     if (page.ctx) page.ctx.setBar("reduceMotion", v);
-                    gs.set("org.gnome.desktop.a11y.interface", "reduced-motion", v ? "true" : "false");
+                    gs.set("org.gnome.desktop.a11y.interface", "reduced-motion", v ? "reduce" : "no-preference");
                     gs.set("org.gnome.desktop.interface", "enable-animations", v ? "false" : "true");
                 }
             }
