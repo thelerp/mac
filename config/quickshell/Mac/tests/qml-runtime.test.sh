@@ -101,6 +101,120 @@ module LerpFiles
 singleton PathInfo 1.0 PathInfo.qml
 singleton AtomicFile 1.0 AtomicFile.qml
 EOF2
+mkdir -p "$tmp/pages-stubs/LerpSystem"
+cat > "$tmp/pages-stubs/LerpSystem/GSettingsBridge.qml" <<'EOF2'
+pragma Singleton
+import QtQuick
+QtObject {
+    readonly property bool available: false
+    signal keyChanged(string schema, string key, var value)
+    function hasSchema(schema) { return false; }
+    function hasKey(schema, key) { return false; }
+    function get(schema, key, fallback) { return fallback; }
+    function set(schema, key, value) { return false; }
+    function a11yStatus() { return ({ gsettings: "0" }); }
+    function setOskEnabled(on) { return false; }
+    function watchSchema(schema) {}
+}
+EOF2
+cat > "$tmp/pages-stubs/LerpSystem/SystemInfo.qml" <<'EOF2'
+pragma Singleton
+import QtQuick
+QtObject {
+    function aboutInfo() { return ({ model: "", sub: "", kind: "", hostname: "", serial: "", cpu: "", cpusub: "", gpu: "", mem: "", disk: "", diskused: "", disksub: "", kernel: "", hyprland: "", quickshell: "", osname: "", osver: "", pretty: "", logo: "", osid: "", home: "", uptimeSeconds: 0 }); }
+    function soundInfo() { return ({ player: "none", pulseAvailable: false, pactl: "0", balance: 0, sounds: [] }); }
+    function setSinkBalance(b) { return false; }
+    function setChannelVolumes(l, r) { return false; }
+    function audioA11yStatus() { return ({ audio: "0", audioAvailable: false, mono: "0", monoActive: false, default_sink: "" }); }
+    function setMonoAudio(on) { return false; }
+}
+EOF2
+cat > "$tmp/pages-stubs/LerpSystem/SystemdBridge.qml" <<'EOF2'
+pragma Singleton
+import QtQuick
+QtObject {
+    signal timedateChanged()
+    signal hostnameChanged()
+    signal localeChanged()
+    signal unitChanged(string unit)
+    signal operationFinished(string op, bool ok, string error)
+    function subscribe() {}
+    function timedateStatus() { return ({ available: false, timezone: "UTC", ntp: false, ntpSynchronized: false, canNtp: false }); }
+    function listTimezones() { return ["UTC"]; }
+    function setTimezone(tz) {}
+    function setNtp(on) {}
+    function hostnameInfo() { return ({ available: false, hostname: "", staticHostname: "", prettyHostname: "", chassis: "", iconName: "" }); }
+    function setHostname(st, pr) {}
+    function localeStatus() { return ({ available: false, lang: "C", localeList: [], vconsoleKeymap: "", x11Layout: "", source: "env" }); }
+    function setLocale(lang) {}
+    function unitStatus(u) { return ({ exists: false, installed: false, enabled: false, active: false, activeState: "", subState: "", unitFileState: "", loadState: "" }); }
+    function setUnitEnabled(u, on, now) {}
+    function sharingInfo() { return ({ systemdOk: false, hostname: "", staticHostname: "", pretty: "", prettyHostname: "", user: "", ip: "", localIps: [], sshInstalled: false, sshActive: false, sshEnabled: false, sshUnit: "", rdpInstalled: false, rdpActive: false, rdpEnabled: false, rdpUnit: "", smbInstalled: false, smbActive: false, smbEnabled: false, smbUnit: "", mdnsInstalled: false, mdnsActive: false, mdnsEnabled: false, mdnsUnit: "" }); }
+}
+EOF2
+cat > "$tmp/pages-stubs/LerpSystem/AccountsBridge.qml" <<'EOF2'
+pragma Singleton
+import QtQuick
+QtObject {
+    signal usersChanged()
+    signal operationFinished(string op, bool ok, string error)
+    function subscribe() {}
+    function usersInfo() { return ({ accountsServiceAvailable: false, self: "", selfUid: 0, selfEuid: 0, autoLoginUser: "", autoLoginSrc: "", users: [] }); }
+    function createUser(u, f, a) {}
+    function deleteUser(uid, rm) {}
+    function setRealName(uid, f) {}
+    function setAccountType(uid, a) {}
+    function setIconFile(uid, p) {}
+}
+EOF2
+cat > "$tmp/pages-stubs/LerpSystem/NetworkBridge.qml" <<'EOF2'
+pragma Singleton
+import QtQuick
+QtObject {
+    readonly property bool available: false
+    signal networkChanged()
+    signal bluetoothChanged()
+    signal operationFinished(string op, bool ok, string error)
+    function wifiState() { return ({ available: false, enabled: false, hardwareEnabled: false, device: "", active: false, ssid: "" }); }
+    function wifiAdvanced() { return ({ available: false, hostname: "", device: "", mac: "", permMac: "", autoconnect: false, known: [] }); }
+    function wifiDetails(ssid) { return ({ available: false, found: false }); }
+    function services() { return []; }
+    function vpnList() { return []; }
+    function vpnDetails(n) { return ({ available: false, found: false }); }
+    function btInfo(mac) { return ({ available: false, found: false }); }
+    function setWifiEnabled(on) {}
+    function setWifiDeviceAutoconnect(on) {}
+    function setHotspotAutoconnect(on) {}
+    function activateConnection(id, up) {}
+    function deleteConnection(id) {}
+    function setConnectionAutoconnect(id, on) {}
+    function setConnectionPriority(id, p) {}
+    function setServiceOrder(list) {}
+    function addService(t, n, i) {}
+    function renewWifiLease(s) {}
+    function applyWifiDetails(id, changes) {}
+    function btSetTrusted(mac, on) {}
+}
+EOF2
+cat > "$tmp/pages-stubs/LerpSystem/HyprlandRequest.qml" <<'EOF2'
+pragma Singleton
+import QtQuick
+QtObject {
+    signal finished(int id, bool ok, string reply, string error)
+    function request(path, payload) { return ""; }
+    function requestAsync(path, payload) { return 1; }
+    function cancel(id) {}
+}
+EOF2
+cat > "$tmp/pages-stubs/LerpSystem/qmldir" <<'EOF2'
+module LerpSystem
+singleton GSettingsBridge 1.0 GSettingsBridge.qml
+singleton SystemInfo 1.0 SystemInfo.qml
+singleton SystemdBridge 1.0 SystemdBridge.qml
+singleton AccountsBridge 1.0 AccountsBridge.qml
+singleton NetworkBridge 1.0 NetworkBridge.qml
+singleton HyprlandRequest 1.0 HyprlandRequest.qml
+EOF2
 if QT_ASSUME_STDERR_HAS_CONSOLE=1 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
      QML_IMPORT_PATH="$tmp:$tmp/pages-stubs:$stubs" \
      timeout 60 "$qml" -I "$tmp" -I "$tmp/pages-stubs" -I "$stubs" \
