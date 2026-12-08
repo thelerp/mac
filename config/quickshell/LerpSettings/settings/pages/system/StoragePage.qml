@@ -1,11 +1,9 @@
 import QtQuick
 import UI
 import Quickshell
-import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
-import LerpCore
 import LerpCore.I18n
+import LerpSystem
 
 PageBase {
     id: page
@@ -20,7 +18,7 @@ PageBase {
         }
     ]
 
-    readonly property string storageScript: Paths.asset("storage-info.sh")
+    readonly property var _bridge: typeof UDisks2Bridge !== "undefined" ? UDisks2Bridge : null
 
     property bool loading: true
     property real totalBytes: 0
@@ -69,43 +67,74 @@ PageBase {
         return Math.round(v) + " B";
     }
 
-    function refresh() {
-        page.loading = true;
-        storageProc.running = true;
+    function applyStorage(data, stillLoading) {
+        if (!data || typeof data !== "object") {
+            page.loading = false;
+            return;
+        }
+        if (data.total !== undefined) page.totalBytes = Number(data.total) || 0;
+        if (data.used !== undefined) page.usedBytes = Number(data.used) || 0;
+        if (data.avail !== undefined) page.availBytes = Number(data.avail) || 0;
+        if (data.fs !== undefined) page.fsType = String(data.fs || "");
+        if (data.mount !== undefined) page.mountPoint = String(data.mount || "/");
+        if (data.dev !== undefined) page.devicePath = String(data.dev || "");
+
+        if (data.categories && typeof data.categories === "object" && typeof data.categories.length === "number") {
+            var cats = [];
+            for (var i = 0; i < data.categories.length; i++) {
+                var c = data.categories[i];
+                if (!c) continue;
+                cats.push({
+                    name: String(c.name || ""),
+                    bytes: Number(c.bytes) || 0,
+                    key: String(c.key || "system"),
+                    path: String(c.path || "")
+                });
+            }
+            page.categories = cats;
+        }
+
+        if (data.volumes && typeof data.volumes === "object" && typeof data.volumes.length === "number") {
+            var vols = [];
+            for (var j = 0; j < data.volumes.length; j++) {
+                var v = data.volumes[j];
+                if (!v) continue;
+                vols.push({
+                    mount: String(v.mount || ""),
+                    total: Number(v.total) || 0,
+                    used: Number(v.used) || 0,
+                    avail: Number(v.avail) || 0,
+                    fs: String(v.fs || "")
+                });
+            }
+            page.volumes = vols;
+        }
+
+        page.loading = !!stillLoading;
     }
 
-    function parseStorage(text) {
-        var kv = Helpers.parseKeyValues(text, ["cat", "volume"]);
-        if ("total" in kv) page.totalBytes = Number(kv.total) || 0;
-        if ("used" in kv) page.usedBytes = Number(kv.used) || 0;
-        if ("avail" in kv) page.availBytes = Number(kv.avail) || 0;
-        if ("fs" in kv) page.fsType = kv.fs;
-        if ("mount" in kv) page.mountPoint = kv.mount || "/";
-        if ("dev" in kv) page.devicePath = kv.dev;
-        page.categories = kv.cat.map(function(v) {
-            var p = v.split("|");
-            return { name: p[0] || "", bytes: Number(p[1]) || 0, key: p[2] || "system", path: p[3] || "" };
-        });
-        page.volumes = kv.volume.map(function(v) {
-            var vp = v.split("|");
-            return {
-                mount: vp[0] || "",
-                total: Number(vp[1]) || 0,
-                used: Number(vp[2]) || 0,
-                avail: Number(vp[3]) || 0,
-                fs: vp[4] || ""
-            };
-        });
-        page.loading = false;
+    function refresh() {
+        if (!page._bridge) {
+            page.loading = false;
+            return;
+        }
+        page.loading = true;
+        if (typeof page._bridge.diskSummary === "function")
+            page.applyStorage(page._bridge.diskSummary(), true);
+        if (typeof page._bridge.refreshBreakdown === "function")
+            page._bridge.refreshBreakdown();
+        else
+            page.loading = false;
     }
 
     Component.onCompleted: page.refresh()
 
-    Process {
-        id: storageProc
-        command: ["sh", page.storageScript]
-        stdout: StdioCollector { onStreamFinished: page.parseStorage(text) }
-        onExited: (code, status) => { page.loading = false; }
+    Connections {
+        target: page._bridge
+        ignoreUnknownSignals: true
+        function onBreakdownReady(data) {
+            page.applyStorage(data, false);
+        }
     }
 
     Card {

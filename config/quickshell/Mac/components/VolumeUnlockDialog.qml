@@ -8,7 +8,6 @@ import LerpCore.I18n
 Scope {
     id: root
 
-    property bool rememberPassphrase: true
     property bool mountReadOnly: false
 
     readonly property bool isBusyMode: StorageService.mode === "busy"
@@ -17,7 +16,7 @@ Scope {
         if (isBusyMode || StorageService.busy) return;
         var pw = passField.text;
         passField.text = "";
-        StorageService.submitPassphrase(pw, rememberPassphrase, mountReadOnly);
+        StorageService.submitPassphrase(pw, false, mountReadOnly);
     }
 
     function syncOpenFocus() {
@@ -112,12 +111,6 @@ Scope {
             Column {
                 width: parent.width - 44
                 spacing: 6
-                Checkbox {
-                    text: I18n.tr("Remember passphrase in keyring")
-                    checked: root.rememberPassphrase
-                    enabled: !StorageService.busy
-                    onToggled: v => root.rememberPassphrase = v
-                }
                 Checkbox {
                     text: I18n.tr("Mount read-only")
                     checked: root.mountReadOnly
