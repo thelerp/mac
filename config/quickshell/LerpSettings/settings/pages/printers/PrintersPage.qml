@@ -1,10 +1,9 @@
 import QtQuick
 import UI
 import Quickshell
-import Quickshell.Io
 import "../.."
-import LerpCore
 import LerpCore.I18n
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -31,10 +30,8 @@ PageBase {
         }
     ]
 
-    readonly property string printersScript: Paths.asset("printers-ctl.sh")
-
     property var queues: []
-    property var scanners: []
+    readonly property var scanners: PrintersBridge.scanners
     property string defaultPrinter: ""
     property string paperSize: "A4"
     property string cupsError: ""
@@ -71,21 +68,52 @@ PageBase {
         return 0;
     }
 
-    function refresh() {
-        if (!statusProc.running) statusProc.running = true;
-        if (!scannerProc.running) scannerProc.running = true;
-        if (printerSheet.visible && page.selectedPrinterName !== "" && !jobsProc.running) {
-            jobsProc.command = ["sh", page.printersScript, "jobs", page.selectedPrinterName];
-            jobsProc.running = true;
+    function toArray(raw) {
+        if (!raw || typeof raw !== "object" || typeof raw.length !== "number")
+            return [];
+        var out = [];
+        for (var i = 0; i < raw.length; i++)
+            out.push(raw[i]);
+        return out;
+    }
+
+    function applyStatus(info) {
+        var d = info || ({});
+        page.cupsError = d.cupsError ? String(d.cupsError) : "";
+        page.defaultPrinter = d.defaultPrinter ? String(d.defaultPrinter) : "";
+        if (d.paperSize) page.paperSize = String(d.paperSize);
+        page.queues = page.toArray(d.queues);
+    }
+
+    function refreshStatus() {
+        PrintersBridge.refreshStatus();
+    }
+
+    function refreshJobs(name) {
+        if (!name || name === "") {
+            page.selectedJobs = [];
+            return;
         }
+        PrintersBridge.refreshJobs(name);
+    }
+
+    function refresh() {
+        page.refreshStatus();
+        PrintersBridge.refreshScanners();
+        if (printerSheet.visible && page.selectedPrinterName !== "")
+            page.refreshJobs(page.selectedPrinterName);
     }
 
     function act(action, arg) {
-        if (page.busy || arg === "") return;
+        if (page.busy || !arg || arg === "") return;
         page.actionError = "";
         page.busy = true;
-        actionProc.command = ["sh", page.printersScript, action, arg];
-        actionProc.running = true;
+        if (action === "set-default") PrintersBridge.setDefaultPrinter(arg);
+        else if (action === "set-paper") PrintersBridge.setPaperSize(arg);
+        else if (action === "pause") PrintersBridge.setPrinterPaused(arg, true);
+        else if (action === "resume") PrintersBridge.setPrinterPaused(arg, false);
+        else if (action === "cancel") PrintersBridge.cancelAllJobs(arg);
+        else page.busy = false;
     }
 
     function chooseDefaultPrinter(index) {
@@ -106,71 +134,46 @@ PageBase {
         page.selectedPrinterName = printer.name;
         page.selectedJobs = [];
         page.actionError = "";
-        jobsProc.command = ["sh", page.printersScript, "jobs", printer.name];
-        jobsProc.running = true;
+        page.refreshJobs(printer.name);
         printerSheet.open();
     }
 
     Component.onCompleted: page.refresh()
+    Component.onDestruction: PrintersBridge.cancelPending()
 
     Timer {
         interval: 7000
         repeat: true
         running: page.ctx && page.ctx.dock && page.ctx.dock.settingsOpen
-        onTriggered: if (!statusProc.running) statusProc.running = true
+        onTriggered: page.refreshStatus()
     }
 
-    Process {
-        id: statusProc
-        command: ["sh", page.printersScript, "status"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    var d = JSON.parse(String(text || "{}"));
-                    page.cupsError = d.cupsError ? String(d.cupsError) : "";
-                    page.defaultPrinter = d.defaultPrinter ? String(d.defaultPrinter) : "";
-                    if (d.paperSize) page.paperSize = String(d.paperSize);
-                    page.queues = Array.isArray(d.queues) ? d.queues : [];
-                } catch (e) {
-                    page.queues = [];
-                }
+    Connections {
+        target: PrintersBridge
+        function onStatusReady(info) {
+            page.applyStatus(info);
+        }
+        function onJobsReady(queueName, jobs) {
+            if (page.selectedPrinterName !== "" && queueName === page.selectedPrinterName) {
+                page.selectedJobs = page.toArray(jobs);
             }
         }
-    }
-
-    Process {
-        id: scannerProc
-        command: ["sh", page.printersScript, "scanners"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    var list = JSON.parse(String(text || "[]"));
-                    page.scanners = Array.isArray(list) ? list : [];
-                } catch (e) { page.scanners = []; }
-            }
+        function onPrintersChanged() {
+            page.refreshStatus();
+            if (printerSheet.visible && page.selectedPrinterName !== "")
+                page.refreshJobs(page.selectedPrinterName);
         }
-    }
-
-    Process {
-        id: jobsProc
-        command: []
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    var list = JSON.parse(String(text || "[]"));
-                    page.selectedJobs = Array.isArray(list) ? list : [];
-                } catch (e) { page.selectedJobs = []; }
-            }
-        }
-    }
-
-    Process {
-        id: actionProc
-        command: []
-        onExited: (code, status) => {
+        function onOperationFinished(op, ok, error) {
             page.busy = false;
-            if (code !== 0) page.actionError = I18n.tr("The printer operation failed. CUPS may need authorisation.");
-            page.refresh();
+            if (!ok) {
+                var detail = String(error || "").trim();
+                page.actionError = detail !== ""
+                    ? detail
+                    : I18n.tr("The printer operation failed. CUPS may need authorisation.");
+                page.refreshStatus();
+                if (printerSheet.visible && page.selectedPrinterName !== "")
+                    page.refreshJobs(page.selectedPrinterName);
+            }
         }
     }
 
@@ -199,15 +202,20 @@ PageBase {
 
     Card {
         Repeater {
-            model: page.queues
+            id: queuesRepeater
+            model: PrintersBridge.queuesModel
             delegate: Field {
                 required property var modelData
+                readonly property string queueName: modelData && modelData.name ? String(modelData.name) : ""
+                readonly property bool queuePaused: !!(modelData && modelData.paused)
+                readonly property int queueJobs: modelData && modelData.jobs ? Number(modelData.jobs) : 0
+                readonly property string queueStatus: modelData && modelData.status ? String(modelData.status) : "Idle"
                 clickable: true
-                title: modelData.name
-                subtitle: (modelData.paused ? I18n.tr("Paused") : I18n.tr(modelData.status || "Idle"))
-                          + (modelData.name === page.defaultPrinter ? " · " + I18n.tr("Default") : "")
-                          + (modelData.jobs > 0 ? " · " + modelData.jobs + " " + (modelData.jobs === 1 ? I18n.tr("job") : I18n.tr("jobs")) : "")
-                onClicked: page.openPrinterSheet(modelData)
+                title: queueName
+                subtitle: (queuePaused ? I18n.tr("Paused") : I18n.tr(queueStatus))
+                          + (queueName !== "" && queueName === page.defaultPrinter ? " · " + I18n.tr("Default") : "")
+                          + (queueJobs > 0 ? " · " + queueJobs + " " + (queueJobs === 1 ? I18n.tr("job") : I18n.tr("jobs")) : "")
+                onClicked: if (modelData) page.openPrinterSheet(modelData)
 
                 leading: Glyph {
                     width: 24
@@ -225,19 +233,19 @@ PageBase {
                         width: 8
                         height: 8
                         radius: 4
-                        color: modelData.paused ? Theme.colors.warn : Theme.colors.ok
+                        color: queuePaused ? Theme.colors.warn : Theme.colors.ok
                     }
                     InfoButton {
                         anchors.verticalCenter: parent.verticalCenter
                         label: I18n.tr("Printer details")
-                        onClicked: page.openPrinterSheet(modelData)
+                        onClicked: if (modelData) page.openPrinterSheet(modelData)
                     }
                 }
             }
         }
 
         Item {
-            visible: page.queues.length === 0
+            visible: queuesRepeater.count === 0
             width: parent.width
             height: Theme.control.row
             Label {

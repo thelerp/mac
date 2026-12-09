@@ -2,7 +2,7 @@ import QtQuick
 import UI
 import "../.."
 import LerpCore.I18n
-import LerpSystem
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -65,9 +65,7 @@ PageBase {
         return parseInt(m[1].slice(0, 2), 16) + "." + parseInt(m[1].slice(2, 3), 16) + "." + parseInt(m[1].slice(3, 4), 16);
     }
 
-    function loadInfo() {
-        if (page.mac === "") return;
-        var info = NetworkBridge.btInfo(page.mac);
+    function applyInfo(info) {
         if (!info) return;
         page.btCtlAvailable = info.available === true && info.found === true;
         if (info.found) {
@@ -75,6 +73,10 @@ PageBase {
             page.btModalias = String(info.modalias || "");
             page.btTrusted = info.trusted === true;
         }
+    }
+    function loadInfo() {
+        if (page.mac === "") return;
+        NetworkBridge.refreshBtInfo(page.mac);
     }
     function setTrusted(on) {
         if (page.mac === "") return;
@@ -95,6 +97,7 @@ PageBase {
         if (page.bar) page.bar.refreshBt();
         page.loadInfo();
     }
+    Component.onDestruction: NetworkBridge.cancelPending()
     onMacChanged: {
         page.confirmForget = false;
         page.forgetPending = false;
@@ -105,6 +108,10 @@ PageBase {
 
     Connections {
         target: NetworkBridge
+        function onBtInfoReady(mac, info) {
+            if (page.mac !== "" && mac === page.mac)
+                page.applyInfo(info);
+        }
         function onBluetoothChanged() {
             page.loadInfo();
         }

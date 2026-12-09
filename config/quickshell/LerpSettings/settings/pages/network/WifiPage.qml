@@ -2,7 +2,7 @@ import QtQuick
 import UI
 import "../.."
 import LerpCore.I18n
-import LerpSystem
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -112,8 +112,7 @@ PageBase {
         page.trackOp("setHotspotAutoconnect");
         NetworkBridge.setHotspotAutoconnect(i === 2);
     }
-    function loadState() {
-        var st = NetworkBridge.wifiState();
+    function applyWifiState(st) {
         if (!st || !st.available) return;
         page.wifiEnabled = st.enabled === true;
         if (st.mac) page.wifiMac = String(st.mac);
@@ -122,10 +121,11 @@ PageBase {
             else if (page.askJoinIndex === 0) page.askJoinIndex = 1;
         }
     }
-    function loadAdvanced() {
-        page.advError = "";
+    function loadState() {
+        NetworkBridge.refreshWifiState();
+    }
+    function applyAdvanced(adv) {
         page.advLoading = false;
-        var adv = NetworkBridge.wifiAdvanced();
         if (!adv || !adv.available) {
             page.advKnown = [];
             page.advError = I18n.tr("NetworkManager is not available.");
@@ -148,6 +148,11 @@ PageBase {
         }
         page.advKnown = rows;
     }
+    function loadAdvanced() {
+        page.advError = "";
+        page.advLoading = true;
+        NetworkBridge.refreshWifiAdvanced();
+    }
     function openAdvanced() {
         page.loadAdvanced();
         advSheet.open();
@@ -157,10 +162,19 @@ PageBase {
         if (page.bar && page.bar.wifiOn) page.bar.scanWifi();
         page.loadState();
     }
-    Component.onDestruction: if (page.bar) page.bar.stopWifiScan()
+    Component.onDestruction: {
+        if (page.bar) page.bar.stopWifiScan();
+        NetworkBridge.cancelPending();
+    }
 
     Connections {
         target: NetworkBridge
+        function onWifiStateReady(state) {
+            page.applyWifiState(state);
+        }
+        function onWifiAdvancedReady(info) {
+            page.applyAdvanced(info);
+        }
         function onNetworkChanged() {
             page.loadState();
             if (advSheet.opened) page.loadAdvanced();

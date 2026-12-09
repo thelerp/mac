@@ -1,10 +1,8 @@
 import QtQuick
 import UI
-import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
-import LerpCore
 import LerpCore.I18n
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -18,8 +16,6 @@ PageBase {
             onClicked: page.openOptions()
         }
     ]
-
-    readonly property string fwScript: Paths.asset("firewall-ctl.sh")
 
     property string backend: "none"
     property bool active: false
@@ -38,15 +34,24 @@ PageBase {
     readonly property string backendLabel: page.backend === "ufw" ? "UFW"
         : (page.backend === "firewalld" ? "firewalld" : "")
 
+    function applyFirewall(info) {
+        var st = info || ({});
+        page.backend = String(st.backend || "none");
+        page.active = st.active === true;
+        page.blockAll = st.blockAll !== undefined ? st.blockAll === true : true;
+        page.stealth = st.stealth === true;
+        page.logging = st.logging === true;
+        page.zone = String(st.zone || "");
+        page.loaded = true;
+    }
     function refresh() {
-        if (!statusProc.running) statusProc.running = true;
+        SecurityBridge.refreshFirewall();
     }
     function setFirewallEnabled(on) {
         if (page.backend === "none" || page.busy || on === page.active) return;
         page.actionError = "";
         page.busy = true;
-        opProc.command = ["sh", page.fwScript, "set-enabled", page.backend, on ? "1" : "0"];
-        opProc.running = true;
+        SecurityBridge.setFirewallEnabled(page.backend, on);
     }
     function openOptions() {
         page.optBlockAll = page.blockAll;
@@ -61,48 +66,30 @@ PageBase {
                 && page.optLogging === page.logging) return;
         page.actionError = "";
         page.busy = true;
-        opProc.command = [
-            "sh", page.fwScript, "set-options", page.backend,
-            page.optBlockAll ? "1" : "0",
-            page.optStealth ? "1" : "0",
-            page.optLogging ? "1" : "0"
-        ];
-        opProc.running = true;
+        SecurityBridge.setFirewallOptions(page.backend, page.optBlockAll, page.optStealth, page.optLogging);
     }
 
-    Component.onCompleted: refresh()
-
-    Process {
-        id: statusProc
-        command: ["sh", page.fwScript, "status"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var kv = Helpers.parseKeyValues(text);
-                if ("backend" in kv) page.backend = kv.backend;
-                if ("active" in kv) page.active = kv.active === "1";
-                if ("block_all" in kv) page.blockAll = kv.block_all === "1";
-                if ("stealth" in kv) page.stealth = kv.stealth === "1";
-                if ("logging" in kv) page.logging = kv.logging !== "" && kv.logging !== "off";
-                if ("zone" in kv) page.zone = kv.zone;
-                page.loaded = true;
-            }
-        }
+    Component.onCompleted: {
+        SecurityBridge.subscribe();
+        page.refresh();
     }
+    Component.onDestruction: SecurityBridge.cancelPending()
 
-    Process {
-        id: opProc
-        stderr: StdioCollector { id: opErr }
-        onExited: code => {
+    Connections {
+        target: SecurityBridge
+        function onFirewallChanged() { page.refresh(); }
+        function onFirewallReady(info) { page.applyFirewall(info); }
+        function onOperationFinished(op, ok, error) {
+            if (op !== "setFirewallEnabled" && op !== "setFirewallOptions") return;
             page.busy = false;
-            if (code !== 0) {
-                var detail = String(opErr.text || "").replace(/\s+/g, " ").trim();
-                // Exit 126 is polkit prompt dismissal.
-                if (code === 126 || detail.indexOf("dismissed") >= 0)
+            if (!ok) {
+                var detail = String(error || "").replace(/\s+/g, " ").trim();
+                if (detail === "Authentication was cancelled.")
                     page.actionError = I18n.tr("Authentication was cancelled.");
                 else
                     page.actionError = detail !== "" ? detail : I18n.tr("Could not update firewall settings.");
+                page.refresh();
             }
-            page.refresh();
         }
     }
 

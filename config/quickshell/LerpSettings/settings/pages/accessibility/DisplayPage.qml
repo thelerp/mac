@@ -1,10 +1,9 @@
 import QtQuick
 import UI
-import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
 import LerpCore
 import LerpCore.I18n
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -14,7 +13,6 @@ PageBase {
     helpUrl: "https://wiki.archlinux.org/title/Accessibility"
 
     readonly property var settings: page.ctx ? page.ctx.settings : null
-    readonly property string hyprHelper: Paths.asset("a11y-hypr.sh")
 
     property bool statusChecked: false
     property bool hyprAvailable: false
@@ -32,29 +30,37 @@ PageBase {
     readonly property real uiScaleManual: page.ctx && page.ctx.bar && page.ctx.bar.uiScaleManual !== undefined ? page.ctx.bar.uiScaleManual : 1.0
     readonly property bool uiScaleAuto: page.ctx && page.ctx.bar ? page.ctx.bar.uiScaleAuto !== false : true
 
-    function parseHypr(raw) {
-        var kv = Helpers.parseKeyValues(raw);
-        if ("hypr" in kv) page.hyprAvailable = kv.hypr === "1";
-        if ("invert" in kv) page.invertOn = kv.invert === "1";
-        if (kv.invert_mode === "smart" || kv.invert_mode === "classic") page.invertMode = kv.invert_mode;
-        if ("show_borders" in kv) page.showBorders = kv.show_borders === "1";
-        var sz = parseInt(kv.cursor_size, 10);
-        if (isFinite(sz) && sz >= 16 && sz <= 96) page.cursorSize = sz;
+    function applyHypr(info) {
+        var st = info || ({});
+        page.hyprAvailable = st.hypr === true;
+        page.invertOn = st.invert === true;
+        if (st.invertMode === "smart" || st.invertMode === "classic") page.invertMode = st.invertMode;
+        page.showBorders = st.showBorders === true;
+        var sz = Number(st.cursorSize);
+        if (isFinite(sz) && sz >= 16 && sz <= 96) page.cursorSize = Math.round(sz);
         page.statusChecked = true;
     }
 
-    function runHypr(args) {
-        var key = Array.isArray(args) && args.length > 0 ? String(args[0]) : "";
-        hyprAct.enqueue(["sh", page.hyprHelper].concat(args), key);
+    function refreshHypr() {
+        A11yBridge.refreshHyprStatus();
     }
 
     function setInvert(on, mode) {
         page.invertOn = on;
         page.invertMode = mode;
-        page.runHypr(["shader-set", on ? mode : "off"]);
+        if (!A11yBridge.setShader(on ? mode : "off", Paths.asset("")))
+            page.refreshHypr();
     }
 
-    Component.onCompleted: hyprStatus.running = true
+    Component.onCompleted: page.refreshHypr()
+    Component.onDestruction: A11yBridge.cancelPending()
+
+    Connections {
+        target: A11yBridge
+        function onHyprStatusReady(status) {
+            page.applyHypr(status);
+        }
+    }
 
     GSettingsHelper {
         id: gs
@@ -66,15 +72,6 @@ PageBase {
             if (isFinite(sz) && sz >= 16 && sz <= 96) page.cursorSize = sz;
         }
     }
-
-    Process {
-        id: hyprStatus
-        command: ["sh", page.hyprHelper, "status"]
-        stdout: StdioCollector { onStreamFinished: page.parseHypr(text) }
-        onExited: page.statusChecked = true
-    }
-
-    QueuedProcess { id: hyprAct }
 
     Card {
         Field {
@@ -137,7 +134,8 @@ PageBase {
                 checked: page.showBorders
                 onToggled: v => {
                     page.showBorders = v;
-                    page.runHypr(["borders-set", v ? "1" : "0"]);
+                    if (!A11yBridge.setBorders(v))
+                        page.refreshHypr();
                 }
             }
         }
@@ -214,7 +212,8 @@ PageBase {
                 onMoved: v => {
                     var sz = Math.round(v / 4) * 4;
                     page.cursorSize = sz;
-                    page.runHypr(["cursor-size", String(sz)]);
+                    if (!A11yBridge.setCursorSize(sz))
+                        page.refreshHypr();
                 }
             }
         }

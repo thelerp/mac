@@ -1,10 +1,9 @@
 import QtQuick
 import UI
-import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
 import LerpCore
 import LerpCore.I18n
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -13,7 +12,6 @@ PageBase {
     helpLabel: I18n.tr("Zoom help")
     helpUrl: "https://wiki.hypr.land/Configuring/Variables/#cursor"
 
-    readonly property string hyprHelper: Paths.asset("a11y-hypr.sh")
     property bool statusChecked: false
     property bool hyprAvailable: false
     property real zoomFactor: 1.0
@@ -27,56 +25,59 @@ PageBase {
     readonly property var modLabels: [I18n.tr("Control"), I18n.tr("Alt"), I18n.tr("Super")]
     readonly property int modIndex: Math.max(0, modKeys.indexOf(page.zoomMod))
 
-    function parseStatus(raw) {
-        var kv = Helpers.parseKeyValues(raw);
-        if ("hypr" in kv) page.hyprAvailable = kv.hypr === "1";
-        var f = parseFloat(kv.zoom);
+    function applyStatus(info) {
+        var st = info || ({});
+        page.hyprAvailable = st.hypr === true;
+        var f = Number(st.zoom);
         if (isFinite(f) && f >= 1.0) page.zoomFactor = Math.round(f * 100) / 100;
-        if ("zoom_rigid" in kv) page.zoomRigid = kv.zoom_rigid === "1";
-        if ("zoom_kbd" in kv) page.zoomKbd = kv.zoom_kbd === "1";
-        if ("zoom_scroll" in kv) page.zoomScroll = kv.zoom_scroll === "1";
-        if (page.modKeys.indexOf(kv.zoom_mod) >= 0) page.zoomMod = kv.zoom_mod;
+        page.zoomRigid = st.zoomRigid === true;
+        page.zoomKbd = st.zoomKbd === true;
+        page.zoomScroll = st.zoomScroll === true;
+        if (page.modKeys.indexOf(st.zoomMod) >= 0) page.zoomMod = st.zoomMod;
         page.statusChecked = true;
     }
 
-    function runAction(args) {
-        page.actionError = "";
-        var key = Array.isArray(args) && args.length > 0 ? String(args[0]) : "";
-        actProc.enqueue(["sh", page.hyprHelper].concat(args), key);
+    function refreshStatus() {
+        A11yBridge.refreshHyprStatus();
     }
 
     function applyZoom(v) {
         var clamped = Math.max(1.0, Math.min(5.0, Math.round(v * 20) / 20));
         page.zoomFactor = clamped;
-        page.runAction(["zoom-set", clamped.toFixed(2)]);
+        page.actionError = "";
+        if (!A11yBridge.setZoom(clamped)) {
+            page.actionError = I18n.tr("Could not apply zoom level.");
+            page.refreshStatus();
+        }
     }
 
     function applyBinds(kbd, scroll, mod) {
         page.zoomKbd = kbd;
         page.zoomScroll = scroll;
         page.zoomMod = mod;
-        page.runAction(["zoom-binds", kbd ? "1" : "0", scroll ? "1" : "0", mod]);
+        page.actionError = "";
+        if (!A11yBridge.setZoomBinds(kbd, scroll, mod, Paths.asset("a11y-hypr.sh"))) {
+            page.actionError = I18n.tr("Could not update zoom shortcuts.");
+            page.refreshStatus();
+        }
     }
 
     function applyRigid(rigid) {
         page.zoomRigid = rigid;
-        page.runAction(["zoom-rigid", rigid ? "1" : "0"]);
+        page.actionError = "";
+        if (!A11yBridge.setZoomRigid(rigid)) {
+            page.actionError = I18n.tr("Could not update zoom style.");
+            page.refreshStatus();
+        }
     }
 
-    Component.onCompleted: statusProc.running = true
+    Component.onCompleted: page.refreshStatus()
+    Component.onDestruction: A11yBridge.cancelPending()
 
-    Process {
-        id: statusProc
-        command: ["sh", page.hyprHelper, "status"]
-        stdout: StdioCollector { onStreamFinished: page.parseStatus(text) }
-        onExited: page.statusChecked = true
-    }
-
-    QueuedProcess {
-        id: actProc
-        onFinished: (code, stdoutText, stderrText) => {
-            var err = String(stderrText || "").trim();
-            if (err !== "") page.actionError = err;
+    Connections {
+        target: A11yBridge
+        function onHyprStatusReady(status) {
+            page.applyStatus(status);
         }
     }
 

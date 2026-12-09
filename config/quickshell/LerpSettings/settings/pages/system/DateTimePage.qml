@@ -3,7 +3,7 @@ import UI
 import "../.."
 import "../../PageHelpers.js" as Helpers
 import LerpCore.I18n
-import LerpSystem
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -44,13 +44,17 @@ PageBase {
         page.formattedNow = Helpers.formatDateTime(new Date(), page.use24h, page.showSeconds);
     }
 
-    function refreshTimedate() {
-        var st = SystemdBridge.timedateStatus();
+    function applyTimedate(info) {
+        var st = info || ({});
         page.systemdOk = st.available === true;
         page.timezone = st.timezone || "";
         page.ntpEnabled = st.ntp === true;
         page.ntpSynced = st.ntpSynchronized === true;
         page.canNtp = st.canNtp === true;
+    }
+
+    function refreshTimedate() {
+        SystemdBridge.refreshTimedate();
     }
 
     function setNtp(on) {
@@ -70,8 +74,9 @@ PageBase {
     Component.onCompleted: {
         page.updateClock();
         page.refreshTimedate();
-        page.timezones = SystemdBridge.listTimezones();
+        SystemdBridge.refreshTimezones();
     }
+    Component.onDestruction: SystemdBridge.cancelPending()
 
     onUse24hChanged: page.updateClock()
     onShowSecondsChanged: page.updateClock()
@@ -85,6 +90,12 @@ PageBase {
 
     Connections {
         target: SystemdBridge
+        function onTimedateReady(info) {
+            page.applyTimedate(info);
+        }
+        function onTimezonesReady(timezones) {
+            page.timezones = (timezones && typeof timezones.length === "number") ? timezones : [];
+        }
         function onTimedateChanged() {
             page.refreshTimedate();
             page.updateClock();

@@ -19,8 +19,7 @@ PageBase {
     property bool gsettingsAvailable: false
     property bool visualBell: false
 
-    function refreshStatus() {
-        var st = SystemInfo.audioA11yStatus();
+    function applyAudioStatus(st) {
         if (st) {
             page.audioAvailable = st.audioAvailable === true || st.audio === "1";
             page.monoActive = st.monoActive === true || st.mono === "1";
@@ -28,6 +27,10 @@ PageBase {
             page.audioAvailable = false;
             page.monoActive = false;
         }
+        page.statusChecked = true;
+    }
+
+    function refreshStatus() {
         page.gsettingsAvailable = GSettingsBridge.available
             && GSettingsBridge.hasKey("org.gnome.desktop.wm.preferences", "visual-bell");
         if (page.gsettingsAvailable) {
@@ -35,7 +38,7 @@ PageBase {
         } else {
             page.visualBell = false;
         }
-        page.statusChecked = true;
+        SystemInfo.refreshAudioA11yStatus();
     }
 
     function setMono(on) {
@@ -63,7 +66,15 @@ PageBase {
     Component.onCompleted: {
         if (GSettingsBridge.available)
             GSettingsBridge.watchSchema("org.gnome.desktop.wm.preferences");
-        Qt.callLater(page.refreshStatus);
+        page.refreshStatus();
+    }
+    Component.onDestruction: SystemInfo.cancelPending()
+
+    Connections {
+        target: SystemInfo
+        function onAudioA11yStatusReady(status) {
+            page.applyAudioStatus(status);
+        }
     }
 
     Connections {

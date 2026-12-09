@@ -3,7 +3,7 @@ import UI
 import "../.."
 import "../../PageHelpers.js" as Helpers
 import LerpCore.I18n
-import LerpSystem
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -28,22 +28,30 @@ PageBase {
         page.previewTime = Helpers.formatTime(d, page.use24h, false);
     }
 
-    function refreshLocale() {
-        var st = SystemdBridge.localeStatus();
+    function applyLocale(info) {
+        var st = info || ({});
         page.systemLocale = st.lang || "";
         page.localeSource = st.source === "locale1"
             ? I18n.tr("System locale (systemd-localed)")
             : I18n.tr("Read from /etc/locale.conf and environment");
     }
 
+    function refreshLocale() {
+        SystemdBridge.refreshLocale();
+    }
+
     Component.onCompleted: {
         page.updatePreview();
         page.refreshLocale();
     }
+    Component.onDestruction: SystemdBridge.cancelPending()
     onUse24hChanged: page.updatePreview()
 
     Connections {
         target: SystemdBridge
+        function onLocaleReady(info) {
+            page.applyLocale(info);
+        }
         function onLocaleChanged() {
             page.refreshLocale();
         }

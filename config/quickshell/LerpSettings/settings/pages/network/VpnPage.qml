@@ -4,7 +4,7 @@ import Quickshell
 import Quickshell.Io
 import "../.."
 import LerpCore.I18n
-import LerpSystem
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -97,14 +97,8 @@ PageBase {
         if (detail.length > 160) detail = detail.slice(0, 157) + "…";
         return detail === "" ? message : message + " " + detail;
     }
-    function refresh() {
-        if (!NetworkBridge.available) {
-            page.vpns = [];
-            page.profileError = I18n.tr("NetworkManager is not available.");
-            return;
-        }
-        page.profileError = "";
-        var list = NetworkBridge.vpnList() || [];
+    function applyVpnList(vpns) {
+        var list = vpns || [];
         var rows = [];
         for (var i = 0; i < list.length; i++) {
             var item = list[i];
@@ -126,6 +120,15 @@ PageBase {
                 page.loadDetails(updated);
             }
         }
+    }
+    function refresh() {
+        if (!NetworkBridge.available) {
+            page.vpns = [];
+            page.profileError = I18n.tr("NetworkManager is not available.");
+            return;
+        }
+        page.profileError = "";
+        NetworkBridge.refreshVpnList();
     }
     function activate(profile, up) {
         if (!profile || page.busyId !== "") return;
@@ -160,15 +163,20 @@ PageBase {
             page.importing = false;
         }
     }
-    function loadDetails(profile) {
-        if (!profile) return;
-        var d = NetworkBridge.vpnDetails(profile.uuid || profile.name);
+    function applyVpnDetails(nameOrUuid, d) {
+        if (!page.selectedVpn) return;
+        var currentId = page.selectedVpn.uuid || page.selectedVpn.name;
+        if (nameOrUuid !== currentId) return;
         if (d && d.found) {
             page.vpnDetails = d;
             page.detailAutoconnect = d.autoconnect === true;
         } else {
             page.vpnDetails = ({});
         }
+    }
+    function loadDetails(profile) {
+        if (!profile) return;
+        NetworkBridge.refreshVpnDetails(profile.uuid || profile.name);
     }
     function openDetails(profile) {
         page.selectedVpn = profile;
@@ -201,9 +209,16 @@ PageBase {
     }
 
     Component.onCompleted: refresh()
+    Component.onDestruction: NetworkBridge.cancelPending()
 
     Connections {
         target: NetworkBridge
+        function onVpnListReady(vpns) {
+            page.applyVpnList(vpns);
+        }
+        function onVpnDetailsReady(nameOrUuid, info) {
+            page.applyVpnDetails(nameOrUuid, info);
+        }
         function onNetworkChanged() {
             page.refresh();
         }
@@ -239,11 +254,15 @@ PageBase {
 
     Card {
         Repeater {
-            model: page.vpns
+            id: vpnRepeater
+            model: NetworkBridge.vpnModel
             delegate: Field {
                 required property var modelData
+                readonly property string vpnName: modelData && modelData.name ? String(modelData.name) : ""
+                readonly property bool vpnActive: !!(modelData && modelData.active)
+                readonly property string vpnType: modelData && modelData.type ? String(modelData.type) : ""
                 highlight: page.routeProps.focus === "network.vpn"
-                readonly property bool busy: page.busyId === modelData.name
+                readonly property bool busy: vpnName !== "" && page.busyId === vpnName
 
                 leading: Glyph {
                     width: 26; height: 26; radius: 7
@@ -251,30 +270,30 @@ PageBase {
                     c1: Theme.glyph.c1
                     c2: Theme.glyph.c2
                 }
-                title: modelData.name
+                title: vpnName
                 subtitle: (busy ? I18n.tr("Working…")
-                           : (modelData.active
+                           : (vpnActive
                               ? "<font color=\"" + Theme.colors.ok + "\">\u25cf</font> " + I18n.tr("Connected")
                               : "<font color=\"" + Theme.colors.text3 + "\">\u25cf</font> " + I18n.tr("Not connected")))
-                          + " · " + page.typeLabel(modelData.type)
+                          + " · " + page.typeLabel(vpnType)
                 Row {
                     spacing: 10
                     Toggle {
-                        checked: modelData.active
-                        enabled: page.busyId === ""
-                        onToggled: v => page.activate(modelData, v)
+                        checked: vpnActive
+                        enabled: page.busyId === "" && !!modelData
+                        onToggled: v => { if (modelData) page.activate(modelData, v); }
                     }
                     InfoButton {
                         label: I18n.tr("VPN details")
                         anchors.verticalCenter: parent.verticalCenter
-                        onClicked: page.openDetails(modelData)
+                        onClicked: if (modelData) page.openDetails(modelData)
                     }
                 }
             }
         }
 
         Item {
-            visible: page.vpns.length === 0
+            visible: vpnRepeater.count === 0
             width: parent.width
             height: 40
             Label {

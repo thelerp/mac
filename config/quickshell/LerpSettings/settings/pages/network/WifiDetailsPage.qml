@@ -3,6 +3,7 @@ import UI
 import "../.."
 import LerpCore.I18n
 import LerpSystem
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -251,10 +252,7 @@ PageBase {
         if (!isFinite(raw) || raw <= 0) return I18n.tr("Never");
         return new Date(raw * 1000).toLocaleString(Qt.locale(), Locale.ShortFormat);
     }
-    function refresh() {
-        page.actionError = "";
-        if (page.ssid === "") return;
-        var d = NetworkBridge.wifiDetails(page.ssid);
+    function applyDetails(d) {
         if (!d || !d.available) {
             page.details = ({});
             page.actionError = I18n.tr("NetworkManager is not available.");
@@ -267,6 +265,11 @@ PageBase {
         }
         page.details = d;
         page.hydrate();
+    }
+    function refresh() {
+        page.actionError = "";
+        if (page.ssid === "") return;
+        NetworkBridge.refreshWifiDetails(page.ssid);
     }
     function disconnect() {
         if (page.ssid === "" || page.saving) return;
@@ -373,6 +376,7 @@ PageBase {
     }
 
     Component.onCompleted: refresh()
+    Component.onDestruction: NetworkBridge.cancelPending()
     onRoutePropsChanged: {
         page.details = ({});
         page.confirmForget = false;
@@ -386,6 +390,10 @@ PageBase {
 
     Connections {
         target: NetworkBridge
+        function onWifiDetailsReady(ssid, info) {
+            if (page.ssid !== "" && ssid === page.ssid)
+                page.applyDetails(info);
+        }
         function onNetworkChanged() {
             if (!page.dirty && !page.saving && !page.forgetting && page.ssid !== "") {
                 page.refresh();

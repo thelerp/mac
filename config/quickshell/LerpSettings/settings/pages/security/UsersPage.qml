@@ -5,7 +5,7 @@ import Quickshell.Io
 import "../.."
 import LerpCore
 import LerpCore.I18n
-import LerpSystem
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -39,6 +39,7 @@ PageBase {
                                                        && !page.selectedIsSoleAdmin
 
     property string editFullName: ""
+    property bool _syncEditFullName: false
     property int newUserRole: 0         // 0 Standard, 1 Administrator
     property string newFullName: ""
     property string newAccountName: ""
@@ -92,8 +93,8 @@ PageBase {
         userSheet.open();
     }
 
-    function refreshUsers() {
-        var info = AccountsBridge.usersInfo();
+    function applyUsers(info) {
+        if (!info) return;
         page.accountsServiceAvailable = info.accountsServiceAvailable === true;
         if (info.self !== undefined && info.self !== "") page.selfUser = info.self;
         if (info.selfUid !== undefined) page.selfUid = Number(info.selfUid);
@@ -110,7 +111,17 @@ PageBase {
                 }
             }
             page.selectedUser = refreshed;
+            if (page._syncEditFullName && refreshed) {
+                page._syncEditFullName = false;
+                page.editFullName = refreshed.fullName || "";
+            }
+        } else {
+            page._syncEditFullName = false;
         }
+    }
+
+    function refreshUsers() {
+        AccountsBridge.refreshUsers();
     }
 
     function validAccountName(name) {
@@ -156,6 +167,7 @@ PageBase {
     }
 
     Component.onCompleted: page.refreshUsers()
+    Component.onDestruction: AccountsBridge.cancelPending()
 
     // 1 px and transparent: only the alpha-aware hasImage is read.
     Avatar {
@@ -175,6 +187,9 @@ PageBase {
 
     Connections {
         target: AccountsBridge
+        function onUsersReady(info) {
+            page.applyUsers(info);
+        }
         function onUsersChanged() {
             page.refreshUsers();
         }
@@ -207,10 +222,10 @@ PageBase {
                              ? I18n.tr("Could not update the full name.")
                              : I18n.tr("Could not change the account type."))));
             }
-            page.refreshUsers();
-            if (op === "setRealName" && ok && page.selectedUser) {
-                page.editFullName = page.selectedUser.fullName || "";
+            if (op === "setRealName" && ok) {
+                page._syncEditFullName = true;
             }
+            page.refreshUsers();
         }
     }
 
@@ -235,7 +250,7 @@ PageBase {
 
     Card {
         Field {
-            visible: page.users.length === 0
+            visible: usersRepeater.count === 0
             title: page.ctx && page.ctx.dock && page.ctx.dock.userName ? page.ctx.dock.userName : page.selfUser
             subtitle: I18n.tr("Current account")
             leading: Avatar {
@@ -246,21 +261,24 @@ PageBase {
             }
         }
         Repeater {
-            model: page.users
+            id: usersRepeater
+            model: AccountsBridge.usersModel
             delegate: Field {
                 required property var modelData
-                readonly property string displayName: modelData.fullName !== "" ? modelData.fullName : modelData.user
+                readonly property string displayName: modelData
+                    ? (modelData.fullName ? String(modelData.fullName) : String(modelData.user || ""))
+                    : ""
                 title: displayName
-                subtitle: modelData.isAdmin ? I18n.tr("Admin") : I18n.tr("Standard")
+                subtitle: modelData && modelData.isAdmin ? I18n.tr("Admin") : I18n.tr("Standard")
                 leading: Avatar {
                     anchors.horizontalCenter: parent.horizontalCenter
                     size: 26
-                    source: modelData.isSelf ? page.faceUrl : (modelData.icon !== "" ? "file://" + modelData.icon : "")
-                    fallback: displayName.charAt(0).toUpperCase()
+                    source: !modelData ? "" : (modelData.isSelf ? page.faceUrl : (modelData.icon ? "file://" + modelData.icon : ""))
+                    fallback: (displayName || "U").charAt(0).toUpperCase()
                 }
                 InfoButton {
                     label: I18n.tr("Details for ") + displayName
-                    onClicked: page.openUserSheet(modelData)
+                    onClicked: if (modelData) page.openUserSheet(modelData)
                 }
             }
         }

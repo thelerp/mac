@@ -3,15 +3,13 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import LerpFiles
 import LerpSystem
-import "../.."
+import LerpSettingsBackend
 import LerpCore
 import LerpCore.I18n
 
 QtObject {
     id: backend
 
-    readonly property string inputScript: Paths.asset("input-ctl.sh")
-    readonly property string shortcutsScript: Paths.asset("keyboard-shortcuts.sh")
     readonly property string kbNavPath: Paths.config("lerp/keyboard-nav")
 
     property bool kbdBacklightAvailable: false
@@ -22,6 +20,7 @@ QtObject {
     property string actionError: ""
     property var _pendingReqs: ({})
     property int _pendingApplies: 0
+    property bool _waitingFallbackLayout: false
 
     property var allShortcuts: []
     property string shortcutConflict: ""
@@ -127,17 +126,14 @@ QtObject {
         return "";
     }
 
-    function runShortcutAction(args) {
-        shortcutsActionProc.enqueue(["sh", backend.shortcutsScript].concat(args));
-    }
-
     function updateShortcut(item, newChord, newEnabled) {
         if (!item || !item.id) return;
         var conflict = newEnabled ? backend.findConflict(newChord, item.id) : "";
         backend.shortcutConflict = conflict !== ""
             ? I18n.tr("Also assigned to") + " \"" + conflict + "\" — " + I18n.tr("the newer bind takes precedence.")
             : "";
-        backend.runShortcutAction(["set", String(item.id), String(newChord || ""), newEnabled ? "true" : "false"]);
+        var list = ShortcutsBridge.setShortcut(String(item.id), String(newChord || ""), !!newEnabled);
+        if (Array.isArray(list)) backend.allShortcuts = list;
     }
 
     function addCustomShortcut(title, chord, command) {
@@ -149,19 +145,22 @@ QtObject {
         backend.shortcutConflict = conflict !== ""
             ? I18n.tr("Also assigned to") + " \"" + conflict + "\"."
             : "";
-        backend.runShortcutAction(["add", t, ch, cmd]);
+        var list = ShortcutsBridge.addCustom(t, ch, cmd);
+        if (Array.isArray(list)) backend.allShortcuts = list;
         return true;
     }
 
     function removeCustomShortcut(item) {
         if (!item || !item.id) return;
         backend.shortcutConflict = "";
-        backend.runShortcutAction(["remove", String(item.id)]);
+        var list = ShortcutsBridge.removeCustom(String(item.id));
+        if (Array.isArray(list)) backend.allShortcuts = list;
     }
 
     function restoreDefaultShortcuts() {
         backend.shortcutConflict = "";
-        backend.runShortcutAction(["restore"]);
+        var list = ShortcutsBridge.restoreDefaults();
+        if (Array.isArray(list)) backend.allShortcuts = list;
     }
 
     function _sendHypr(cmd, kind) {
@@ -180,10 +179,8 @@ QtObject {
     }
 
     function _applyFallbackLayout() {
-        var loc = SystemdBridge.localeStatus();
-        var x11 = loc && loc.x11Layout ? String(loc.x11Layout).trim() : "";
-        if (x11 !== "")
-            backend.kbLayoutRaw = x11;
+        backend._waitingFallbackLayout = true;
+        SystemdBridge.refreshLocale();
     }
 
     function refreshHyprOptions() {
@@ -192,24 +189,34 @@ QtObject {
         backend._sendHypr("j/getoption input:kb_options", "kb_options");
     }
 
+    function refreshKbdBacklight() {
+        var kbd = Brightness.kbdBacklightStatus() || ({});
+        backend.kbdBacklightAvailable = kbd.available === true;
+        var pct = Number(kbd.percent);
+        backend.kbdBrightness = isFinite(pct) ? Math.max(0, Math.min(100, Math.round(pct))) : 0;
+    }
+
     function refreshStatus() {
         backend.refreshHyprOptions();
         kbNavFile.reload();
-        if (!kbdBacklightProc.running) kbdBacklightProc.running = true;
+        backend.refreshKbdBacklight();
     }
 
     function loadShortcuts() {
-        if (!shortcutsProc.running) shortcutsProc.running = true;
+        ShortcutsBridge.refreshList();
     }
 
     function loadLayoutsIfNeeded() {
-        if (backend.availableLayouts.length === 0 && !layoutsProc.running) layoutsProc.running = true;
+        if (backend.availableLayouts.length === 0) {
+            SystemInfo.refreshXkbLayouts();
+        }
     }
 
     function setKbdBrightness(pct) {
         var clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+        backend.actionError = "";
         backend.kbdBrightness = clamped;
-        kbdBrightProc.enqueue(["brightnessctl", "-q", "--device=*kbd_backlight*", "set", clamped + "%"], "kbd-backlight");
+        Brightness.setKbdBacklight(clamped);
     }
 
     function setKbNav(on) {
@@ -279,6 +286,50 @@ QtObject {
             HyprlandRequest.cancel(Number(id));
         backend._pendingReqs = ({});
         backend._pendingApplies = 0;
+        backend._waitingFallbackLayout = false;
+        SystemdBridge.cancelPending();
+        ShortcutsBridge.cancelPending();
+        SystemInfo.cancelPending();
+    }
+
+    property Connections shortcutsConn: Connections {
+        target: ShortcutsBridge
+        function onListReady(shortcuts) {
+            backend.allShortcuts = Array.isArray(shortcuts) ? shortcuts : [];
+        }
+    }
+
+    property Connections systemInfoConn: Connections {
+        target: SystemInfo
+        function onXkbLayoutsReady(layouts) {
+            backend.availableLayouts = Array.isArray(layouts) ? layouts : [];
+        }
+    }
+
+    property Connections systemdConn: Connections {
+        target: SystemdBridge
+        function onLocaleReady(info) {
+            if (!backend._waitingFallbackLayout) return;
+            backend._waitingFallbackLayout = false;
+            var x11 = info && info.x11Layout ? String(info.x11Layout).trim() : "";
+            if (x11 !== "")
+                backend.kbLayoutRaw = x11;
+        }
+    }
+
+    property Connections brightnessConn: Connections {
+        target: Brightness
+        function onKbdBacklightChanged() {
+            backend.actionError = "";
+            backend.refreshKbdBacklight();
+        }
+        function onKbdBacklightFailed(percent, error) {
+            var detail = String(error || "").trim();
+            backend.actionError = detail !== ""
+                ? detail
+                : I18n.tr("Could not update keyboard brightness.");
+            backend.refreshKbdBacklight();
+        }
     }
 
     property Connections hyprConn: Connections {
@@ -330,57 +381,4 @@ QtObject {
             backend.kbNav = val !== "false";
         }
     }
-
-    property Process kbdBacklightProc: Process {
-        command: ["brightnessctl", "-m", "--device=*kbd_backlight*"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var firstLine = String(text || "").split("\n")[0].trim();
-                if (firstLine === "") {
-                    backend.kbdBacklightAvailable = false;
-                    backend.kbdBrightness = 0;
-                    return;
-                }
-                var parts = firstLine.split(",");
-                var pct = parseInt(String(parts[3] || "").replace(/[^0-9]/g, ""), 10);
-                backend.kbdBacklightAvailable = true;
-                backend.kbdBrightness = isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0;
-            }
-        }
-    }
-
-    property Process shortcutsProc: Process {
-        command: ["sh", backend.shortcutsScript, "list"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    var list = JSON.parse(String(text || "[]"));
-                    if (Array.isArray(list)) backend.allShortcuts = list;
-                } catch (e) { backend.allShortcuts = []; }
-            }
-        }
-    }
-
-    property QueuedProcess shortcutsActionProc: QueuedProcess {
-        onFinished: (code, stdoutText, stderrText) => {
-            try {
-                var list = JSON.parse(String(stdoutText || "[]"));
-                if (Array.isArray(list)) backend.allShortcuts = list;
-            } catch (e) {}
-        }
-    }
-
-    property Process layoutsProc: Process {
-        command: ["sh", backend.inputScript, "layouts-list"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    var list = JSON.parse(String(text || "[]"));
-                    if (Array.isArray(list)) backend.availableLayouts = list;
-                } catch (e) { backend.availableLayouts = []; }
-            }
-        }
-    }
-
-    property QueuedProcess kbdBrightProc: QueuedProcess {}
 }

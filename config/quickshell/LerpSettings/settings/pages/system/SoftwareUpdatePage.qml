@@ -1,19 +1,16 @@
 import QtQuick
 import UI
-import Quickshell.Io
 import "../.."
 import "../../PageHelpers.js" as Helpers
 import LerpCore
 import LerpCore.I18n
-import LerpSystem
+import LerpSettingsBackend
 
 PageBase {
     id: page
     title: I18n.tr("Software Update")
     description: I18n.tr("Keep the system and Lerp up to date.")
     helpUrl: "https://wiki.archlinux.org/title/System_maintenance"
-
-    readonly property string updateScript: Paths.asset("update-info.sh")
 
     property bool checking: true
     property string osName: "Linux"
@@ -49,18 +46,24 @@ PageBase {
         return parts.join(" \u00b7 ");
     }
 
+    function toArray(raw) {
+        if (!raw || typeof raw !== "object" || typeof raw.length !== "number")
+            return [];
+        var out = [];
+        for (var i = 0; i < raw.length; i++)
+            out.push(raw[i]);
+        return out;
+    }
+
     function checkNow() {
         page.checking = true;
-        updateCheck.running = true;
+        UpdatesBridge.checkAll(false);
     }
 
     function checkDesktop() {
         page.desktopChecking = true;
         page.desktopStatus = I18n.tr("Checking\u2026");
-        desktopCheckProc.command = page.desktopMode === "release"
-            ? ["sh", "-c", "timeout 30 lerp update --dry-run 2>&1 || { [ $? -ne 124 ] || echo 'error: timed out'; }"]
-            : ["sh", "-c", "timeout 30 lerp-update --check 2>&1 || { [ $? -ne 124 ] || echo 'error: timed out'; }"];
-        desktopCheckProc.running = true;
+        UpdatesBridge.checkDesktop();
     }
 
     function runSystemUpdate() {
@@ -94,8 +97,7 @@ PageBase {
 
     function refreshAutoTimer() {
         if (!page.systemdOk || page.autoUnit === "") return;
-        var st = SystemdBridge.unitStatus(page.autoUnit);
-        page.autoEnabled = st.enabled === true;
+        SystemdBridge.refreshUnitStatus(page.autoUnit);
     }
 
     function toggleAutoTimer(on) {
@@ -106,66 +108,56 @@ PageBase {
         SystemdBridge.setUnitEnabled(page.autoUnit, on, true);
     }
 
-    function parseUpdateInfo(text) {
-        var kv = Helpers.parseKeyValues(text, ["pkg_item", "flatpak_item"]);
-        if (kv.os) page.osName = kv.os;
-        if ("kernel" in kv) page.kernel = kv.kernel;
-        if ("pkg_mgr" in kv) page.pkgMgr = kv.pkg_mgr;
-        if ("pkg_count" in kv) page.pkgCount = Number(kv.pkg_count) || 0;
-        if ("flatpak_count" in kv) page.flatpakCount = Number(kv.flatpak_count) || 0;
-        if ("lerp_version" in kv) page.desktopVersion = kv.lerp_version;
-        if ("lerp_mode" in kv) page.desktopMode = kv.lerp_mode;
-        if ("lerp_available" in kv) page.desktopAvailable = kv.lerp_available === "1";
-        if ("lerp_behind" in kv) page.desktopBehind = kv.lerp_behind === "1";
-        if ("lerp_status" in kv) page.desktopStatus = kv.lerp_status;
-        if ("systemd_ok" in kv) page.systemdOk = kv.systemd_ok === "1";
-        if ("auto_unit" in kv) page.autoUnit = kv.auto_unit;
-        if ("auto_enabled" in kv) page.autoEnabled = kv.auto_enabled === "1";
-        if (page.systemdOk && page.autoUnit !== "") SystemdBridge.subscribe();
-        page.pkgItems = kv.pkg_item.map(function(v) {
-            var p = v.split("|");
-            return { name: p[0] || "", detail: p[1] || "" };
-        });
-        page.flatpakItems = kv.flatpak_item.map(function(v) {
-            var p = v.split("|");
-            return { name: p[0] || "", detail: p[1] || "" };
-        });
-        page.lastChecked = I18n.tr("Last checked today at ") + Helpers.formatTime(new Date(), true, false);
-        page.checking = false;
-    }
-
     Component.onCompleted: page.checkNow()
+    Component.onDestruction: SystemdBridge.cancelPending()
 
-    Process {
-        id: updateCheck
-        command: ["sh", page.updateScript]
-        stdout: StdioCollector { onStreamFinished: page.parseUpdateInfo(text) }
-        onExited: (code, status) => { if (page.checking) page.checking = false; }
-    }
-
-    Process {
-        id: desktopCheckProc
-        command: []
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var raw = String(text || "").trim();
-                var lines = raw.split("\n").filter(function(l) { return l.trim() !== ""; });
-                var reason = "";
-                for (var i = 0; i < lines.length; i++)
-                    if (lines[i].indexOf("warning:") === 0 || lines[i].indexOf("error:") === 0) reason = lines[i];
-                if (reason === "error: timed out") reason = I18n.tr("The update check timed out.");
-                var lower = raw.toLowerCase();
-                var upToDate = lower.indexOf("up to date") >= 0 || lower.indexOf("already current") >= 0 || lower.indexOf("no update") >= 0;
-                page.desktopBehind = !upToDate && (lower.indexOf("behind") >= 0 || lower.indexOf("available") >= 0 || lower.indexOf("->") >= 0);
-                page.desktopStatus = reason || (lines.length ? lines[lines.length - 1] : I18n.tr("Up to date"));
-                page.desktopChecking = false;
+    Connections {
+        target: UpdatesBridge
+        function onCheckFinished(info) {
+            var d = info || ({});
+            if (d.os) page.osName = String(d.os);
+            if ("kernel" in d) page.kernel = String(d.kernel || "");
+            if ("pkgMgr" in d) page.pkgMgr = String(d.pkgMgr || "none");
+            if ("pkgCount" in d) page.pkgCount = Number(d.pkgCount) || 0;
+            page.pkgItems = page.toArray(d.pkgItems);
+            if ("flatpakCount" in d) page.flatpakCount = Number(d.flatpakCount) || 0;
+            page.flatpakItems = page.toArray(d.flatpakItems);
+            if ("lerpVersion" in d) page.desktopVersion = String(d.lerpVersion || "");
+            if ("lerpMode" in d) page.desktopMode = String(d.lerpMode || "none");
+            if ("lerpAvailable" in d) page.desktopAvailable = d.lerpAvailable === true;
+            if ("lerpBehind" in d) page.desktopBehind = d.lerpBehind === true;
+            if ("lerpStatus" in d) {
+                var status = String(d.lerpStatus || "");
+                page.desktopStatus = status === "error: timed out"
+                    ? I18n.tr("The update check timed out.")
+                    : status;
             }
+            if ("systemdOk" in d) page.systemdOk = d.systemdOk === true;
+            if ("autoUnit" in d) page.autoUnit = String(d.autoUnit || "");
+            if ("autoEnabled" in d) page.autoEnabled = d.autoEnabled === true;
+            if (page.systemdOk && page.autoUnit !== "") SystemdBridge.subscribe();
+            page.lastChecked = I18n.tr("Last checked today at ") + Helpers.formatTime(new Date(), true, false);
+            page.checking = false;
         }
-        onExited: (code, status) => { page.desktopChecking = false; }
+        function onDesktopCheckFinished(info) {
+            var d = info || ({});
+            if ("lerpVersion" in d) page.desktopVersion = String(d.lerpVersion || "");
+            if ("lerpMode" in d) page.desktopMode = String(d.lerpMode || "none");
+            if ("lerpAvailable" in d) page.desktopAvailable = d.lerpAvailable === true;
+            if ("lerpBehind" in d) page.desktopBehind = d.lerpBehind === true;
+            var status = String(d.lerpStatus || "");
+            if (status === "error: timed out") status = I18n.tr("The update check timed out.");
+            page.desktopStatus = status !== "" ? status : I18n.tr("Up to date");
+            page.desktopChecking = false;
+        }
     }
 
     Connections {
         target: SystemdBridge
+        function onUnitStatusReady(unit, status) {
+            if (page.autoUnit !== "" && unit === page.autoUnit && status)
+                page.autoEnabled = status.enabled === true;
+        }
         function onUnitChanged(unit) {
             if (page.systemdOk && page.autoUnit !== "" && (!unit || unit === "" || unit === page.autoUnit))
                 page.refreshAutoTimer();

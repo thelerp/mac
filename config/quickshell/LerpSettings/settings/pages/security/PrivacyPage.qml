@@ -1,18 +1,14 @@
 import QtQuick
 import UI
-import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
-import LerpCore
 import LerpCore.I18n
+import LerpSettingsBackend
 
 PageBase {
     id: page
     title: I18n.tr("Privacy & Security")
     description: I18n.tr("App permissions and security settings.")
     helpLabel: I18n.tr("Privacy & Security Help")
-
-    readonly property string infoScript: Paths.asset("privacy-info.sh")
 
     property bool loaded: false
     property bool portalAvailable: false
@@ -49,32 +45,40 @@ PageBase {
     function revokeGrant(item) {
         if (!item) return;
         page.revokeError = "";
-        revokeProc.command = ["flatpak", "permission-remove", item.table, item.permId, item.appId];
-        revokeProc.running = true;
+        SecurityBridge.revokePortalPermission(item.table, item.permId, item.appId);
     }
 
-    function parseInfo(raw) {
+    function applyPrivacy(info) {
         var cats = {
             location: [], camera: [], microphone: [],
             screencast: [], files: [], background: [], notifications: []
         };
-        var kv = Helpers.parseKeyValues(raw, ["perm"]);
-        if (kv.portal_avail !== undefined) page.portalAvailable = kv.portal_avail === "1";
-        if (kv.luks !== undefined) page.luksOn = kv.luks === "1";
-        if (kv.luks_devs !== undefined) page.luksDevs = kv.luks_devs;
-        if (kv.fw_backend !== undefined) page.fwBackend = kv.fw_backend;
-        if (kv.fw_active !== undefined) page.fwActive = kv.fw_active === "1";
-        if (kv.sb_state !== undefined) page.sbState = kv.sb_state;
-        for (var i = 0; i < kv.perm.length; i++) {
-            var p = kv.perm[i].split("\t");
-            if (p.length >= 5 && cats[p[0]]) {
-                cats[p[0]].push({
-                    category: p[0], table: p[1], permId: p[2], appId: p[3], perms: p[4]
+        var d = info || ({});
+        page.portalAvailable = d.portalAvailable === true;
+        page.luksOn = d.luks === true;
+        page.luksDevs = String(d.luksDevs || "");
+        page.fwBackend = String(d.fwBackend || "none");
+        page.fwActive = d.fwActive === true;
+        page.sbState = String(d.sbState || "unknown");
+        var perms = d.permissions || [];
+        for (var i = 0; i < perms.length; i++) {
+            var p = perms[i];
+            if (p && cats[p.category]) {
+                cats[p.category].push({
+                    category: String(p.category || ""),
+                    table: String(p.table || ""),
+                    permId: String(p.permId || ""),
+                    appId: String(p.appId || ""),
+                    perms: String(p.perms || "")
                 });
             }
         }
         page.permsByCategory = cats;
         page.loaded = true;
+    }
+
+    function refreshInfo() {
+        SecurityBridge.refreshPrivacy();
     }
 
     readonly property string luksSummary: !page.loaded ? I18n.tr("Checking volumes\u2026")
@@ -99,26 +103,24 @@ PageBase {
            ? I18n.tr("UEFI Secure Boot is disabled in firmware")
            : I18n.tr("Secure Boot state could not be read from firmware"))
 
-    Component.onCompleted: infoProc.running = true
-
-    Process {
-        id: infoProc
-        command: ["sh", page.infoScript]
-        stdout: StdioCollector { onStreamFinished: page.parseInfo(text) }
+    Component.onCompleted: {
+        SecurityBridge.subscribe();
+        page.refreshInfo();
     }
+    Component.onDestruction: SecurityBridge.cancelPending()
 
-    Process {
-        id: revokeProc
-        stderr: StdioCollector {
-            onStreamFinished: {
-                var e = String(text || "").trim();
-                if (e !== "") page.revokeError = e;
+    Connections {
+        target: SecurityBridge
+        function onPrivacyReady(info) { page.applyPrivacy(info); }
+        function onPrivacyChanged() { page.refreshInfo(); }
+        function onFirewallChanged() { page.refreshInfo(); }
+        function onOperationFinished(op, ok, error) {
+            if (op !== "revokePortalPermission") return;
+            if (!ok) {
+                var detail = String(error || "").trim();
+                page.revokeError = detail !== "" ? detail : I18n.tr("Could not revoke that permission.");
+                page.refreshInfo();
             }
-        }
-        onExited: code => {
-            if (code !== 0 && page.revokeError === "")
-                page.revokeError = I18n.tr("Could not revoke that permission.");
-            infoProc.running = true;
         }
     }
 

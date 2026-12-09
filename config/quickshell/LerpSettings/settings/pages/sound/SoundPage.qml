@@ -99,8 +99,7 @@ PageBase {
         SystemInfo.setSinkBalance(clamped);
     }
 
-    function loadInfo() {
-        var info = SystemInfo.soundInfo();
+    function applyInfo(info) {
         if (!info) return;
         if (info.player !== undefined) page.playerBin = String(info.player);
         if (info.pulseAvailable !== undefined) page.hasPactl = info.pulseAvailable === true;
@@ -124,7 +123,19 @@ PageBase {
         page.alertIndex = preferred >= 0 ? preferred : 0;
     }
 
-    Component.onCompleted: Qt.callLater(page.loadInfo)
+    function loadInfo() {
+        SystemInfo.refreshSoundInfo();
+    }
+
+    Component.onCompleted: page.loadInfo()
+    Component.onDestruction: SystemInfo.cancelPending()
+
+    Connections {
+        target: SystemInfo
+        function onSoundInfoReady(info) {
+            page.applyInfo(info);
+        }
+    }
 
     Timer {
         id: balanceTimer

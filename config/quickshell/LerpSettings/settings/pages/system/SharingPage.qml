@@ -2,7 +2,7 @@ import QtQuick
 import UI
 import "../.."
 import LerpCore.I18n
-import LerpSystem
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -29,8 +29,8 @@ PageBase {
     property string draftPretty: ""
     property string draftStatic: ""
 
-    function refresh() {
-        var info = SystemdBridge.sharingInfo();
+    function applySharing(data) {
+        var info = data || ({});
         page.systemdOk = info.systemdOk === true;
         page.prettyHost = info.prettyHostname || info.pretty || "";
         page.staticHost = info.staticHostname || info.hostname || "";
@@ -43,6 +43,10 @@ PageBase {
         page.smbActive = info.smbActive === true;
         page.smbUnit = info.smbUnit || "";
         page.mdnsActive = info.mdnsActive === true;
+    }
+
+    function refresh() {
+        SystemdBridge.refreshSharing();
     }
 
     function toggleService(which, on) {
@@ -66,9 +70,13 @@ PageBase {
     }
 
     Component.onCompleted: page.refresh()
+    Component.onDestruction: SystemdBridge.cancelPending()
 
     Connections {
         target: SystemdBridge
+        function onSharingReady(info) {
+            page.applySharing(info);
+        }
         function onHostnameChanged() {
             page.refresh();
         }

@@ -1,19 +1,15 @@
 import QtQuick
 import UI
 import Quickshell
-import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
-import LerpCore
 import LerpCore.I18n
+import LerpSettingsBackend
 
 PageBase {
     id: page
     title: I18n.tr("Fingerprint & Password")
     description: I18n.tr("Login password and fingerprint authentication.")
     helpLabel: I18n.tr("Fingerprint & Password Help")
-
-    readonly property string infoScript: Paths.asset("fprint-info.sh")
 
     property bool loaded: false
     property string passwdStatus: "set"
@@ -36,41 +32,44 @@ PageBase {
 
     function removeAllFingerprints() {
         page.actionError = "";
-        deleteProc.command = ["fprintd-delete", Quickshell.env("USER") || ""];
-        deleteProc.running = true;
+        SecurityBridge.deleteFingerprints(Quickshell.env("USER") || "");
     }
 
-    function parseInfo(raw) {
-        var kv = Helpers.parseKeyValues(raw, ["finger"]);
-        if (kv.passwd_status !== undefined) page.passwdStatus = kv.passwd_status;
-        if (kv.pam !== undefined) page.pamEnabled = kv.pam === "1";
-        if (kv.installed !== undefined) page.fprintdInstalled = kv.installed === "1";
-        if (kv.has_reader !== undefined) page.hasReader = kv.has_reader === "1";
-        if (kv.reader !== undefined) page.readerName = kv.reader;
-        page.fingers = kv.finger.filter(f => f !== "");
+    function applyFingerprint(info) {
+        var d = info || ({});
+        page.passwdStatus = String(d.passwdStatus || "set");
+        page.pamEnabled = d.pamEnabled === true;
+        page.fprintdInstalled = d.installed === true;
+        page.hasReader = d.hasReader === true;
+        page.readerName = String(d.reader || "");
+        var list = d.fingers || [];
+        var cleaned = [];
+        for (var i = 0; i < list.length; i++) {
+            var f = String(list[i] || "").trim();
+            if (f !== "") cleaned.push(f);
+        }
+        page.fingers = cleaned;
         page.loaded = true;
     }
 
-    Component.onCompleted: infoProc.running = true
-
-    Process {
-        id: infoProc
-        command: ["sh", page.infoScript]
-        stdout: StdioCollector { onStreamFinished: page.parseInfo(text) }
+    function refreshInfo() {
+        SecurityBridge.refreshFingerprint();
     }
 
-    Process {
-        id: deleteProc
-        stderr: StdioCollector {
-            onStreamFinished: {
-                var e = String(text || "").trim();
-                if (e !== "") page.actionError = e;
+    Component.onCompleted: page.refreshInfo()
+    Component.onDestruction: SecurityBridge.cancelPending()
+
+    Connections {
+        target: SecurityBridge
+        function onFingerprintReady(info) { page.applyFingerprint(info); }
+        function onFingerprintChanged() { page.refreshInfo(); }
+        function onOperationFinished(op, ok, error) {
+            if (op !== "deleteFingerprints") return;
+            if (!ok) {
+                var detail = String(error || "").trim();
+                page.actionError = detail !== "" ? detail : I18n.tr("Could not remove enrolled fingerprints.");
+                page.refreshInfo();
             }
-        }
-        onExited: code => {
-            if (code !== 0 && page.actionError === "")
-                page.actionError = I18n.tr("Could not remove enrolled fingerprints.");
-            infoProc.running = true;
         }
     }
 
@@ -181,7 +180,7 @@ PageBase {
             }
             Button {
                 text: I18n.tr("Refresh")
-                onClicked: infoProc.running = true
+                onClicked: page.refreshInfo()
             }
         }
         Field {
@@ -198,7 +197,7 @@ PageBase {
                 spacing: 8
                 Button {
                     text: I18n.tr("Refresh")
-                    onClicked: infoProc.running = true
+                    onClicked: page.refreshInfo()
                 }
                 Button {
                     text: I18n.tr("Add Fingerprint\u2026")

@@ -1,10 +1,8 @@
 import QtQuick
 import UI
-import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
-import LerpCore
 import LerpCore.I18n
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -12,8 +10,6 @@ PageBase {
     description: I18n.tr("Screen reader and spoken content.")
     helpLabel: I18n.tr("Read & Speak help")
     helpUrl: "https://wiki.archlinux.org/title/Orca"
-
-    readonly property string speechHelper: Paths.asset("a11y-speech.sh")
 
     property bool statusChecked: false
     property bool hasOrca: false
@@ -30,58 +26,56 @@ PageBase {
 
     readonly property int voiceIndex: Math.max(0, page.voices.indexOf(page.selectedVoice))
 
-    function parseStatus(raw) {
-        var kv = Helpers.parseKeyValues(raw);
-        if ("has_orca" in kv) page.hasOrca = kv.has_orca === "1";
-        if ("screen_reader" in kv) page.screenReaderOn = kv.screen_reader === "1";
-        if ("has_spd" in kv) page.hasSpd = kv.has_spd === "1";
-        if ("has_espeak" in kv) page.hasEspeak = kv.has_espeak === "1";
-        if ("engine" in kv) page.ttsEngine = kv.engine;
-        if ("speak_selection" in kv) page.speakSelectionOn = kv.speak_selection === "1";
-        var r = parseInt(kv.rate, 10);
-        if (isFinite(r) && r >= 80 && r <= 320) page.speechRate = r;
-        if (kv.voice) page.selectedVoice = kv.voice;
-        if (kv.voices) {
-            var list = kv.voices.split(",").filter(s => s.length > 0);
-            if (list.length > 0) page.voices = list;
+    function applyStatus(info) {
+        var st = info || ({});
+        page.hasOrca = st.hasOrca === true;
+        page.screenReaderOn = st.screenReader === true;
+        page.hasSpd = st.hasSpd === true;
+        page.hasEspeak = st.hasEspeak === true;
+        page.ttsEngine = String(st.engine || "");
+        page.speakSelectionOn = st.speakSelection === true;
+        var r = Number(st.rate);
+        if (isFinite(r) && r >= 80 && r <= 320) page.speechRate = Math.round(r);
+        if (st.voice) page.selectedVoice = String(st.voice);
+        if (st.voices && typeof st.voices === "object" && typeof st.voices.length === "number" && st.voices.length > 0) {
+            var nextVoices = [];
+            for (var i = 0; i < st.voices.length; i++)
+                nextVoices.push(String(st.voices[i]));
+            page.voices = nextVoices;
         }
         page.statusChecked = true;
     }
 
+    function refreshStatus() {
+        A11yBridge.refreshSpeechStatus();
+    }
+
     function toggleOrca(on) {
         page.screenReaderOn = on;
-        orcaProc.enqueue(["sh", page.speechHelper, "orca", on ? "1" : "0"], "orca");
+        if (!A11yBridge.setOrca(on))
+            page.refreshStatus();
     }
 
     function saveSpeech(key, val) {
-        saveProc.enqueue(["sh", page.speechHelper, "save", key, String(val)], String(key));
+        if (!A11yBridge.saveSpeech(String(key), String(val)))
+            page.refreshStatus();
     }
 
     function speak(mode) {
         page.speakError = "";
-        speakProc.command = ["sh", page.speechHelper, "speak", mode];
-        speakProc.running = true;
+        A11yBridge.speak(mode);
     }
 
-    Component.onCompleted: statusProc.running = true
+    Component.onCompleted: page.refreshStatus()
+    Component.onDestruction: A11yBridge.cancelPending()
 
-    Process {
-        id: statusProc
-        command: ["sh", page.speechHelper, "status"]
-        stdout: StdioCollector { onStreamFinished: page.parseStatus(text) }
-        onExited: page.statusChecked = true
-    }
-
-    QueuedProcess { id: orcaProc }
-    QueuedProcess { id: saveProc }
-    Process {
-        id: speakProc
-        command: []
-        stderr: StdioCollector {
-            onStreamFinished: {
-                var err = String(text || "").trim();
-                if (err !== "") page.speakError = err;
-            }
+    Connections {
+        target: A11yBridge
+        function onSpeechStatusReady(status) {
+            page.applyStatus(status);
+        }
+        function onSpeakFinished(ok, error) {
+            if (!ok) page.speakError = String(error || "").trim();
         }
     }
 

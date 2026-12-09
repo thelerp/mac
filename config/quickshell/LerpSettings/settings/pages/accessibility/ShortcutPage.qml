@@ -2,11 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import UI
-import Quickshell.Io
 import "../.."
-import "../../PageHelpers.js" as Helpers
-import LerpCore
 import LerpCore.I18n
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -14,8 +12,6 @@ PageBase {
     description: I18n.tr("Quickly turn accessibility features on or off.")
     helpLabel: I18n.tr("Accessibility Shortcut help")
     helpUrl: "https://wiki.archlinux.org/title/Accessibility"
-
-    readonly property string shortcutHelper: Paths.asset("a11y-shortcut.sh")
 
     readonly property var features: [
         { id: "screen-reader",       label: I18n.tr("Screen Reader") },
@@ -42,31 +38,40 @@ PageBase {
         var next = page.enabledItems.filter(x => x !== id);
         if (on) next.push(id);
         page.enabledItems = next;
-        saveProc.enqueue(["sh", page.shortcutHelper, "set-items", next.join(",")], "set-items");
+        if (!A11yBridge.setShortcutItems(next))
+            page.refreshStatus();
     }
 
     function setSpeak(on) {
         page.speakMenu = on;
-        saveProc.enqueue(["sh", page.shortcutHelper, "set-speak", on ? "1" : "0"], "set-speak");
+        if (!A11yBridge.setShortcutSpeak(on))
+            page.refreshStatus();
     }
 
-    function parseStatus(raw) {
-        var kv = Helpers.parseKeyValues(raw);
-        if ("items" in kv)
-            page.enabledItems = kv.items === "" ? [] : kv.items.split(",").filter(s => s.length > 0);
-        if ("speak" in kv)
-            page.speakMenu = kv.speak === "1";
+    function applyStatus(info) {
+        var st = info || ({});
+        if (st.items && typeof st.items === "object" && typeof st.items.length === "number") {
+            var next = [];
+            for (var i = 0; i < st.items.length; i++)
+                next.push(st.items[i]);
+            page.enabledItems = next;
+        }
+        page.speakMenu = st.speak === true;
     }
 
-    Component.onCompleted: statusProc.running = true
-
-    Process {
-        id: statusProc
-        command: ["sh", page.shortcutHelper, "status"]
-        stdout: StdioCollector { onStreamFinished: page.parseStatus(text) }
+    function refreshStatus() {
+        A11yBridge.refreshShortcutStatus();
     }
 
-    QueuedProcess { id: saveProc }
+    Component.onCompleted: page.refreshStatus()
+    Component.onDestruction: A11yBridge.cancelPending()
+
+    Connections {
+        target: A11yBridge
+        function onShortcutStatusReady(status) {
+            page.applyStatus(status);
+        }
+    }
 
     Card {
         Item {

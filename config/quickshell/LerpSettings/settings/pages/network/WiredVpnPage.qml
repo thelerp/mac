@@ -1,13 +1,11 @@
 import QtQuick
 import UI
 import Quickshell
-import Quickshell.Io
 import Quickshell.Networking
 import "../.."
-import "../../PageHelpers.js" as Helpers
-import LerpCore
 import LerpCore.I18n
 import LerpSystem
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -35,7 +33,6 @@ PageBase {
 
     readonly property var bar: ctx ? ctx.bar : null
     readonly property var networkDevices: Networking.devices ? Networking.devices.values : []
-    readonly property string fwScript: Paths.asset("firewall-ctl.sh")
 
     property int wiredRevision: 0
     property var addresses: ({})
@@ -142,8 +139,8 @@ PageBase {
         page._pendingOps = next;
         return true;
     }
-    function loadServices() {
-        var raw = NetworkBridge.services() || [];
+    function applyServices(list) {
+        var raw = list || [];
         var rows = [];
         for (var i = 0; i < raw.length; i++) {
             var s = raw[i];
@@ -161,11 +158,24 @@ PageBase {
         }
         page.nmServices = rows;
     }
-    function refreshAddresses() { if (!ipProc.running) ipProc.running = true; }
+    function loadServices() {
+        NetworkBridge.refreshServices();
+    }
+    function refreshAddresses() {
+        page.addresses = NetworkHelpers.ipv4Addresses() || ({});
+    }
+    function applyFirewall(info) {
+        var st = info || ({});
+        page.fwBackend = String(st.backend || "none");
+        page.fwActive = st.active === true;
+    }
+    function refreshFirewall() {
+        SecurityBridge.refreshFirewall();
+    }
     function refresh() {
         page.actionError = "";
-        refreshAddresses();
-        if (!fwProc.running) fwProc.running = true;
+        page.refreshAddresses();
+        page.refreshFirewall();
         page.loadServices();
     }
     function openServiceSheet(svc) {
@@ -240,34 +250,19 @@ PageBase {
     }
 
     Component.onCompleted: refresh()
-
-    Process {
-        id: ipProc
-        command: ["ip", "-4", "-o", "addr", "show", "scope", "global"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var map = {}, lines = String(text || "").split("\n");
-                for (var i = 0; i < lines.length; i++) {
-                    var m = /^\d+:\s+(\S+)\s+inet\s+([0-9.]+)\//.exec(lines[i]);
-                    if (m) map[m[1]] = m[2];
-                }
-                page.addresses = map;
-            }
-        }
+    Component.onDestruction: {
+        NetworkBridge.cancelPending();
+        SecurityBridge.cancelPending();
     }
-    Process {
-        id: fwProc
-        command: ["sh", page.fwScript, "status"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var kv = Helpers.parseKeyValues(text);
-                if ("backend" in kv) page.fwBackend = kv.backend;
-                if ("active" in kv) page.fwActive = kv.active === "1";
-            }
-        }
+
+    Connections {
+        target: SecurityBridge
+        function onFirewallChanged() { page.refreshFirewall(); }
+        function onFirewallReady(info) { page.applyFirewall(info); }
     }
     Connections {
         target: NetworkBridge
+        function onServicesReady(services) { page.applyServices(services); }
         function onNetworkChanged() {
             page.loadServices();
             page.refreshAddresses();

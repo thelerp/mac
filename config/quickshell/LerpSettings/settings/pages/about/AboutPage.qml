@@ -31,8 +31,7 @@ PageBase {
     property string pretty: "Linux"
     property string homeUrl: "https://www.kernel.org"
 
-    function loadInfo() {
-        var kv = SystemInfo.aboutInfo();
+    function applyInfo(kv) {
         if (!kv) return;
         if (kv.model !== undefined) page.model = String(kv.model);
         if (kv.sub !== undefined) page.sub = String(kv.sub);
@@ -54,7 +53,19 @@ PageBase {
         if (kv.home) page.homeUrl = String(kv.home);
     }
 
-    Component.onCompleted: Qt.callLater(page.loadInfo)
+    function loadInfo() {
+        SystemInfo.refreshAboutInfo();
+    }
+
+    Component.onCompleted: page.loadInfo()
+    Component.onDestruction: SystemInfo.cancelPending()
+
+    Connections {
+        target: SystemInfo
+        function onAboutInfoReady(info) {
+            page.applyInfo(info);
+        }
+    }
 
     Column {
         width: parent.width

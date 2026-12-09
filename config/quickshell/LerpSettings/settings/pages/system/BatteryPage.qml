@@ -1,10 +1,10 @@
 import QtQuick
 import UI
-import Quickshell.Io
 import "../.."
 import "../../PageHelpers.js" as Helpers
 import LerpCore
 import LerpCore.I18n
+import LerpSettingsBackend
 
 PageBase {
     id: page
@@ -18,8 +18,6 @@ PageBase {
             onClicked: optionsSheet.open()
         }
     ]
-
-    readonly property string infoScript: Paths.asset("battery-info.sh")
 
     readonly property bool upowerBattery: BatteryService.present
     property bool scriptPresent: false
@@ -38,6 +36,10 @@ PageBase {
     property int chargeLimit: -1
     property int chargeLimitDraft: 100
     property string chargeLimitPath: ""
+    property bool chargeThresholdSupported: false
+    property bool chargeThresholdEnabled: false
+    property bool chargeThresholdDraft: false
+    property int chargeEndThreshold: -1
     property string chargeLimitError: ""
 
     // 0 = Last 24 Hours, 1 = Last 10 Days
@@ -64,7 +66,7 @@ PageBase {
     property string profile: ""
     property string profileError: ""
     property string setError: ""
-    property string profileOutput: ""
+    property string _pendingProfile: ""
     property bool profileChecked: false
     readonly property bool profileAvailable: page.profile !== ""
     // Low Power Mode policy: 0 Never, 1 Always, 2 Only on Battery, 3 Only on Power Adapter
@@ -78,9 +80,8 @@ PageBase {
         if (!page.profileAvailable || p === page.profile) return;
         page.profileError = "";
         page.setError = "";
-        ppSet.wanted = p;
-        ppSet.command = ["powerprofilesctl", "set", p];
-        ppSet.running = true;
+        page._pendingProfile = p;
+        PowerBridge.setPowerProfile(p);
     }
 
     function applyLowPowerMode(idx) {
@@ -206,100 +207,115 @@ PageBase {
         }
     }
 
-    function parseBatteryInfo(text) {
-        var kv = Helpers.parseKeyValues(text, ["h"]);
-        if ("present" in kv) page.scriptPresent = kv.present === "1";
-        if ("ac" in kv) page.acOnline = kv.ac === "1";
-        if (kv.percent) page.scriptPct = Number(kv.percent) || 0;
-        if ("status" in kv) page.scriptStatus = kv.status;
-        if ("technology" in kv) page.technology = kv.technology;
-        if ("cycles" in kv) page.cycles = kv.cycles;
-        if (kv.health) page.healthPct = Number(kv.health);
-        if (kv.limit) {
-            page.chargeLimit = Number(kv.limit);
-            page.chargeLimitDraft = Math.max(80, Math.min(100, Number(kv.limit)));
+    function applyBatteryInfo(data) {
+        var info = data || ({});
+        page.scriptPresent = info.present === true;
+        page.acOnline = info.ac === true;
+        page.scriptPct = Number(info.percent) || 0;
+        page.scriptStatus = String(info.status || "");
+        page.technology = String(info.technology || "");
+        page.cycles = String(info.cycles || "");
+        page.healthPct = info.health !== undefined ? Number(info.health) : -1;
+        page.chargeThresholdSupported = info.chargeThresholdSupported === true;
+        page.chargeThresholdEnabled = info.chargeThresholdEnabled === true;
+        var endThr = info.chargeEndThreshold !== undefined ? Number(info.chargeEndThreshold) : -1;
+        page.chargeEndThreshold = (isFinite(endThr) && endThr >= 0) ? endThr : -1;
+        var lim = info.limit !== undefined ? Number(info.limit) : -1;
+        if (isFinite(lim) && lim >= 0) {
+            page.chargeLimit = lim;
+            page.chargeLimitDraft = Math.max(80, Math.min(100, lim));
+        } else {
+            page.chargeLimit = -1;
         }
-        if ("limitpath" in kv) {
-            page.chargeLimitPath = page.isValidChargeLimitPath(kv.limitpath) ? kv.limitpath : "";
-        }
+        page.chargeLimitPath = String(info.limitPath || "");
+        var rawHistory = info.history || [];
         var samples = [];
-        for (var i = 0; i < kv.h.length; i++) {
-            var parts = kv.h[i].split(" ");
-            if (parts.length >= 3) {
-                var ts = Number(parts[0]), p = Number(parts[1]), st = Number(parts[2]);
-                if (isFinite(ts) && isFinite(p)) samples.push({ ts: ts, pct: p, state: st });
-            }
+        for (var i = 0; i < rawHistory.length; i++) {
+            var h = rawHistory[i];
+            if (!h) continue;
+            var ts = Number(h.ts), p = Number(h.pct), st = Number(h.state);
+            if (isFinite(ts) && isFinite(p)) samples.push({ ts: ts, pct: p, state: st });
         }
         page.historySamples = samples;
         page.buildCharts(samples);
     }
 
-    Component.onCompleted: {
-        ppGet.running = true;
-        batInfo.running = true;
-        page.buildCharts([]);
+    function loadBatteryInfo() {
+        PowerBridge.refreshBattery();
     }
 
-    Process {
-        id: batInfo
-        command: ["sh", page.infoScript]
-        stdout: StdioCollector { onStreamFinished: page.parseBatteryInfo(text) }
-    }
-
-    Process {
-        id: limitSet
-        property int wanted: 100
-        command: []
-        stderr: StdioCollector { onStreamFinished: if (String(text || "").trim() !== "") page.chargeLimitError = String(text || "").trim() }
-        onExited: (code, status) => {
-            if (code === 0) {
-                page.chargeLimit = limitSet.wanted;
-                page.chargeLimitError = "";
-            } else if (page.chargeLimitError === "") {
-                page.chargeLimitError = I18n.tr("Charge limit could not be updated.");
-            }
-        }
-    }
-
-    Process {
-        id: ppGet
-        command: ["powerprofilesctl", "get"]
-        stdout: StdioCollector { onStreamFinished: page.profileOutput = String(text || "").trim() }
-        stderr: StdioCollector { onStreamFinished: if (page.setError === "") page.profileError = String(text || "").trim() }
-        onExited: (code, status) => {
-            var p = page.profileOutput;
-            var known = ["power-saver", "balanced", "performance"].indexOf(p) >= 0;
-            page.profile = code === 0 && known ? p : "";
-            page.profileChecked = true;
-            if (page.profile === "power-saver" && page.lowPowerMode === 0) page.lowPowerMode = 1;
-            if (page.profile === "") {
-                page.profileError = page.setError !== ""
-                    ? page.setError
-                    : (code !== 0
-                       ? I18n.tr("Power profiles are not available on this system.")
-                       : I18n.tr("The power profile could not be read."));
-            } else {
+    function applyPowerProfile(info) {
+        var st = info || ({});
+        var p = String(st.activeProfile || "").trim();
+        var known = ["power-saver", "balanced", "performance"].indexOf(p) >= 0;
+        page.profile = (st.available === true && known) ? p : "";
+        page.profileChecked = true;
+        if (page.profile === "power-saver" && page.lowPowerMode === 0) page.lowPowerMode = 1;
+        if (page.profile === "") {
+            var err = String(st.error || "").trim();
+            if (page.setError !== "")
                 page.profileError = page.setError;
-            }
+            else if (err === "The power profile could not be read.")
+                page.profileError = I18n.tr("The power profile could not be read.");
+            else if (err === "" || err === "Power profiles are not available on this system.")
+                page.profileError = I18n.tr("Power profiles are not available on this system.");
+            else
+                page.profileError = err;
+        } else {
+            page.profileError = page.setError;
         }
     }
 
-    Process {
-        id: ppSet
-        property string wanted: ""
-        command: []
-        stderr: StdioCollector { onStreamFinished: if (String(text || "").trim() !== "") page.setError = String(text || "").trim() }
-        onExited: (code, status) => {
-            if (code === 0) {
-                page.profile = ppSet.wanted;
-                page.profileError = "";
-                page.setError = "";
+    function refreshPowerProfile() {
+        PowerBridge.refreshPowerProfile();
+    }
+
+    Component.onCompleted: {
+        PowerBridge.subscribe();
+        page.refreshPowerProfile();
+        page.loadBatteryInfo();
+    }
+    Component.onDestruction: PowerBridge.cancelPending()
+
+    Connections {
+        target: PowerBridge
+        function onBatteryReady(info) {
+            page.applyBatteryInfo(info);
+        }
+        function onBatteryChanged() {
+            page.loadBatteryInfo();
+        }
+        function onPowerProfileReady(info) {
+            page.applyPowerProfile(info);
+        }
+        function onPowerProfileChanged() {
+            page.refreshPowerProfile();
+        }
+        function onOperationFinished(op, ok, error) {
+            if (op === "setPowerProfile") {
+                if (ok) {
+                    if (page._pendingProfile !== "") page.profile = page._pendingProfile;
+                    page._pendingProfile = "";
+                    page.profileError = "";
+                    page.setError = "";
+                    return;
+                }
+                page._pendingProfile = "";
+                var detail = String(error || "").trim();
+                page.setError = detail !== "" ? detail : I18n.tr("The power profile could not be changed.");
+                page.profileError = page.setError;
+                page.refreshPowerProfile();
                 return;
             }
-            if (page.setError === "")
-                page.setError = I18n.tr("The power profile could not be changed.");
-            page.profileError = page.setError;
-            ppGet.running = true;
+            if (op === "setChargeThreshold") {
+                if (ok) {
+                    page.chargeLimitError = "";
+                    page.loadBatteryInfo();
+                } else {
+                    var errDetail = String(error || "").trim();
+                    page.chargeLimitError = errDetail !== "" ? errDetail : I18n.tr("Charge limit could not be updated.");
+                }
+            }
         }
     }
 
@@ -345,6 +361,7 @@ PageBase {
         }
         Field {
             title: I18n.tr("Charging")
+            subtitle: page.chargeLimitError
             Row {
                 spacing: 8
                 Label {
@@ -360,6 +377,7 @@ PageBase {
                     anchors.verticalCenter: parent.verticalCenter
                     onClicked: {
                         page.chargeLimitDraft = page.chargeLimit >= 80 && page.chargeLimit <= 100 ? page.chargeLimit : 100;
+                        page.chargeThresholdDraft = page.chargeThresholdEnabled;
                         chargingSheet.open();
                     }
                 }
@@ -534,25 +552,28 @@ PageBase {
         }
     }
 
-    function isValidChargeLimitPath(p) {
-        return /^\/sys\/class\/power_supply\/[A-Za-z0-9._-]+\/charge_(?:control_end|stop)_threshold$/.test(String(p || ""));
-    }
-
     Sheet {
         id: chargingSheet
         primaryText: I18n.tr("Done")
         leftText: I18n.tr("Learn More\u2026")
         onLeftClicked: Qt.openUrlExternally("https://wiki.archlinux.org/title/Laptop#Battery_charge_thresholds")
         onAccepted: {
-            var limitVal = Math.round(Number(page.chargeLimitDraft));
-            if (page.isValidChargeLimitPath(page.chargeLimitPath)
-                    && isFinite(limitVal) && limitVal >= 50 && limitVal <= 100
-                    && limitVal !== page.chargeLimit) {
-                page.chargeLimitError = "";
-                limitSet.wanted = limitVal;
-                limitSet.command = ["pkexec", "sh", "-c", "printf '%s\\n' \"$1\" > \"$2\"", "_",
-                                    String(limitVal), page.chargeLimitPath];
-                limitSet.running = true;
+            if (page.chargeLimitPath !== "") {
+                var limitVal = Math.round(Number(page.chargeLimitDraft));
+                var currentLimit = page.chargeLimit >= 0 ? page.chargeLimit : 100;
+                if (isFinite(limitVal) && limitVal >= 50 && limitVal <= 100
+                        && limitVal !== currentLimit) {
+                    page.chargeLimitError = "";
+                    PowerBridge.setChargeThreshold(limitVal);
+                }
+            } else if (page.chargeThresholdSupported) {
+                if (page.chargeThresholdDraft !== page.chargeThresholdEnabled) {
+                    var target = page.chargeThresholdDraft
+                        ? (page.chargeEndThreshold > 0 ? page.chargeEndThreshold : 80)
+                        : 100;
+                    page.chargeLimitError = "";
+                    PowerBridge.setChargeThreshold(target);
+                }
             }
         }
 
@@ -573,7 +594,19 @@ PageBase {
                 }
             }
             Field {
-                visible: page.chargeLimitPath === ""
+                visible: page.chargeLimitPath === "" && page.chargeThresholdSupported
+                title: I18n.tr("Limit charging to ") + (page.chargeEndThreshold > 0 ? page.chargeEndThreshold : 80) + "%"
+                subtitle: page.chargeLimitError !== ""
+                          ? page.chargeLimitError
+                          : I18n.tr("Reduces battery wear by capping maximum charge via UPower.")
+                Toggle {
+                    label: I18n.tr("Limit charging to ") + (page.chargeEndThreshold > 0 ? page.chargeEndThreshold : 80) + "%"
+                    checked: page.chargeThresholdDraft
+                    onToggled: v => { page.chargeThresholdDraft = v; }
+                }
+            }
+            Field {
+                visible: page.chargeLimitPath === "" && !page.chargeThresholdSupported
                 title: I18n.tr("Charge Limit")
                 subtitle: I18n.tr("Hardware charge thresholds are not exposed by this battery's firmware.")
             }

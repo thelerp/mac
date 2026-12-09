@@ -119,8 +119,10 @@ PageBase {
             return;
         }
         page.loading = true;
-        if (typeof page._bridge.diskSummary === "function")
-            page.applyStorage(page._bridge.diskSummary(), true);
+        if (typeof page._bridge.refreshDiskSummary === "function")
+            page._bridge.refreshDiskSummary();
+        if (typeof page._bridge.refreshVolumes === "function")
+            page._bridge.refreshVolumes();
         if (typeof page._bridge.refreshBreakdown === "function")
             page._bridge.refreshBreakdown();
         else
@@ -128,10 +130,17 @@ PageBase {
     }
 
     Component.onCompleted: page.refresh()
+    Component.onDestruction: {
+        if (page._bridge && typeof page._bridge.cancelPending === "function")
+            page._bridge.cancelPending();
+    }
 
     Connections {
         target: page._bridge
         ignoreUnknownSignals: true
+        function onDiskSummaryReady(summary) {
+            page.applyStorage(summary, page.loading);
+        }
         function onBreakdownReady(data) {
             page.applyStorage(data, false);
         }
