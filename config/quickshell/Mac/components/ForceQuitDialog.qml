@@ -12,19 +12,23 @@ Scope {
 
     readonly property bool isAlert: ForceQuitService.mode === "alert"
 
+    function syncSelectedPid() {
+        var list = ForceQuitService.apps;
+        if (!Array.isArray(list) || list.length === 0) {
+            root.selectedPid = 0;
+            return;
+        }
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].pid === root.selectedPid) return;
+        }
+        root.selectedPid = list[0].pid;
+    }
+
+    Component.onCompleted: syncSelectedPid()
+
     Connections {
         target: ForceQuitService
-        function onAppsChanged() {
-            var list = ForceQuitService.apps;
-            if (!Array.isArray(list) || list.length === 0) {
-                root.selectedPid = 0;
-                return;
-            }
-            for (var i = 0; i < list.length; i++) {
-                if (list[i].pid === root.selectedPid) return;
-            }
-            root.selectedPid = list[0].pid;
-        }
+        function onAppsChanged() { root.syncSelectedPid(); }
     }
 
     SystemModal {

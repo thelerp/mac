@@ -7,10 +7,15 @@ Canvas {
     property color color: "white"
     width: 16; height: 16
     antialiasing: true
-    onKindChanged: requestPaint()
-    onColorChanged: requestPaint()
-    onWidthChanged: requestPaint()
-    onHeightChanged: requestPaint()
+    function paintIfVisible() {
+        if (visible && width > 0 && height > 0)
+            requestPaint();
+    }
+    onKindChanged: paintIfVisible()
+    onColorChanged: paintIfVisible()
+    onWidthChanged: paintIfVisible()
+    onHeightChanged: paintIfVisible()
+    onVisibleChanged: paintIfVisible()
 
     onPaint: {
         var ctx = getContext("2d");

@@ -28,6 +28,7 @@ DockGlassPanel {
 
     function measureMenu() {
         var w = 0;
+        if (!menuModel) { menuTextW = 0; return; }
         for (var i = 0; i < menuModel.length; i++) {
             var e = menuModel[i];
             if (e.kind === "sep") continue;
@@ -53,6 +54,10 @@ DockGlassPanel {
     }
     onMenuModelChanged: {
         armed = "";
+        measureMenu();
+        updateMenuTail();
+    }
+    Component.onCompleted: {
         measureMenu();
         updateMenuTail();
     }

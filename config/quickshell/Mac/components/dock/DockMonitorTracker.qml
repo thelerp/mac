@@ -204,11 +204,22 @@ Scope {
         return wins.length > 0 ? wins[0] : null;
     }
 
+    readonly property var _layoutEvents: ({
+        openwindow: true, closewindow: true, movewindow: true, movewindowv2: true,
+        workspace: true, workspacev2: true, focusedmon: true, focusedmonv2: true,
+        activespecial: true, activespecialv2: true, moveworkspace: true, moveworkspacev2: true,
+        fullscreen: true, changefloatingmode: true, minimize: true, minimized: true,
+        showdesktop: true, pin: true, windowgeom: true,
+        monitoradded: true, monitoraddedv2: true, monitorremoved: true, monitorremovedv2: true,
+        configreloaded: true
+    })
+
     Connections {
         target: Hyprland
         function onRawEvent(event) {
+            if (!event || tracker._layoutEvents[event.name] !== true) return;
             busyDebounce.restart();
-            if (event && event.name !== "windowgeom" && tracker.host) tracker.host.scheduleWindowTick();
+            if (event.name !== "windowgeom" && tracker.host) tracker.host.scheduleWindowTick();
         }
     }
 

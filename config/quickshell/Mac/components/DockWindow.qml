@@ -1,6 +1,7 @@
 import QtQuick
 import UI
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Wayland
 import LerpCore
 import "."
@@ -219,16 +220,57 @@ PanelWindow {
     IdleInhibitor { window: win; enabled: DesktopToolsService.keepAwake }
 
     // Click-through full-screen overlay so torn-off icons/windows can travel above the Dock strip.
-    DockTearWindow {
+    DeferredLoader {
         id: tearWin
-        host: win.host
-        mon: win.mon
-        dockWinHeight: win.height
-        iconSize: win.dIconSize
-        activeTop: ui.activeTop
-        onTearEnded: {
-            ui.justDragged = true;
-            Qt.callLater(function () { ui.justDragged = false; });
+        property bool tearRequested: false
+        property var _pendingTear: null
+        readonly property bool tearing: item ? item.tearing : false
+        readonly property var tearItem: item ? item.tearItem : null
+
+        wantOpen: tearRequested || (item !== null && item.visible)
+        unloadMs: 600
+
+        function beginTear(it, src, homeX, homeY, startX, startY) {
+            _pendingTear = { item: it, src: src, homeX: homeX, homeY: homeY, startX: startX, startY: startY };
+            tearRequested = true;
+            if (item && _pendingTear) {
+                var p = _pendingTear;
+                _pendingTear = null;
+                item.beginTear(p.item, p.src, p.homeX, p.homeY, p.startX, p.startY);
+            }
+        }
+        function updatePosition(x, y) {
+            if (item) item.updatePosition(x, y);
+        }
+        function abortTear() {
+            _pendingTear = null;
+            tearRequested = false;
+            if (item) item.abortTear();
+        }
+        function endTear() {
+            _pendingTear = null;
+            tearRequested = false;
+            if (item) item.endTear();
+        }
+
+        DockTearWindow {
+            host: win.host
+            mon: win.mon
+            dockWinHeight: win.height
+            iconSize: win.dIconSize
+            activeTop: ui.activeTop
+            Component.onCompleted: {
+                if (tearWin._pendingTear) {
+                    var p = tearWin._pendingTear;
+                    tearWin._pendingTear = null;
+                    beginTear(p.item, p.src, p.homeX, p.homeY, p.startX, p.startY);
+                }
+            }
+            onTearEnded: {
+                tearWin.tearRequested = false;
+                ui.justDragged = true;
+                Qt.callLater(function () { ui.justDragged = false; });
+            }
         }
     }
 
@@ -274,7 +316,7 @@ PanelWindow {
         property real stackCx: 0
         readonly property bool wantsHide: win.dHideMode === "always"
             || (win.dHideMode === "smart" && host.busyMonitors[win.mon.name] === true)
-        onWantsHideChanged: if (wantsHide && !hh.hovered && !dragging && !menuOpen && !fileDrag && !dragHover) revealed = false
+        onWantsHideChanged: if (wantsHide && !hh.hovered && !dragging && !menuOpen && ui.stackItem === null && !fileDrag && !dragHover) revealed = false
 
         DockDragController {
             id: dragCtrl
@@ -336,7 +378,7 @@ PanelWindow {
             return ok;
         }
 
-        readonly property bool tucked: wantsHide && !revealed && !menuOpen && !dragging && !tearing && !fileDrag && !dragHover
+        readonly property bool tucked: wantsHide && !revealed && !menuOpen && ui.stackItem === null && !dragging && !tearing && !fileDrag && !dragHover
         readonly property real refLeft: (width - win.localTotalW0 - win.dDockPluginsRoom) / 2
         readonly property real activeTop: height - win.dMargin - win.dBgHeight
                                           - win.dIconSize * (win.dEffMag - 1) - 12
@@ -370,7 +412,7 @@ PanelWindow {
 
         Item {
             id: maskItem
-            readonly property bool fullInput: ui.menuOpen || ui.stackItem !== null || folderStack.visible
+            readonly property bool fullInput: ui.menuOpen || ui.stackItem !== null
             readonly property real dockRestY: ui.height - win.dMargin - win.dBgHeight
             readonly property real restDockW: win.localTotalW0 + host.hPad * 2 + win.dDockPluginsRoom + win.pinGap
             // Keep one fixed hover mask width so the input region and SDF buffer stay stable mid-sweep.
@@ -509,6 +551,24 @@ PanelWindow {
         Connections {
             target: win.host
             function onStackRequest(path) {
+                if (!win.visible) return;
+                if (host.monitor === "" && Quickshell.screens.length > 1) {
+                    var fm = Hyprland.focusedMonitor;
+                    var targetName = "";
+                    if (fm && fm.name) {
+                        for (var si = 0; si < Quickshell.screens.length; si++) {
+                            if (Quickshell.screens[si] && Quickshell.screens[si].name === fm.name) {
+                                targetName = fm.name;
+                                break;
+                            }
+                        }
+                    }
+                    if (!targetName) {
+                        var ps = DisplayService.primaryScreen();
+                        targetName = ps ? ps.name : (Quickshell.screens[0] ? Quickshell.screens[0].name : "");
+                    }
+                    if (targetName && win.screenInfo && win.screenInfo.name !== targetName) return;
+                }
                 var it = null;
                 for (var i = 0; i < host.dockAppTail.length; i++) {
                     var m = host.dockAppTail[i];
@@ -521,23 +581,53 @@ PanelWindow {
             }
         }
 
-        DockFolderStack {
-            id: folderStack
-            host: win.host
-            metrics: win.metrics
-            panel: ui
-            hover: hh
-            files: host.stackFiles
-            cx: ui.stackCx
-            shown: ui.stackItem !== null
-            onClose: ui.stackItem = null
+        DeferredLoader {
+            id: folderStackWin
+            wantOpen: ui.stackItem !== null
+            unloadMs: 550
+
+            PanelWindow {
+                id: stackOverlay
+                screen: win.screenInfo
+                anchors { left: true; right: true; top: true; bottom: true }
+                color: "transparent"
+                exclusionMode: ExclusionMode.Ignore
+                visible: ui.stackItem !== null || folderStack.visible
+                WlrLayershell.namespace: "lerp-dock"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: folderStack.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+                mask: Region { item: ui.stackItem !== null ? folderStack : null }
+
+                DockFolderStack {
+                    id: folderStack
+                    host: win.host
+                    metrics: win.metrics
+                    iconSize: win.dIconSize
+                    bgHeight: win.dBgHeight
+                    panel: stackOverlay
+                    hover: hh
+                    files: win.host.stackFiles
+                    cx: ui.stackCx
+                    shown: ui.stackItem !== null
+                    focus: folderStack.open
+                    Keys.onEscapePressed: folderStack.close()
+                    onClose: ui.stackItem = null
+                }
+            }
         }
 
-        DockMenuOverlay {
+        DeferredLoader {
             id: menuWin
-            dockWindow: win
-            dockUi: ui
-            host: win.host
+            wantOpen: ui.menuOpen
+            readonly property real menuY: item ? item.menuY : 0
+            readonly property real menuTailX: item ? item.menuTailX : -1
+            function updateMenuTail() { if (item) item.updateMenuTail(); }
+
+            DockMenuOverlay {
+                dockWindow: win
+                dockUi: ui
+                host: win.host
+            }
         }
     }
 }

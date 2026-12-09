@@ -114,7 +114,7 @@ PanelWindow {
                 sourceSize.width: ovWin.wallDecodeW
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
-                cache: true
+                cache: false
                 smooth: true
                 opacity: status === Image.Ready ? 1.0 : 0.0
                 Behavior on opacity {
@@ -381,6 +381,7 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 28; height: 28
                         source: OverviewService.iconFor({ appId: OverviewService.exposeAppId, icon: OverviewService.exposeAppIcon })
+                        sourceSize: Qt.size(56, 56)
                         smooth: true
                         mipmap: true
                     }
@@ -511,6 +512,7 @@ PanelWindow {
                                 width: 56; height: 56
                                 visible: winItem.modelData.minimized
                                 source: OverviewService.iconFor(winItem.modelData)
+                                sourceSize: Qt.size(112, 112)
                                 smooth: true
                                 mipmap: true
                             }
@@ -552,6 +554,7 @@ PanelWindow {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 16; height: 16
                                     source: OverviewService.iconFor(winItem.modelData)
+                                    sourceSize: Qt.size(32, 32)
                                     smooth: true
                                     mipmap: true
                                 }

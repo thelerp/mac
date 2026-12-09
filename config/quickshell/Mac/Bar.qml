@@ -443,7 +443,7 @@ Scope {
     readonly property var popPalette: barPalettes.pop
     readonly property var controlCenterPalette: barPalettes.cc
 
-    SystemClock { id: clock; precision: root.showSeconds ? SystemClock.Seconds : SystemClock.Minutes }
+    SystemClock { id: clock; precision: SystemClock.Minutes }
     readonly property date currentDate: clock.date
 
     function lookup(appId) { return AppHelpers.lookup(appId); }
@@ -730,7 +730,6 @@ Scope {
     function pasteSoon() { ClipboardService.pasteSoon(); }
 
     onSettingsReadyChanged: {
-        ClipboardService.ensure();
         if (settingsReady) {
             if (barStyle !== "off") barGlass.startGlass();
             Qt.callLater(root.notifAttachService);
@@ -906,11 +905,14 @@ Scope {
                 }
             }
 
-            DismissWindow {
-                screenInfo: perScreen.modelData
-                panel: barWin.panelRef
-                layerNamespace: "lerp-bar-dismiss"
+            LazyLoader {
                 active: barWin.panelRef.pop !== "" && barWin.panelRef.pop !== "spot"
+                DismissWindow {
+                    screenInfo: perScreen.modelData
+                    panel: barWin.panelRef
+                    layerNamespace: "lerp-bar-dismiss"
+                    active: true
+                }
             }
 
             BarWindow {
@@ -939,12 +941,15 @@ Scope {
                 panel: barWin.panelRef
             }
 
-            DismissWindow {
-                screenInfo: perScreen.modelData
-                layerNamespace: "lerp-switcher-dismiss"
-                ignoreExclusion: true
+            LazyLoader {
                 active: Boolean(root.swOpen && barWin.panelRef.toastScreen)
-                onDismissed: root.swCancel()
+                DismissWindow {
+                    screenInfo: perScreen.modelData
+                    layerNamespace: "lerp-switcher-dismiss"
+                    ignoreExclusion: true
+                    active: true
+                    onDismissed: root.swCancel()
+                }
             }
 
             DeferredLoader {
@@ -967,12 +972,15 @@ Scope {
                 }
             }
 
-            DismissWindow {
-                screenInfo: perScreen.modelData
-                layerNamespace: "lerp-wallpaper-dismiss"
-                ignoreExclusion: true
+            LazyLoader {
                 active: Boolean(root.wpOpen && barWin.panelRef.toastScreen)
-                onDismissed: WallpaperService.wpOpen = false
+                DismissWindow {
+                    screenInfo: perScreen.modelData
+                    layerNamespace: "lerp-wallpaper-dismiss"
+                    ignoreExclusion: true
+                    active: true
+                    onDismissed: WallpaperService.wpOpen = false
+                }
             }
 
             DeferredLoader {
@@ -1003,12 +1011,15 @@ Scope {
                 }
             }
 
-            DismissWindow {
-                screenInfo: perScreen.modelData
-                panel: barWin.panelRef
-                layerNamespace: "lerp-spotlight-dismiss"
-                ignoreExclusion: true
+            LazyLoader {
                 active: root.spotlightEnabled && barWin.panelRef.pop === "spot"
+                DismissWindow {
+                    screenInfo: perScreen.modelData
+                    panel: barWin.panelRef
+                    layerNamespace: "lerp-spotlight-dismiss"
+                    ignoreExclusion: true
+                    active: true
+                }
             }
 
             readonly property var spotWin: spotWinLoader.item

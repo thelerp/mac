@@ -53,8 +53,10 @@ Item {
         anchors.fill: parent
         anchors.margins: 6
         source: ghost.en && ghost.en.thumb ? ghost.en.thumb : ""
+        sourceSize: Qt.size(256, 256)
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
+        cache: false
     }
 
     Text {

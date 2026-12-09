@@ -294,7 +294,7 @@ PanelWindow {
                                 Image {
                                     anchors.fill: parent
                                     source: Paths.fileUrl(modelData.video ? modelData.thumb : modelData.path)
-                                    sourceSize.width: 420; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: true
+                                    sourceSize.width: 420; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false
                                 }
 
                                 Loader {

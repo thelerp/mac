@@ -90,8 +90,11 @@ Scope {
         function close(): void { root.finish(false); }
     }
 
-    SystemModal {
-        open: root.open
+    DeferredLoader {
+        wantOpen: root.open
+
+        SystemModal {
+            open: root.open
         modalWidth: 440
         modalMaxHeight: 480
         contentHeight: mainCol.implicitHeight
@@ -279,5 +282,6 @@ Scope {
                 }
             }
         }
+    }
     }
 }

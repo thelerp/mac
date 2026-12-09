@@ -69,7 +69,9 @@ DesktopSheet {
         id: probe
         visible: false
         asynchronous: true
-        source: previewSheet.item && previewSheet.item.kind === "Image" ? Paths.fileUrl(previewSheet.item.path) : ""
+        cache: false
+        source: (previewSheet.open || previewSheet.pending) && previewSheet.item && previewSheet.item.kind === "Image"
+            ? Paths.fileUrl(previewSheet.item.path) : ""
     }
 
     Item {

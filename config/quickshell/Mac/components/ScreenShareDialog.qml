@@ -138,9 +138,12 @@ Scope {
         function close(): void { root.finish(false); }
     }
 
-    SystemModal {
-        id: modal
-        open: root.open
+    DeferredLoader {
+        wantOpen: root.open
+
+        SystemModal {
+            id: modal
+            open: root.open
         modalWidth: 500
         modalMaxHeight: 540
         contentHeight: mainCol.implicitHeight
@@ -240,7 +243,7 @@ Scope {
 
                                     Image {
                                         anchors.fill: parent
-                                        source: WallpaperService.wallPath ? Paths.fileUrl(WallpaperService.wallPath) : ""
+                                        source: WallpaperService.wallpaperPath ? Paths.fileUrl(WallpaperService.wallpaperPath) : ""
                                         sourceSize.width: 420
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
@@ -471,5 +474,6 @@ Scope {
                 }
             }
         }
+    }
     }
 }

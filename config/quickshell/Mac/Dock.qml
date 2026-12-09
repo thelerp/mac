@@ -124,7 +124,7 @@ Scope {
     readonly property int bgHeight: iconSize + topPad + bottomPad
     readonly property int sepWidth: 9
     readonly property real magRadius: (iconSize + spacing) * 2.6
-    readonly property int menuRoom: 300
+    readonly property int menuRoom: 0
     readonly property int windowHeight: Math.ceil((margin + bgHeight + iconSize * (effMag - 1) + 72 + menuRoom) / 4) * 4
     readonly property string configDir: Paths.config("lerp/dock")
 

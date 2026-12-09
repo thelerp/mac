@@ -10,9 +10,14 @@ Item {
     required property var hover
     property var metrics: null
     readonly property var met: metrics || host
+    property int iconSize: -1
+    property int bgHeight: -1
+    readonly property int effIconSize: iconSize > 0 ? iconSize : met.iconSize
+    readonly property int effBgHeight: bgHeight > 0 ? bgHeight : met.bgHeight
     property var files: []
     property real cx: 0
     property bool shown: false
+    readonly property bool open: shown
 
     signal close()
 
@@ -21,7 +26,7 @@ Item {
     property bool everHovered: false
 
     readonly property int count: files ? files.length : 0
-    readonly property real baseY: panel.height - met.margin - met.bgHeight - met.iconSize * (met.effMag - 1) * 0.4 - 6
+    readonly property real baseY: panel.height - met.margin - effBgHeight - effIconSize * (met.effMag - 1) * 0.4 - 6
     readonly property int lean: cx > panel.width - 260 ? -1 : 1
     readonly property real step: Math.max(48, Math.min(56, (baseY - 40) / (count + 0.6)))
     readonly property bool dockHovered: Boolean(hover && (hover.hovered === true || hover.containsMouse === true))
@@ -33,6 +38,7 @@ Item {
 
     Component.onCompleted: {
         if (shown) {
+            forceActiveFocus();
             fanAnim.from = 0;
             fanAnim.to = 1;
             fanAnim.start();
@@ -43,6 +49,7 @@ Item {
         if (shown) {
             everHovered = false;
             hoveredIdx = -1;
+            forceActiveFocus();
         }
         fanAnim.stop();
         fanAnim.from = t;

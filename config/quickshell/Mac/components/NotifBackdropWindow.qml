@@ -123,7 +123,8 @@ PanelWindow {
                     source: Paths.fileUrl(win.wallPath)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
-                    sourceSize.width: liveScene.width
+                    cache: false
+                    sourceSize.width: Math.min(liveScene.width, 960)
                     smooth: true
                 }
 

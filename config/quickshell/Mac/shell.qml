@@ -113,13 +113,13 @@ ShellRoot {
     PolkitApp { id: polkitAgent; hub: sharedHub }
     GlobalShortcutsDialog { id: globalShortcutsDialog }
     ScreenShareDialog { id: screenShareDialog }
-    LazyLoader {
-        active: ForceQuitService.open
+    DeferredLoader {
+        wantOpen: ForceQuitService.open
         ForceQuitDialog {}
     }
     AppChooserDialog { id: appChooserDialog }
-    LazyLoader {
-        active: StorageService.open
+    DeferredLoader {
+        wantOpen: StorageService.open
         VolumeUnlockDialog {}
     }
 
