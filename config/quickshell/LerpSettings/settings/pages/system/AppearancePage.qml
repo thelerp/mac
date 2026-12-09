@@ -325,6 +325,7 @@ PageBase {
 
         Field {
             title: I18n.tr("Text highlight colour")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("appearance", "highlightColor"))
             Row {
                 spacing: 6
                 Rectangle {
@@ -397,6 +398,7 @@ PageBase {
         Field {
             title: I18n.tr("Window buttons")
             subtitle: I18n.tr("Glossy traffic lights or plain flat discs.")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("appearance", "trafficLights"))
             SPopUp {
                 model: [I18n.tr("Liquid"), I18n.tr("Flat")]
                 current: page.appearanceData.trafficLights === "flat" ? 1 : 0
@@ -406,6 +408,7 @@ PageBase {
         Field {
             title: I18n.tr("Font")
             subtitle: I18n.tr("Used for labels and menus")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "fontFamily"))
             SPopUp {
                 id: fontPop
                 model: ["Inter", "Open Runde", "Noto Sans", "System"]
@@ -423,6 +426,7 @@ PageBase {
         Field {
             title: I18n.tr("High contrast")
             subtitle: I18n.tr("Near-black or near-white surfaces, stronger borders and text. Accent colours stay.")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "highContrast"))
             Toggle {
                 checked: page.ctx && page.ctx.settings ? page.ctx.settings.bar.highContrast === true : false
                 onToggled: v => { if (page.ctx) page.ctx.setBar("highContrast", v); }
@@ -431,6 +435,7 @@ PageBase {
         Field {
             title: I18n.tr("Reduce transparency")
             subtitle: I18n.tr("Replace Liquid Glass refraction with a flatter, easier-to-read frost surface.")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("glass", "reduceTransparency"))
             Toggle {
                 checked: page.reduceTransparencyOn
                 onToggled: v => { if (page.settings) page.settings.set("glass", "reduceTransparency", v); }
@@ -439,6 +444,7 @@ PageBase {
         Field {
             title: I18n.tr("Automatic contrast")
             subtitle: I18n.tr("Adapt menu bar, popovers and Spotlight text to the wallpaper behind them.")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "autoContrast"))
             Toggle {
                 checked: page.ctx && page.ctx.settings && page.ctx.settings.bar ? page.ctx.settings.bar.autoContrast !== false : true
                 onToggled: v => { if (page.ctx) page.ctx.setBar("autoContrast", v); }
@@ -498,6 +504,7 @@ PageBase {
             Field {
                 title: I18n.tr("Blur")
                 subtitle: I18n.tr("Blur the desktop and windows behind the menu bar, Dock, widgets, menus, Spotlight, Control Centre and Settings.")
+                locked: Boolean(page.ctx && page.ctx.isLocked && (page.ctx.isLocked("glass", "enabled") || page.ctx.isLocked("glass", "blurEnabled")))
                 Toggle {
                     checked: page.blurOn
                     onToggled: v => {
@@ -510,6 +517,7 @@ PageBase {
             Field {
                 title: I18n.tr("Blur type")
                 subtitle: I18n.tr("Liquid Glass catches the light and refracts; Frost is a flat blur.")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("glass", "style"))
                 opacity: page.blurOn ? 1 : 0.45
                 SPopUp {
                     enabled: page.blurOn
@@ -521,6 +529,7 @@ PageBase {
             Field {
                 title: I18n.tr("Frost")
                 subtitle: I18n.tr("How far the backdrop is blurred.")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("glass", "blur"))
                 opacity: page.blurOn ? 1 : 0.45
                 Slider {
                     width: 200
@@ -534,6 +543,7 @@ PageBase {
             Field {
                 title: I18n.tr("Tint")
                 subtitle: I18n.tr("How much the glass is filled with black in dark mode, or white in light mode.")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("glass", "opacity"))
                 opacity: page.blurOn ? 1 : 0.45
                 Slider {
                     width: 200
@@ -548,6 +558,7 @@ PageBase {
                 visible: page.glassLiquid
                 title: I18n.tr("Refraction")
                 subtitle: I18n.tr("How strongly the edges of Liquid Glass bend what is behind them.")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("glass", "liquid"))
                 opacity: page.blurOn ? 1 : 0.45
                 Slider {
                     width: 200
@@ -562,6 +573,7 @@ PageBase {
                 visible: page.glassLiquid
                 title: I18n.tr("Edge highlight")
                 subtitle: I18n.tr("The light that catches the rim of Liquid Glass.")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("glass", "rim"))
                 opacity: page.blurOn ? 1 : 0.45
                 Slider {
                     width: 200
@@ -575,6 +587,7 @@ PageBase {
             Field {
                 title: I18n.tr("Window blur")
                 subtitle: I18n.tr("Blur behind app windows such as Settings, file pickers and app menus.")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("glass", "windowBlur"))
                 Slider {
                     width: 200
                     from: 0; to: 80; stepSize: 1

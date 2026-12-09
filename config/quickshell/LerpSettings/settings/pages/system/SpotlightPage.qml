@@ -60,6 +60,8 @@ PageBase {
             description: I18n.tr("Spotlight helps you quickly find apps, files, calculations, open windows and actions on your computer.")
             Toggle {
                 large: true
+                enabled: !(page.ctx && page.ctx.isLocked && page.ctx.isLocked("spotlight", "spotlightEnabled"))
+                opacity: enabled ? 1 : 0.55
                 checked: page.spotOn
                 onToggled: v => { if (page.ctx) page.ctx.setSpotlight("spotlightEnabled", v); }
             }
@@ -71,6 +73,7 @@ PageBase {
             title: I18n.tr("Show Spotlight in Menu Bar")
             subtitle: I18n.tr("Display the search icon in the menu bar for quick access.")
             opacity: page.spotOn ? 1 : 0.45
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "showSearch"))
             Toggle {
                 enabled: page.spotOn
                 checked: page.bar ? page.bar.showSearch !== false : true
@@ -98,6 +101,7 @@ PageBase {
         }
         Field {
             title: I18n.tr("Apps")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("spotlight", "spotlightApps"))
             Toggle {
                 enabled: page.spotOn
                 checked: page.bar ? page.bar.spotlightApps !== false : true
@@ -106,6 +110,7 @@ PageBase {
         }
         Field {
             title: I18n.tr("Files & Folders")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("spotlight", "spotlightFiles"))
             Row {
                 spacing: 8
                 InfoButton {
@@ -123,6 +128,7 @@ PageBase {
         }
         Field {
             title: I18n.tr("Calculator & Conversions")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("spotlight", "spotlightCalc"))
             Toggle {
                 enabled: page.spotOn
                 checked: page.bar ? page.bar.spotlightCalc !== false : true
@@ -131,6 +137,7 @@ PageBase {
         }
         Field {
             title: I18n.tr("Actions")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("spotlight", "spotlightActions"))
             Toggle {
                 enabled: page.spotOn
                 checked: page.bar ? page.bar.spotlightActions !== false : true
@@ -139,6 +146,7 @@ PageBase {
         }
         Field {
             title: I18n.tr("Open Windows")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("spotlight", "spotlightWindows"))
             Toggle {
                 enabled: page.spotOn
                 checked: page.bar ? page.bar.spotlightWindows !== false : true
@@ -147,6 +155,7 @@ PageBase {
         }
         Field {
             title: I18n.tr("Web Search")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("spotlight", "spotlightWeb"))
             Toggle {
                 enabled: page.spotOn
                 checked: page.bar ? page.bar.spotlightWeb !== false : true
@@ -159,6 +168,7 @@ PageBase {
         Field {
             title: I18n.tr("Results from Clipboard")
             subtitle: I18n.tr("Allow Spotlight to search and display items you've copied to your clipboard. Personal and sensitive information may appear in search results.")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("spotlight", "clipHistory"))
             Toggle {
                 checked: page.clipOn
                 onToggled: v => { if (page.ctx) page.ctx.setSpotlight("clipHistory", v); }
@@ -168,6 +178,7 @@ PageBase {
             title: I18n.tr("Auto-paste selected item")
             subtitle: I18n.tr("Paste into the active window when choosing an item from clipboard history.")
             opacity: page.clipOn ? 1 : 0.45
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("spotlight", "clipAutoPaste"))
             Toggle {
                 enabled: page.clipOn
                 checked: page.bar ? page.bar.clipAutoPaste !== false : true

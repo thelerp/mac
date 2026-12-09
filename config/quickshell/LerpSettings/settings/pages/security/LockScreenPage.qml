@@ -83,6 +83,7 @@ PageBase {
     Card {
         Field {
             title: I18n.tr("Turn display off when inactive")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("power", "idleBlankMinutes"))
             SPopUp {
                 model: page.idleBlankLabels
                 current: Math.max(0, page.idleLockChoices.indexOf(page.idleMinutes("idleBlankMinutes", 20)))
@@ -91,6 +92,7 @@ PageBase {
         }
         Field {
             title: I18n.tr("Require password after display is turned off")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("power", "idleLockMinutes"))
             SPopUp {
                 model: page.idleLockLabels
                 current: Math.max(0, page.idleLockChoices.indexOf(page.idleMinutes("idleLockMinutes", 10)))
@@ -100,6 +102,7 @@ PageBase {
         Field {
             title: I18n.tr("Suspend when inactive")
             subtitle: I18n.tr("Locks before the machine suspends")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("power", "idleSuspendMinutes"))
             SPopUp {
                 model: page.idleSuspendLabels
                 current: Math.max(0, page.idleSuspendChoices.indexOf(page.idleMinutes("idleSuspendMinutes", 0)))
@@ -189,6 +192,7 @@ PageBase {
 
         Field {
             title: I18n.tr("Font")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("power", "lockClockFont"))
             SPopUp {
                 model: page.fontLabels
                 current: Math.max(0, page.fontIds.indexOf(page.clockFontId))
@@ -201,6 +205,7 @@ PageBase {
         }
         Field {
             title: I18n.tr("Weight")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("power", "lockClockWeight"))
             Slider {
                 width: 200; from: 100; to: 1000; stepSize: 10
                 leftLabel: I18n.tr("Thin"); rightLabel: I18n.tr("Heavy")
@@ -214,6 +219,7 @@ PageBase {
         }
         Field {
             title: I18n.tr("Style")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("power", "lockClockMaterial"))
             Segmented {
                 model: [I18n.tr("Solid"), I18n.tr("Glass")]; segWidth: 80
                 current: page.clockIsGlass ? 1 : 0
@@ -226,6 +232,7 @@ PageBase {
         }
         Field {
             title: I18n.tr("Colour")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("power", "lockClockTint"))
             ColorSwatches {
                 colors: ["#FFFFFF", "#FFE7C2", "#FFC2D6", "#D9C8FF", "#BFE3FF", "#C6F2D6", "#FFF3A8"]
                 current: String(page.clockTint)
@@ -235,6 +242,7 @@ PageBase {
         }
         Field {
             title: I18n.tr("Date")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("power", "lockClockDate"))
             SPopUp {
                 model: ["Friday, October 16", "Fri Oct 16"]
                 current: page.clockShortDate ? 1 : 0

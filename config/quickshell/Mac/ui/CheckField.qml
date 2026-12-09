@@ -7,6 +7,7 @@ Item {
     property bool checkable: true
     property bool checked: false
     property bool checkEnabled: true
+    property bool locked: false
     property string wg: ""
     property string kind: ""
     property color c1: Theme.glyph.c1
@@ -28,7 +29,7 @@ Item {
     Checkbox {
         id: cb
         visible: r.checkable
-        enabled: r.checkEnabled
+        enabled: r.checkEnabled && !r.locked
         x: Theme.control.inset
         anchors.verticalCenter: parent.verticalCenter
         checked: r.checked
@@ -54,6 +55,7 @@ Item {
         showDivider: r.showDivider
         title: r.title
         subtitle: r.subtitle
+        locked: r.locked
         textX: badge.visible ? r.textX : r.iconX
         slotGap: 14
     }

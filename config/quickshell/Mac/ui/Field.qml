@@ -11,6 +11,7 @@ Item {
     property bool chevron: false
     property bool clickable: chevron
     property bool emphasized: false
+    property bool locked: false
     property color titleColor: Theme.colors.text
     default property alias control: chrome.control
     property alias leading: lead.data
@@ -21,13 +22,13 @@ Item {
     height: Math.max(r.chevron && r.hasLeading ? Theme.control.navRowHeight : Theme.control.row,
                      chrome.textHeight + 22, chrome.slotHeight + 16)
 
-    activeFocusOnTab: r.clickable
+    activeFocusOnTab: r.clickable && !r.locked
     Accessible.role: r.clickable ? Accessible.Button : Accessible.Grouping
     Accessible.name: r.title
     Accessible.description: r.subtitle
-    Accessible.onPressAction: if (r.clickable) r.clicked()
-    Keys.onReturnPressed: if (r.clickable) r.clicked()
-    Keys.onSpacePressed: if (r.clickable) r.clicked()
+    Accessible.onPressAction: if (r.clickable && !r.locked) r.clicked()
+    Keys.onReturnPressed: if (r.clickable && !r.locked) r.clicked()
+    Keys.onSpacePressed: if (r.clickable && !r.locked) r.clicked()
 
     Rectangle {
         anchors.fill: parent
@@ -47,8 +48,8 @@ Item {
     MouseArea {
         id: rowMa
         anchors.fill: parent
-        enabled: r.clickable
-        cursorShape: r.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
+        enabled: r.clickable && !r.locked
+        cursorShape: r.clickable && !r.locked ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: r.clicked()
     }
     Image {
@@ -76,6 +77,7 @@ Item {
         title: r.title
         subtitle: r.subtitle
         emphasized: r.emphasized
+        locked: r.locked
         titleColor: r.titleColor
         textX: r.textX
         styledSubtitle: true

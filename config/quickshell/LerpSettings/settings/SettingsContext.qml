@@ -22,6 +22,7 @@ QtObject {
     }
 
     readonly property var settings: ctx.store
+    readonly property var locked: ctx.store && ctx.store.locked ? ctx.store.locked : ({})
     readonly property var defaultCcControls: Helpers.defaultCcControls
 
     readonly property string configDir: ctx.store ? ctx.store.configHome + "/lerp" : ""
@@ -187,6 +188,12 @@ QtObject {
 
     function bumpFace() {
         faceVersion++;
+    }
+
+    function isLocked(section, key) {
+        if (!ctx.locked)
+            return false;
+        return !!(ctx.store && typeof ctx.store.isLocked === "function" && ctx.store.isLocked(section, key));
     }
 
     function setBar(key, value) {

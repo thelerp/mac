@@ -187,6 +187,7 @@ PageBase {
     Card {
         Field {
             title: I18n.tr("Show menu bar")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "barEnabled"))
             Toggle {
                 checked: page.barOn
                 onToggled: v => { if (ctx.bar) ctx.setBar("barEnabled", v); }
@@ -196,6 +197,7 @@ PageBase {
             enabled: page.barOn
             opacity: page.barOn ? 1.0 : 0.45
             title: I18n.tr("Menu bar size")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "barHeight"))
             Row {
                 spacing: 10
                 Label {
@@ -226,6 +228,7 @@ PageBase {
             opacity: page.barOn ? 1.0 : 0.45
             title: I18n.tr("Menu bar background")
             subtitle: I18n.tr("Transparent adapts to your wallpaper; Solid matches the active appearance")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "barBackgroundMode"))
             SPopUp {
                 label: I18n.tr("Menu bar background")
                 model: [I18n.tr("Transparent"), I18n.tr("Solid")]
@@ -237,6 +240,7 @@ PageBase {
             enabled: page.barOn
             opacity: page.barOn ? 1.0 : 0.45
             title: I18n.tr("Menu bar logo")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "barLogoMode"))
             SPopUp {
                 label: I18n.tr("Menu bar logo")
                 model: [I18n.tr("Arch"), I18n.tr("Lerp"), I18n.tr("Custom")]
@@ -253,6 +257,7 @@ PageBase {
             opacity: page.barOn ? 1.0 : 0.45
             title: I18n.tr("Custom logo image")
             subtitle: I18n.tr("PNG, SVG, or other image file")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "barCustomLogoPath"))
             Row {
                 spacing: 6
                 TextField {
@@ -320,6 +325,7 @@ PageBase {
         Field {
             title: I18n.tr("Spotlight")
             leading: Glyph { width: 22; height: 22; wg: "search"; c1: page.tintBlue; c2: page.tintBlue }
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "showSearch"))
             Toggle {
                 checked: ctx.bar ? ctx.bar.showSearch : true
                 onToggled: v => { if (ctx.bar) ctx.setBar("showSearch", v); }
@@ -328,6 +334,7 @@ PageBase {
         Field {
             title: I18n.tr("Wi-Fi")
             leading: Glyph { width: 22; height: 22; wg: "wifi"; c1: page.tintBlue; c2: page.tintBlue }
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "barWidgets"))
             Toggle {
                 checked: ctx.bar ? ctx.bar.barWidgetEnabled("wifi") : true
                 onToggled: v => { if (ctx.bar) ctx.bar.setBarWidget("wifi", v); }
@@ -336,6 +343,7 @@ PageBase {
         Field {
             title: I18n.tr("Bluetooth")
             leading: Glyph { width: 22; height: 22; wg: "bluetooth"; c1: page.tintBlue; c2: page.tintBlue }
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "barWidgets"))
             Toggle {
                 checked: ctx.bar ? ctx.bar.barWidgetEnabled("bluetooth") : true
                 onToggled: v => { if (ctx.bar) ctx.bar.setBarWidget("bluetooth", v); }
@@ -344,6 +352,7 @@ PageBase {
         Field {
             title: I18n.tr("Sound")
             leading: Glyph { width: 22; height: 22; wg: "speaker"; c1: page.tintRed; c2: page.tintRed }
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "barWidgets"))
             Toggle {
                 checked: ctx.bar ? ctx.bar.barWidgetEnabled("volume") : true
                 onToggled: v => { if (ctx.bar) ctx.bar.setBarWidget("volume", v); }
@@ -365,6 +374,7 @@ PageBase {
         Field {
             title: I18n.tr("Control Centre")
             leading: Glyph { width: 22; height: 22; wg: "cc"; c1: page.tintGrey; c2: page.tintGrey }
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "barWidgets"))
             Row {
                 spacing: 8
                 Button {
@@ -384,6 +394,7 @@ PageBase {
             title: I18n.tr("System tray")
             subtitle: I18n.tr("Drag icons on the menu bar to reorder")
             leading: Glyph { width: 22; height: 22; wg: "apps"; c1: page.tintGrey; c2: page.tintGrey }
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "showTray"))
             Row {
                 spacing: 8
                 Button {
@@ -414,6 +425,7 @@ PageBase {
                 required property var modelData
                 title: modelData.title
                 leading: Glyph { width: 22; height: 22; wg: modelData.wg; c1: modelData.tint; c2: modelData.tint }
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "barWidgets"))
                 Toggle {
                     checked: ctx.bar ? ctx.bar.barWidgetEnabled(modelData.id) : true
                     onToggled: v => { if (ctx.bar) ctx.bar.setBarWidget(modelData.id, v); }
@@ -436,6 +448,7 @@ PageBase {
             delegate: Field {
                 required property var modelData
                 title: modelData.title
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "barWidgets"))
                 Toggle {
                     checked: ctx.bar ? ctx.bar.barWidgetEnabled(modelData.id) : true
                     onToggled: v => { if (ctx.bar) ctx.bar.setBarWidget(modelData.id, v); }
@@ -451,6 +464,7 @@ PageBase {
         Field {
             title: I18n.tr("Status icon order")
             chevron: true
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "barRightOrder"))
             onClicked: rightOrderSheet.open()
         }
         Field {
@@ -665,6 +679,7 @@ PageBase {
             }
             Field {
                 title: I18n.tr("24-hour clock")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "use24h"))
                 Toggle {
                     checked: ctx.bar ? ctx.bar.use24h : true
                     onToggled: v => { if (ctx.bar) ctx.setBar("use24h", v); }
@@ -672,6 +687,7 @@ PageBase {
             }
             Field {
                 title: I18n.tr("Show date")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "showDate"))
                 Toggle {
                     checked: ctx.bar ? ctx.bar.showDate : true
                     onToggled: v => { if (ctx.bar) ctx.setBar("showDate", v); }
@@ -679,6 +695,7 @@ PageBase {
             }
             Field {
                 title: I18n.tr("Show seconds")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "showSeconds"))
                 Toggle {
                     checked: ctx.bar ? ctx.bar.showSeconds : false
                     onToggled: v => { if (ctx.bar) ctx.setBar("showSeconds", v); }
@@ -686,6 +703,7 @@ PageBase {
             }
             Field {
                 title: I18n.tr("Week starts on Monday")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "weekStartsMonday"))
                 Toggle {
                     checked: ctx.bar ? ctx.bar.weekStartsMonday : false
                     onToggled: v => { if (ctx.bar) ctx.setBar("weekStartsMonday", v); }
@@ -705,6 +723,7 @@ PageBase {
                 subtitle: page.hasBattery
                     ? I18n.tr("Show the charge percentage beside the battery icon in the menu bar")
                     : I18n.tr("No battery was detected on this computer.")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("bar", "showBatteryPercent"))
                 Toggle {
                     enabled: page.hasBattery
                     checked: ctx.bar ? ctx.bar.showBatteryPercent : true
@@ -723,6 +742,7 @@ PageBase {
             Field {
                 title: I18n.tr("Keep clipboard history")
                 subtitle: I18n.tr("Save copied items for Spotlight Clipboard")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("spotlight", "clipHistory"))
                 Toggle {
                     checked: ctx.bar ? ctx.bar.clipHistory : true
                     onToggled: v => { if (ctx.bar) ctx.setSpotlight("clipHistory", v); }
@@ -731,6 +751,7 @@ PageBase {
             Field {
                 title: I18n.tr("Paste after choosing")
                 subtitle: I18n.tr("Insert the selected item directly into the focused app (hold Shift+Return to copy only)")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("spotlight", "clipAutoPaste"))
                 Toggle {
                     checked: ctx.bar ? ctx.bar.clipAutoPaste : true
                     onToggled: v => { if (ctx.bar) ctx.setSpotlight("clipAutoPaste", v); }
@@ -752,6 +773,7 @@ PageBase {
             Field {
                 title: I18n.tr("Save to a folder")
                 subtitle: I18n.tr("Turn off to copy screenshots to the clipboard only")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("system", "screenshotSave"))
                 Toggle {
                     checked: ctx.bar ? ctx.bar.screenshotSave : true
                     onToggled: v => { if (ctx.bar) ctx.setSystem("screenshotSave", v); }
@@ -760,6 +782,7 @@ PageBase {
             Field {
                 title: I18n.tr("Save location")
                 subtitle: I18n.tr("Leave empty to save on the Desktop")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("system", "screenshotDir"))
                 Row {
                     spacing: 6
                     TextField {
@@ -789,6 +812,7 @@ PageBase {
             }
             Field {
                 title: I18n.tr("Quick folders")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("system", "screenshotDir"))
                 SPopUp {
                     label: I18n.tr("Quick folders")
                     property var dirs: ["~/Pictures/Screenshots", "~/Pictures", "~/Desktop", "~/Downloads"]
@@ -802,6 +826,7 @@ PageBase {
             }
             Field {
                 title: I18n.tr("Copy to clipboard")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("system", "screenshotClipboard"))
                 Toggle {
                     checked: ctx.bar ? ctx.bar.screenshotClipboard : true
                     onToggled: v => { if (ctx.bar) ctx.setSystem("screenshotClipboard", v); }
@@ -809,6 +834,7 @@ PageBase {
             }
             Field {
                 title: I18n.tr("Show a notification")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("system", "screenshotNotify"))
                 Toggle {
                     checked: ctx.bar ? ctx.bar.screenshotNotify : true
                     onToggled: v => { if (ctx.bar) ctx.setSystem("screenshotNotify", v); }
@@ -822,6 +848,7 @@ PageBase {
             Field {
                 title: I18n.tr("Record audio")
                 subtitle: I18n.tr("Include the default audio source in screen recordings")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("system", "recordAudio"))
                 Toggle {
                     checked: ctx.bar ? ctx.bar.recordAudio === true : false
                     onToggled: v => { if (ctx.bar) ctx.setSystem("recordAudio", v); }
@@ -830,6 +857,7 @@ PageBase {
             Field {
                 title: I18n.tr("Save location")
                 subtitle: I18n.tr("Leave empty to save in Videos")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("system", "recordDir"))
                 Row {
                     spacing: 6
                     TextField {
@@ -860,6 +888,7 @@ PageBase {
             Field {
                 title: I18n.tr("Record every display")
                 subtitle: I18n.tr("Off records the focused display; On saves one file per display")
+                locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("system", "recordAllOutputs"))
                 Toggle {
                     checked: ctx.bar ? ctx.bar.recordAllOutputs === true : false
                     onToggled: v => { if (ctx.bar) ctx.setSystem("recordAllOutputs", v); }

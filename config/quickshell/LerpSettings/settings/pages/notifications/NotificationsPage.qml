@@ -125,6 +125,7 @@ PageBase {
         Field {
             title: I18n.tr("Allow notifications")
             subtitle: I18n.tr("Receive desktop notifications through the built-in notification daemon")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("notifications", "notificationsEnabled"))
             Toggle {
                 checked: page.notificationsEnabled
                 onToggled: v => { if (page.ctx) page.ctx.setNotifications("notificationsEnabled", v); }
@@ -146,6 +147,7 @@ PageBase {
         Field {
             title: I18n.tr("Play interface sounds")
             subtitle: I18n.tr("Notifications, volume changes, screenshots and the lock screen")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("system", "uiSounds"))
             Toggle {
                 checked: page.uiSounds
                 onToggled: v => { if (page.ctx) page.ctx.setSystem("uiSounds", v); }
@@ -153,6 +155,7 @@ PageBase {
         }
         Field {
             title: I18n.tr("Screenshot notifications")
+            locked: Boolean(page.ctx && page.ctx.isLocked && page.ctx.isLocked("system", "screenshotNotify"))
             Toggle {
                 checked: page.bar ? page.bar.screenshotNotify !== false : true
                 onToggled: v => { if (page.ctx) page.ctx.setSystem("screenshotNotify", v); }
