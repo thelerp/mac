@@ -181,14 +181,15 @@ eq(i18n.tr('About This Linux'), 'About This Linux', 'I18n.tr did not return Engl
     clipDir: '/tmp/clip'
   };
   vm.createContext(clipBox);
-  for (const fn of ['clipWhen', 'clipEntry']) {
+  for (const fn of ['clipWhen', 'formatBytes', 'clipEntry', 'clipBridgeEntry']) {
     vm.runInContext(functionSource(clipSrc, fn), clipBox);
   }
 
   Qt.uiLanguage = 'es';
-  const imgEs = clipBox.clipEntry('1', '[[ binary data 5 KB PNG 10x20 ]]', 0);
+  const imgEs = clipBox.clipBridgeEntry({ id: 1, kind: 'image', ext: 'png', bytes: 5120, dims: '10x20', path: '/tmp/clip/1.png', ts: 0 });
   eq(imgEs.title, es.strings['Image '] + '10×20', 'Clipboard image title not translated in es');
-  eq(imgEs.label, es.strings['Image • '] + 'PNG • 5 KB', 'Clipboard image label not translated in es');
+  eq(imgEs.label, es.strings['Image • '] + 'PNG • 5.0 KB', 'Clipboard image label not translated in es');
+  eq(clipBox.clipEntry('1', '[[ binary data 5 KB PNG 10x20 ]]', 0).kind, 'text', 'Literal binary-data text must not spoof image kind');
   const urlEs = clipBox.clipEntry('2', 'https://example.com', 0);
   eq(urlEs.label, es.strings['URL • '] + 'example.com', 'Clipboard URL label not translated in es');
   const colorEs = clipBox.clipEntry('3', '#ffffff', 0);

@@ -9,6 +9,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Services.Pipewire
+import LerpSystem
 
 Item {
     id: host
@@ -385,10 +386,20 @@ Item {
         s.chooseAudio(fallbackIn);
         eq(Pipewire.preferredDefaultAudioSource, fallbackIn, "type-absent non-sink chooseAudio");
 
-        // Off-graph node falls back to wpctl set-default.
+        // Off-graph node uses native SystemInfo when it succeeds, and falls back to wpctl when it returns false.
         var offGraph = makeNode({ id: 99, name: "off-graph", description: "Off Graph",
                                   type: PwNodeType.Sink, isSink: true });
+        SystemInfo.reset();
+        SystemInfo.defaultNodeResult = true;
         s.chooseAudio(offGraph);
+        eq(SystemInfo.calls.length, 1, "off-graph chooseAudio did not call SystemInfo.setDefaultAudioNode");
+        eq(json(SystemInfo.calls[0]), json({ nodeName: "off-graph", isSource: false }),
+           "off-graph chooseAudio native args");
+        eq(Quickshell.calls.length, calls0, "native SystemInfo success must not fall back to wpctl");
+
+        SystemInfo.defaultNodeResult = false;
+        s.chooseAudio(offGraph);
+        eq(SystemInfo.calls.length, 2, "off-graph fallback did not attempt SystemInfo first");
         eq(Quickshell.calls.length, calls0 + 1, "off-graph chooseAudio did not fall back to wpctl");
         eq(json(Quickshell.calls[calls0]), json(["wpctl", "set-default", "99"]),
            "off-graph chooseAudio wpctl command");

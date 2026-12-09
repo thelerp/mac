@@ -17,6 +17,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
+import LerpFiles
 import LerpSystem
 import LerpTestServices 1.0
 
@@ -51,10 +52,6 @@ Scope {
         return ProcessLog.byPrefix("sh");
     }
 
-    function recentProcess() {
-        return ProcessLog.bySuffix("recent-files.sh");
-    }
-
     function nightProcess() {
         return ProcessLog.byPrefix("hyprsunset");
     }
@@ -81,16 +78,9 @@ Scope {
     }
 
     function resetRecent() {
-        var p = recentProcess();
-        if (p) p.abort();
+        PathInfo.reset();
         DesktopToolsService.recentHits = [];
         DesktopToolsService.recentLoading = false;
-        if (p) {
-            p.invocations = [];
-            p.starts = 0;
-            p.stops = 0;
-        }
-        TestClock.advance(10);
     }
 
     function startSearch(query) {
@@ -116,6 +106,7 @@ Scope {
         HyprlandRequest.reset();
         ProcessLog.clear();
         SystemInhibitorLog.reset();
+        PathInfo.reset();
         service.fileQuery = "";
         service.fileSearchFor = "";
         service.fileSearchPending = false;
@@ -153,12 +144,8 @@ Scope {
             check(typeof DesktopToolsService[fns[i]] === "function",
                   "public function " + fns[i] + " is missing");
 
-        check(hasSuffix(DesktopToolsService.recentScript, "/assets/recent-files.sh"),
-              "recentScript does not resolve to assets/recent-files.sh");
         check(hasSuffix(DesktopToolsService.openPathScript, "/assets/open-path.sh"),
               "openPathScript does not resolve to assets/open-path.sh");
-        check(DesktopToolsService.recentScript.charAt(0) === "/",
-              "recentScript is not an absolute path");
         check(DesktopToolsService.openPathScript.charAt(0) === "/",
               "openPathScript is not an absolute path");
 
@@ -442,55 +429,50 @@ Scope {
            "the latest query's result was not applied");
     }
 
-    // ── T9-T10: recents parser and loading guard ───────────────────────────
+    // ── T9-T10: recents via PathInfo.recentFiles and loading guard ─────────
     function testRecents() {
         resetRecent();
-        var p = recentProcess();
+        PathInfo.recentResult = [
+            { t: 1700000000, kind: "f", path: "/tmp/a" },
+            { t: 1700000001, kind: "d", path: "/tmp/dir" },
+            null,
+            { t: 1700000002, kind: "f", path: "" },
+            { t: 1700000003, kind: "f", path: "/tmp/tab\tname" },
+            { t: "notnum", path: "/tmp/nonnum" },
+            { t: 1700000000, kind: "f", path: "/tmp/a" }
+        ];
         DesktopToolsService.loadRecents();
-        eq(DesktopToolsService.recentLoading, true, "loadRecents did not set loading");
-        eq(p.invocations.length, 1, "loadRecents did not start exactly one process");
-        eq(p.invocations[0][0], "bash", "recents did not run through bash");
-        eq(p.invocations[0][1], DesktopToolsService.recentScript,
-           "recents used the wrong script path");
-        eq(p.invocations[0][2], "40", "recents did not request 40 records");
-        DesktopToolsService.loadRecents();
-        eq(p.invocations.length, 1, "a second loadRecents while running started a process");
-
-        var text = "1700000000\tf\t/tmp/a\n"
-                 + "1700000001\td\t/tmp/dir\n"
-                 + "broken\n"
-                 + "1700000002\tf\t\n"
-                 + "1700000003\tf\t/tmp/tab\tname\n"
-                 + "notnum\tf\t/tmp/nonnum\n"
-                 + "1700000000\tf\t/tmp/a\n";
-        p.finish(0, text);
+        eq(PathInfo.recentCalls.length, 1, "loadRecents did not call PathInfo.recentFiles once");
+        eq(PathInfo.recentCalls[0].limit, 40, "loadRecents did not request 40 records");
         eq(DesktopToolsService.recentHits,
            [{ t: 1700000000, kind: "f", path: "/tmp/a" },
             { t: 1700000001, kind: "d", path: "/tmp/dir" },
             { t: 1700000003, kind: "f", path: "/tmp/tab\tname" },
             { t: 0, kind: "f", path: "/tmp/nonnum" },
             { t: 1700000000, kind: "f", path: "/tmp/a" }],
-           "the recents parser changed the record shape or kept duplicates incorrectly");
+           "loadRecents changed the normalized record shape");
         eq(DesktopToolsService.recentLoading, false, "recents loading did not clear on finish");
 
         DesktopToolsService.recentHits = [{ t: 1, kind: "f", path: "/tmp/keep" }];
-        p.invocations = [];
-        p.abort();
-        DesktopToolsService.recentLoading = false;
-        DesktopToolsService.loadRecents();
-        p.exitOnly(1);
+        PathInfo.throwNext = true;
+        var threw = false;
+        try {
+            DesktopToolsService.loadRecents();
+        } catch (e) {
+            threw = true;
+        }
+        check(threw, "throwing PathInfo.recentFiles did not propagate");
         eq(DesktopToolsService.recentHits, [{ t: 1, kind: "f", path: "/tmp/keep" }],
-           "a failed recents run replaced the previous list");
+           "a failed recents call replaced the previous list");
         eq(DesktopToolsService.recentLoading, false,
-           "a failed recents exit did not clear loading");
+           "a failed recents call left recentLoading true");
 
-        p.invocations = [];
+        PathInfo.recentResult = [];
         DesktopToolsService.loadRecents();
-        p.finish(0, "");
         eq(DesktopToolsService.recentHits, [],
-           "an empty recents stream did not produce an empty list");
+           "an empty recents list did not produce an empty array");
         eq(DesktopToolsService.recentLoading, false,
-           "an empty recents stream left loading true");
+           "an empty recents list left loading true");
     }
 
     // ── T11: openPath argv, no wait, no service notification ───────────────

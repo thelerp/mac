@@ -87,6 +87,9 @@ QtObject {
     function listStack(d, limit) { return []; }
     function scanDesktopEntries(dirs, opts) { return []; }
     function writeSolidColorPng(hex) { return ""; }
+    function recentFiles(limit, xbelPath) { return []; }
+    function sampleImageTone(imagePath, yFraction, heightFraction) { return ({ valid: false, luma: 0, value: 0, spread: 0, tone: 0 }); }
+    function ensureDir(path, mode) { return true; }
 }
 EOF2
 cat > "$tmp/pages-stubs/LerpFiles/AtomicFile.qml" <<'EOF2'
@@ -127,6 +130,7 @@ QtObject {
     function setChannelVolumes(l, r) { return false; }
     function audioA11yStatus() { return ({ audio: "0", audioAvailable: false, mono: "0", monoActive: false, default_sink: "" }); }
     function setMonoAudio(on) { return false; }
+    function setDefaultAudioNode(nodeName, isSource) { return false; }
 }
 EOF2
 cat > "$tmp/pages-stubs/LerpSystem/SystemdBridge.qml" <<'EOF2'
@@ -206,6 +210,68 @@ QtObject {
     function cancel(id) {}
 }
 EOF2
+cat > "$tmp/pages-stubs/LerpSystem/UDisks2Bridge.qml" <<'EOF2'
+pragma Singleton
+import QtQuick
+QtObject {
+    readonly property bool available: false
+    signal volumesChanged()
+    signal mounted(string objectPath, string mountPoint)
+    signal unlocked(string objectPath, string cleartextPath)
+    signal operationFinished(string op, string target, bool ok, string error)
+    signal breakdownReady(var data)
+    function volumes() { return []; }
+    function mount(objectPath, options) {}
+    function unmount(objectPath, force) {}
+    function unlock(objectPath, passphrase) {}
+    function lock(objectPath) {}
+    function eject(drivePath) {}
+    function powerOff(drivePath) {}
+    function diskSummary() { return ({ total: 0, used: 0, avail: 0, fs: "", mount: "/", dev: "", categories: [], volumes: [] }); }
+    function refreshBreakdown() {}
+}
+EOF2
+cat > "$tmp/pages-stubs/LerpSystem/ClipboardBridge.qml" <<'EOF2'
+pragma Singleton
+import QtQuick
+QtObject {
+    readonly property bool available: false
+    readonly property bool active: false
+    readonly property int count: 0
+    signal entriesChanged()
+    signal entryAdded(int id)
+    function start(cacheDir) {}
+    function stop() {}
+    function setMaxEntries(limit) {}
+    function entries() { return []; }
+    function copyText(text) { return false; }
+    function copyEntry(id) { return false; }
+    function removeEntry(id) { return false; }
+    function wipe() {}
+    function emojiFontInfo() { return ({ family: "", color: false }); }
+    function loadEmojiData(path) { return []; }
+}
+EOF2
+cat > "$tmp/pages-stubs/LerpSystem/ImeBridge.qml" <<'EOF2'
+pragma Singleton
+import QtQuick
+QtObject {
+    readonly property bool available: false
+    readonly property string currentIm: ""
+    function start() {}
+    function refresh() {}
+    function toggle() {}
+    function setCurrentIm(im) {}
+}
+EOF2
+cat > "$tmp/pages-stubs/LerpSystem/ProcessInfo.qml" <<'EOF2'
+pragma Singleton
+import QtQuick
+QtObject {
+    function rssKiB(pids) { return ({}); }
+    function terminatePid(pid, force) { return false; }
+}
+EOF2
 cat > "$tmp/pages-stubs/LerpSystem/qmldir" <<'EOF2'
 module LerpSystem
 singleton GSettingsBridge 1.0 GSettingsBridge.qml
@@ -214,6 +280,10 @@ singleton SystemdBridge 1.0 SystemdBridge.qml
 singleton AccountsBridge 1.0 AccountsBridge.qml
 singleton NetworkBridge 1.0 NetworkBridge.qml
 singleton HyprlandRequest 1.0 HyprlandRequest.qml
+singleton UDisks2Bridge 1.0 UDisks2Bridge.qml
+singleton ClipboardBridge 1.0 ClipboardBridge.qml
+singleton ImeBridge 1.0 ImeBridge.qml
+singleton ProcessInfo 1.0 ProcessInfo.qml
 EOF2
 if QT_ASSUME_STDERR_HAS_CONSOLE=1 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
      QML_IMPORT_PATH="$tmp:$tmp/pages-stubs:$stubs" \

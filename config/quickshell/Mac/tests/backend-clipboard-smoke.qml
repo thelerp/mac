@@ -1,15 +1,14 @@
 // Behaviour smoke for the real services/ClipboardService.qml.
 //
 // Run by backend-clipboard.test.sh with a temporary import path: fake
-// Process/StdioCollector with controllable completion, fake Settings/Paths/
-// AppHelpers, a writable ToplevelManager, an identity I18n, a five-field
-// EmojiData fixture and a TestClock. No cliphist, wl-paste, wl-copy, fc-match,
-// xdg-open, clipboard, emoji dataset or Wayland session is used.
+// ClipboardBridge, Settings/Paths/AppHelpers, a writable ToplevelManager,
+// an identity I18n, a five-field EmojiData fixture and a TestClock. No real
+// clipboard, emoji dataset, xdg-open or Wayland session is used.
 import QtQml
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
+import LerpSystem
 import LerpTestServices 1.0
 
 QtObject {
@@ -42,24 +41,6 @@ QtObject {
         return list.length === 0 ? null : list[list.length - 1];
     }
 
-    function processContaining(needle) {
-        var all = ProcessLog.all();
-        for (var i = 0; i < all.length; i++) {
-            var joined = "";
-            for (var j = 0; j < all[i].command.length; j++)
-                joined += String(all[i].command[j]) + " ";
-            if (joined.indexOf(needle) >= 0) return all[i];
-        }
-        return null;
-    }
-
-    function probeProcess() { return processContaining("pgrep -x wl-paste"); }
-    function listProcess() { return processContaining("@@TIMES@@"); }
-    function textWatch() { return processContaining("wl-paste --type text --watch"); }
-    function imageWatch() { return processContaining("wl-paste --type image --watch"); }
-    function fontProcess() { return processContaining("fc-match -f"); }
-    function emojiProcess() { return processContaining("emoji-test.txt"); }
-
     function baseEmoji() {
         return [
             ["😀", "grinning face", "smile happy", 0, "grinning face smile happy"],
@@ -68,18 +49,6 @@ QtObject {
             ["🍎", "red apple", "fruit food", 3, "red apple fruit food"],
             ["🚀", "rocket", "space launch", 4, "rocket space launch"]
         ];
-    }
-
-    function resetProcess(process) {
-        process.starts = 0;
-        process.stops = 0;
-        process.invocations = [];
-    }
-
-    function answerProbe(text) {
-        var probe = probeProcess();
-        if (!probe.running) ClipboardService.clipWatch();
-        probe.finish(0, text);
     }
 
     function checkInitial() {
@@ -92,7 +61,7 @@ QtObject {
         eq(ClipboardService.emojiRecent, [], "emojiRecent is not empty by default");
         eq(ClipboardService.use24h, true, "use24h is not true by default");
         eq(ClipboardService.clipWanted, true, "clipWanted is not true with ready settings");
-        eq(ClipboardService.clipState, "unknown", "clipState does not start unknown");
+        eq(ClipboardService.clipState, "ok", "clipState did not reflect available bridge on startup");
         eq(ClipboardService.clipEntries, [], "clipEntries does not start empty");
         eq(ClipboardService.clipLoading, false, "clipLoading does not start false");
         eq(ClipboardService.clipDir, Paths.cache("lerp/bar"),
@@ -101,126 +70,94 @@ QtObject {
            "clipTimes is not clipDir/clip-times");
         eq(ClipboardService.emojiFont, "Noto Color Emoji",
            "emojiFont does not start as Noto Color Emoji");
+        eq(ClipboardService.emojiColorFont, true, "emojiColorFont does not start true");
         eq(ClipboardService.emojiSource, "bundled", "emojiSource does not start bundled");
         eq(ClipboardService.emojiList.length, 5, "the bundled emoji fixture was not attached");
         eq(ClipboardService.emojiIndex["🐶"], baseEmoji()[2],
            "emojiIndex does not map glyph to row");
 
-        var probe = probeProcess();
-        check(probe !== null, "the cliphist probe process was not declared");
-        check(probe.running, "the probe did not start while the gate is wanted");
-        eq(probe.command.length, 5, "the probe argv is not [sh,-c,script,sh,dir]");
-        eq(probe.command[0], "sh", "the probe does not run through sh");
-        eq(probe.command[1], "-c", "the probe is not a -c shell command");
-        eq(probe.command[3], "sh", "the probe script lacks its $0");
-        eq(probe.command[4], ClipboardService.clipDir,
-           "the probe did not receive clipDir as one argument");
-        has(probe.command[2], "if ! command -v wl-paste", "the probe does not check wl-paste");
-        has(probe.command[2], "command -v cliphist", "the probe does not check cliphist");
-        has(probe.command[2], "mkdir -p \"$1/clip\"", "the probe does not create the clip cache");
-        has(probe.command[2], "pgrep -x wl-paste", "the probe does not use exact pgrep");
-        has(probe.command[2], "/proc/$p/cmdline", "the probe does not inspect cmdlines");
-        has(probe.command[2], "echo external", "the probe cannot report external");
-        has(probe.command[2], "echo ok", "the probe cannot report ok");
-
-        var font = fontProcess();
-        check(font !== null, "the font probe process was not declared");
-        eq(font.command,
-           ["sh", "-c", "fc-match -f '%{family[0]}|%{color}' emoji 2>/dev/null"],
-           "the font probe argv changed");
-
-        var list = listProcess();
-        check(list !== null, "the cliphist list process was not declared");
-        eq(list.command.length, 5, "the list argv is not [sh,-c,script,sh,dir]");
-        eq(list.command[4], ClipboardService.clipDir,
-           "the list process did not receive clipDir as one argument");
-
-        var loader = emojiProcess();
-        check(loader !== null, "the emoji load process was not declared");
-        eq(loader.command.length, 3, "the emoji loader is not [sh,-c,script]");
-        has(loader.command[2], "@@TEST@@", "the emoji loader lost the test marker");
-        has(loader.command[2], "@@CLDR@@", "the emoji loader lost the CLDR marker");
-        has(loader.command[2], "@@NONE@@", "the emoji loader lost the no-file marker");
+        eq(ClipboardBridge.emojiFontCalls, 1, "startup did not query emojiFontInfo once");
+        check(ClipboardBridge.maxEntriesCalls.length >= 1, "startup did not call setMaxEntries");
+        eq(last(ClipboardBridge.maxEntriesCalls), 300, "startup did not configure 300 max entries");
+        check(ClipboardBridge.startCalls.length >= 1, "startup did not call start");
+        eq(last(ClipboardBridge.startCalls), ClipboardService.clipDir,
+           "startup did not start ClipboardBridge with clipDir");
+        eq(ClipboardBridge.active, true, "startup did not activate ClipboardBridge");
     }
 
     function checkFont() {
-        eq(ClipboardService.emojiFont, "Noto Color Emoji",
-           "emojiFont changed before the font probe answered");
-        fontProcess().finish(0, "Fake Emoji|true\n");
+        ClipboardBridge.mockEmojiFont = ({ family: "Fake Emoji", color: true });
+        ClipboardService.loadEmojiFont();
         eq(ClipboardService.emojiFont, "Fake Emoji",
            "a valid colour font did not replace emojiFont");
-        fontProcess().stdout.text = "Bad Emoji|false";
-        fontProcess().stdout.streamFinished();
+        eq(ClipboardService.emojiColorFont, true,
+           "a valid colour font did not set emojiColorFont true");
+
+        ClipboardBridge.mockEmojiFont = ({ family: "Bad Emoji", color: false });
+        ClipboardService.loadEmojiFont();
         eq(ClipboardService.emojiFont, "Fake Emoji",
-           "an invalid font reply replaced emojiFont");
-        fontProcess().stdout.text = "|true";
-        fontProcess().stdout.streamFinished();
+           "a non-colour font replaced emojiFont");
+        eq(ClipboardService.emojiColorFont, false,
+           "a non-colour font did not set emojiColorFont false");
+
+        ClipboardBridge.mockEmojiFont = ({ family: "   ", color: true });
+        ClipboardService.loadEmojiFont();
         eq(ClipboardService.emojiFont, "Fake Emoji",
            "an empty font family replaced emojiFont");
+        eq(ClipboardService.emojiColorFont, true,
+           "a colour font with empty family did not set emojiColorFont true");
+
+        ClipboardBridge.mockEmojiFont = null;
+        ClipboardService.loadEmojiFont();
+        eq(ClipboardService.emojiFont, "Fake Emoji",
+           "a null emojiFontInfo changed emojiFont");
     }
 
-    function checkProbe() {
-        var probe = probeProcess();
-        answerProbe("missing\n");
-        eq(ClipboardService.clipState, "missing", "a missing-tools probe was not reported");
-        eq(textWatch().running, false, "the text watcher started while tools are missing");
-        eq(imageWatch().running, false, "the image watcher started while tools are missing");
+    function checkBridgeState() {
+        ClipboardBridge.available = false;
+        ClipboardBridge.active = false;
+        eq(ClipboardService.clipState, "missing",
+           "unavailable inactive bridge was not reported as missing");
 
-        ClipboardService.clipWatch();
-        answerProbe(" external \n");
-        eq(ClipboardService.clipState, "external", "the probe reply was not trimmed");
-        eq(textWatch().running, false, "the text watcher started for an external watcher");
-        eq(imageWatch().running, false, "the image watcher started for an external watcher");
+        ClipboardBridge.available = true;
+        eq(ClipboardService.clipState, "missing",
+           "started inactive bridge did not stay missing when available is true");
 
-        ClipboardService.clipWatch();
-        answerProbe("ok\n");
-        eq(ClipboardService.clipState, "ok", "an ok probe was not reported");
-        eq(textWatch().running, true, "the text watcher did not start for ok");
-        eq(imageWatch().running, true, "the image watcher did not start for ok");
-        eq(textWatch().command,
-           ["wl-paste", "--type", "text", "--watch", "sh", "-c",
-            ClipboardService.clipStoreCmd, "sh", ClipboardService.clipTimes],
-           "the text watcher argv changed");
-        eq(imageWatch().command,
-           ["wl-paste", "--type", "image", "--watch", "sh", "-c",
-            ClipboardService.clipStoreCmd, "sh", ClipboardService.clipTimes],
-           "the image watcher argv changed");
-        eq(textWatch().command[8], ClipboardService.clipTimes,
-           "the times path was not passed as one argument");
-        has(ClipboardService.clipStoreCmd, "cliphist store", "the store command lost cliphist store");
-        has(ClipboardService.clipStoreCmd, "cliphist list | head -n1", "the store command lost the newest id");
-        has(ClipboardService.clipStoreCmd, "tail -n1", "the store command does not read the last timestamp");
-        has(ClipboardService.clipStoreCmd, "printf '%s\\t%s\\n'", "the store command lost its tab row");
-        check(ClipboardService.clipStoreCmd.indexOf("wl-paste") < 0,
-              "the watcher store spawns wl-paste instead of consuming watcher stdin");
-        check(ClipboardService.clipStoreCmd.indexOf("| cliphist store") < 0,
-              "the watcher store pipes another producer into cliphist store");
+        ClipboardBridge.available = false;
+        ClipboardBridge.active = true;
+        eq(ClipboardService.clipState, "ok",
+           "active bridge did not keep clipState ok");
+
+        ClipboardBridge.available = true;
+        ClipboardBridge.active = true;
     }
 
     function checkGate() {
-        ClipboardService.clipState = "ok";
+        ClipboardBridge.startCalls = [];
+        ClipboardBridge.stopCalls = 0;
+
         Settings.bar = ({ barEnabled: false });
         eq(ClipboardService.clipWanted, false, "clipWanted stayed true with the bar off");
         eq(ClipboardService.clipHistory, true, "barEnabled false changed clipHistory");
-        eq(textWatch().running, false, "the text watcher survived a gate close");
-        eq(imageWatch().running, false, "the image watcher survived a gate close");
-        eq(ClipboardService.clipState, "ok", "a gate close cleared clipState");
+        eq(ClipboardBridge.stopCalls, 1, "closing the bar gate did not stop ClipboardBridge");
+        eq(ClipboardBridge.active, false, "ClipboardBridge stayed active after gate close");
 
         Settings.bar = ({});
         eq(ClipboardService.clipWanted, true, "the gate did not reopen");
-        answerProbe("ok\n");
-        eq(textWatch().running, true, "the watchers did not restart after the gate reopened");
+        eq(ClipboardBridge.startCalls, [ClipboardService.clipDir],
+           "reopening the gate did not restart ClipboardBridge");
+        eq(ClipboardBridge.active, true, "ClipboardBridge did not become active on reopen");
 
         Settings.ready = false;
         eq(ClipboardService.clipWanted, false, "clipWanted stayed true before Settings is ready");
-        eq(textWatch().running, false, "the text watcher ran before Settings was ready");
+        eq(ClipboardBridge.stopCalls, 2, "unready Settings did not stop ClipboardBridge");
         Settings.ready = true;
-        answerProbe("ok\n");
+        eq(ClipboardBridge.active, true, "ready Settings did not restart ClipboardBridge");
 
         Settings.spotlight = ({ clipHistory: false });
         eq(ClipboardService.clipWanted, false, "clipWanted ignored clipHistory false");
         eq(ClipboardService.barEnabled, true, "clipHistory false changed barEnabled");
-        eq(textWatch().running, false, "the text watcher ran with history off");
+        eq(ClipboardBridge.active, false, "clipHistory false left ClipboardBridge active");
         Settings.spotlight = ({});
 
         Settings.bar = ({ barEnabled: false, use24h: false });
@@ -244,98 +181,62 @@ QtObject {
         Settings.bar = ({});
         Settings.spotlight = ({});
         eq(ClipboardService.clipWanted, true, "the gate did not return to the default");
-        answerProbe("ok\n");
+        eq(ClipboardBridge.active, true, "the bridge did not return to active");
     }
 
-    function checkList() {
-        var list = listProcess();
-        resetProcess(list);
-        ClipboardService.clipLoading = false;
-        ClipboardService.refresh();
-        eq(ClipboardService.clipLoading, true, "refresh did not mark loading");
-        eq(list.starts, 1, "refresh did not start the list process once");
-        eq(list.command,
-           ["sh", "-c", ClipboardService.clipListCmd, "sh", ClipboardService.clipDir],
-           "the list argv changed");
-        has(ClipboardService.clipListCmd, "timeout 10 cliphist list",
-            "the list does not bound cliphist with timeout 10");
-        has(ClipboardService.clipListCmd, "head -n 300",
-            "the list does not cap the newest 300 rows");
-        has(ClipboardService.clipListCmd, "tail -n 3000",
-            "the list does not trim the times file to 3000 rows");
-        has(ClipboardService.clipListCmd, "head -n 30",
-            "the list does not decode at most 30 images");
-        has(ClipboardService.clipListCmd, "mtime +3",
-            "the list does not delete images older than 3 days");
-        has(ClipboardService.clipListCmd, "cliphist decode",
-            "the list does not decode image entries");
-        has(ClipboardService.clipListCmd, "@@MISSING@@",
-            "the list lost the missing marker");
-        has(ClipboardService.clipListCmd, "@@TIMES@@",
-            "the list lost the times marker");
-
-        ClipboardService.refresh();
-        eq(list.starts, 1, "a second refresh while loading was not single-flight");
-
+    function checkListAndBridgeEntry() {
         var now = Math.floor(new Date().getTime() / 1000);
-        list.finish(0, "1\tHello\n3\tWorld\n@@TIMES@@\n1\t" + now + "\n");
-        eq(ClipboardService.clipLoading, false, "a completed list did not clear loading");
-        eq(ClipboardService.clipEntries.length, 2, "the list did not produce two entries");
-        eq(ClipboardService.clipEntries[0].id, "1", "the list order changed");
-        eq(ClipboardService.clipEntries[0].text, "Hello", "the entry content changed");
-        eq(ClipboardService.clipEntries[1].id, "3", "the list dropped a row");
-        eq(ClipboardService.clipState, "ok", "a successful list changed clipState away from the probe value");
+        var imgPath = ClipboardService.clipDir + "/clip/a#b?.png";
+        ClipboardBridge.pushEntries([
+            { id: 1, kind: "text", text: "Hello\nWorld", preview: "Hello World", ts: now },
+            { id: 2, kind: "image", dims: "100x200", ext: "png", bytes: 1536, path: imgPath, ts: 0 },
+            { id: 3, kind: "text", text: "https://example.com/a?b#c", preview: "https://example.com/a?b#c", ts: 0 },
+            { id: 4, kind: "text", text: "#0a84ff", preview: "#0a84ff", ts: 0 }
+        ]);
+        eq(ClipboardService.clipLoading, false, "entriesChanged left clipLoading true");
+        eq(ClipboardService.clipEntries.length, 4, "entriesChanged did not sync four entries");
+        eq(ClipboardService.clipEntries[0].id, "1", "the first entry id changed");
+        eq(ClipboardService.clipEntries[0].text, "Hello\nWorld", "the first entry text changed");
+        eq(ClipboardService.clipEntries[0].title, "Hello World", "preview did not override text title");
+        eq(ClipboardService.clipEntries[0].ext, "txt", "text entry ext was not txt");
 
-        resetProcess(list);
+        var img = ClipboardService.clipEntries[1];
+        eq(img.kind, "image", "bridge image entry was not classified as image");
+        eq(img.title, "Image 100×200", "bridge image title changed");
+        eq(img.label, "Image • PNG • 1.5 KB", "bridge image label changed");
+        eq(img.path, imgPath, "bridge image path was lost");
+        eq(img.ext, "png", "bridge image ext was lost");
+        eq(img.thumb,
+           "file://" + encodeURI(imgPath).replace(/#/g, "%23").replace(/\?/g, "%3F"),
+           "bridge image thumb path was not encoded");
+        check(img.thumb.indexOf("%20") >= 0,
+              "bridge image thumb did not URI-encode a space in clipDir");
+        eq(img.sub, img.label, "a zero timestamp added a time to image sub");
+
+        eq(ClipboardService.clipEntries[2].kind, "url", "bridge URL entry was not classified");
+        eq(ClipboardService.clipEntries[2].host, "example.com", "bridge URL host changed");
+        eq(ClipboardService.clipEntries[3].kind, "color", "bridge color entry was not classified");
+        eq(ClipboardService.clipEntries[3].color, "#0a84ff", "bridge color value changed");
+
+        eq(ClipboardService.formatBytes(0), "", "formatBytes(0) was not empty");
+        eq(ClipboardService.formatBytes(512), "512 B", "formatBytes bytes changed");
+        eq(ClipboardService.formatBytes(2048), "2.0 KB", "formatBytes KB changed");
+        eq(ClipboardService.formatBytes(2 * 1024 * 1024), "2.0 MB", "formatBytes MB changed");
+
+        ClipboardBridge.mockEntries = [{ id: 9, kind: "text", text: "Refreshed", preview: "Refreshed", ts: 0 }];
+        ClipboardService.clipLoading = true;
         ClipboardService.refresh();
-        list.finish(0, "@@MISSING@@\n");
-        eq(ClipboardService.clipState, "missing", "the missing marker did not set clipState");
-        eq(ClipboardService.clipEntries, [], "the missing marker did not clear entries");
-        eq(ClipboardService.clipLoading, false, "the missing marker left loading set");
-
-        resetProcess(list);
-        ClipboardService.refresh();
-        list.exitOnly(1);
-        eq(ClipboardService.clipLoading, false,
-           "onExited did not clear loading after a crashed list");
-        ClipboardService.refresh();
-        eq(list.starts, 2, "a refresh after a crash was not possible");
-        list.finish(0, "1\tHello\n@@TIMES@@\n");
-        eq(ClipboardService.clipState, "missing",
-           "a successful list changed clipState to ok without a probe");
-        ClipboardService.clipState = "ok";
-    }
-
-    function checkParse() {
-        var out = "1\tOne\nBADROW\n:\tcolon\twith\ttab\n\n@@TIMES@@\n1\t100\n:\tbad\n";
-        var entries = ClipboardService.clipParse(out);
-        eq(entries.length, 2, "clipParse accepted a row without a tab or dropped a valid row");
-        eq(entries[0].id, "1", "clipParse changed the first id");
-        eq(entries[0].text, "One", "clipParse changed the first text");
-        eq(entries[1].id, ":", "clipParse lost a one-character id");
-        eq(entries[1].text, "colon\twith\ttab",
-           "clipParse did not keep content after the first tab");
-        eq(entries[1].sub, "Text", "a zero timestamp did not leave only the label");
-
-        var nothing = ClipboardService.clipParse("@@TIMES@@\n");
-        eq(nothing, [], "an empty list produced entries");
+        eq(ClipboardService.clipLoading, false, "refresh did not clear clipLoading");
+        eq(ClipboardService.clipEntries.length, 1, "refresh did not pull entries from bridge");
+        eq(ClipboardService.clipEntries[0].id, "9", "refresh did not update entry id");
     }
 
     function checkKinds() {
-        var image = ClipboardService.clipEntry(
+        var spoofedBinary = ClipboardService.clipEntry(
             "a#b?", "[[ binary data 12.3 KB PNG 100x200 ]]", 0);
-        eq(image.kind, "image", "a binary row was not classified as an image");
-        eq(image.title, "Image 100×200", "the image title changed");
-        eq(image.label, "Image • PNG • 12.3 KB", "the image label changed");
-        eq(image.thumb,
-           "file://" + encodeURI(ClipboardService.clipDir + "/clip/a#b?.img")
-               .replace(/#/g, "%23").replace(/\?/g, "%3F"),
-           "the image thumb path was not encoded");
-        check(image.thumb.indexOf("%20") >= 0,
-              "the image thumb did not URI-encode a space in clipDir");
-        check(image.thumb.indexOf("root dir") < 0,
-              "the image thumb left the raw clipDir in place");
-        eq(image.sub, image.label, "a zero timestamp added a time to the image sub");
+        eq(spoofedBinary.kind, "text", "a legacy binary text row was misclassified as an image");
+        eq(spoofedBinary.thumb, "", "a legacy binary text row produced a thumbnail path");
+        eq(spoofedBinary.sub, "Text", "a zero timestamp added a time to the text sub");
 
         var url = ClipboardService.clipEntry("2", "https://example.com/a?b#c", 0);
         eq(url.kind, "url", "an https row was not classified as a URL");
@@ -437,7 +338,7 @@ QtObject {
         ClipboardService.clipEntries = entries;
 
         Settings.spotlight = ({ clipAutoPaste: false });
-        AppHelpers.shCalls = [];
+        ClipboardBridge.copyEntryCalls = [];
         Quickshell.calls = [];
         var runnerEntry = { id: "7", text: "runner", label: "Text", kind: "text" };
         var factory = ClipboardService.clipRunner(runnerEntry);
@@ -445,10 +346,12 @@ QtObject {
               "clipRunner is an argv executor, not a row-closure factory");
         eq(Quickshell.calls, [],
            "clipRunner executed its argument instead of returning a closure");
+        eq(ClipboardBridge.copyEntryCalls, [],
+           "clipRunner called copyEntry before invocation");
         if (typeof factory === "function") {
             factory();
-            eq(last(AppHelpers.shCalls), "cliphist decode 7 | wl-copy",
-               "a clipRunner closure did not pick its entry");
+            eq(ClipboardBridge.copyEntryCalls, [7],
+               "a clipRunner closure did not call ClipboardBridge.copyEntry");
         }
 
         var hits = ClipboardService.clipFiltered("  needle  ");
@@ -459,10 +362,10 @@ QtObject {
         eq(ClipboardService.clipFiltered("needle").length, 2,
            "clipFiltered did not match the label");
         Settings.spotlight = ({ clipAutoPaste: false });
-        AppHelpers.shCalls = [];
+        ClipboardBridge.copyEntryCalls = [];
         ClipboardService.clipFiltered("needle")[0].run();
-        eq(last(AppHelpers.shCalls), "cliphist decode 0 | wl-copy",
-           "a filtered row run did not copy its entry");
+        eq(ClipboardBridge.copyEntryCalls, [0],
+           "a filtered row run did not copy its entry through ClipboardBridge");
         Settings.spotlight = ({});
     }
 
@@ -471,12 +374,12 @@ QtObject {
         AppHelpers.kinds = ({ "org.terminal": "terminal" });
         ToplevelManager.activeToplevel = { appId: "org.terminal" };
 
-        AppHelpers.shCalls = [];
+        ClipboardBridge.copyEntryCalls = [];
         Quickshell.calls = [];
         ClipboardService.pasteCmd = null;
         ClipboardService.clipPick({ id: "12" }, undefined);
-        eq(last(AppHelpers.shCalls), "cliphist decode 12 | wl-copy",
-           "clipPick did not run cliphist decode | wl-copy");
+        eq(ClipboardBridge.copyEntryCalls, [12],
+           "clipPick did not call ClipboardBridge.copyEntry(12)");
         eq(ClipboardService.pasteCmd, ["lerp-keys", "ctrl+shift", "v", ""],
            "a terminal did not receive Ctrl+Shift+V");
         TestClock.advance(229);
@@ -487,12 +390,13 @@ QtObject {
         eq(ClipboardService.pasteCmd, ["lerp-keys", "ctrl+shift", "v", ""],
            "the paste command was cleared after running");
 
-        var shCount = AppHelpers.shCalls.length;
+        var copyCount = ClipboardBridge.copyEntryCalls.length;
         ClipboardService.clipPick({ id: "not-a-number" }, false);
-        eq(AppHelpers.shCalls.length, shCount, "clipPick acted on a non-numeric id");
+        eq(ClipboardBridge.copyEntryCalls.length, copyCount, "clipPick acted on a non-numeric id");
 
         ClipboardService.pasteCmd = null;
         ClipboardService.clipPick({ id: "13" }, false);
+        eq(last(ClipboardBridge.copyEntryCalls), 13, "clipPick(paste=false) did not copy entry");
         eq(ClipboardService.pasteCmd, null,
            "an explicit paste=false still queued a paste");
         TestClock.advance(300);
@@ -524,124 +428,91 @@ QtObject {
            "clipOpen did not prepend https:// to a www URL");
 
         Quickshell.calls = [];
-        ClipboardService.clipOpen({ id: "5", kind: "image", label: "Image • WEBP • 12.3 KB" });
-        var call = last(Quickshell.calls);
-        eq(call.slice(0, 2), ["sh", "-c"], "clipOpen did not use a shell adapter");
-        eq(call.slice(3), ["sh", "5", "webp"],
-           "clipOpen used the wrong id/extension or $0");
-        has(call[2], 'base="${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}}"',
-            "clipOpen lost the private runtime/cache base directory");
-        has(call[2], 'd="$base/lerp-clip"',
-            "clipOpen lost the lerp-clip subdirectory");
-        has(call[2], 'umask 077',
-            "clipOpen lost umask 077");
-        has(call[2], 'cliphist decode "$1" > "$f" && exec xdg-open "$f"',
-            "clipOpen does not only open after a successful decode");
+        ClipboardService.clipOpen({ id: "5", kind: "image", path: "/tmp/clip/5.webp" });
+        eq(last(Quickshell.calls), ["xdg-open", "/tmp/clip/5.webp"],
+           "clipOpen did not open an image path directly");
 
         Quickshell.calls = [];
-        ClipboardService.clipOpen({ id: "6", kind: "image", label: "Image • PNG • 1 KB" });
-        eq(last(Quickshell.calls)[5], "png", "an image without a known label extension did not use png");
-        ClipboardService.clipOpen({ id: "7", kind: "text", label: "Text" });
-        eq(last(Quickshell.calls)[5], "txt", "a text entry did not use the txt extension");
+        ClipboardBridge.materializeTextCalls = [];
+        ClipboardBridge.mockMaterializedPaths = ({ "7": "/tmp/lerp-clip/open-7.txt", "8": "" });
+        ClipboardService.clipOpen({ id: "7", kind: "text", text: "hello world" });
+        eq(ClipboardBridge.materializeTextCalls, [7],
+           "clipOpen text did not call ClipboardBridge.materializeText(7)");
+        eq(last(Quickshell.calls), ["xdg-open", "/tmp/lerp-clip/open-7.txt"],
+           "clipOpen text did not open the materialized path with xdg-open");
 
         Quickshell.calls = [];
-        ClipboardService.clipOpen({ id: "NaN", kind: "text", label: "Text" });
+        ClipboardBridge.materializeTextCalls = [];
+        ClipboardService.clipOpen({ id: "8", kind: "text", text: "" });
+        eq(ClipboardBridge.materializeTextCalls, [8],
+           "clipOpen did not delegate empty-text lookup to materializeText");
+        eq(Quickshell.calls, [], "clipOpen launched xdg-open when materializeText returned empty");
+
+        Quickshell.calls = [];
+        ClipboardBridge.materializeTextCalls = [];
+        ClipboardService.clipOpen({ id: "NaN", kind: "text", text: "hello" });
+        eq(ClipboardBridge.materializeTextCalls, [], "clipOpen called materializeText for a non-numeric id");
         eq(Quickshell.calls, [], "clipOpen acted on a non-numeric id");
+        ClipboardBridge.mockMaterializedPaths = ({});
     }
 
     function checkDeleteClear() {
         var bad = { id: "x", text: "bad" };
         ClipboardService.clipEntries = [{ id: "1", text: "a" }, { id: "2", text: "b" }, bad];
-        Quickshell.calls = [];
+        ClipboardBridge.removeEntryCalls = [];
         ClipboardService.clipDelete({ id: "1", text: "a" });
         eq(ClipboardService.clipEntries.length, 2,
            "clipDelete did not remove the row immediately");
         eq(ClipboardService.clipEntries[0].id, "2", "clipDelete removed the wrong row");
-        var call = last(Quickshell.calls);
-        eq(call.slice(0, 2), ["sh", "-c"], "clipDelete did not use a shell adapter");
-        eq(call.slice(3), ["sh", "1", ClipboardService.clipDir + "/clip/1.img"],
-           "clipDelete passed the wrong id/cache path");
-        has(call[2], "printf '%s\\t\\n' \"$1\" | cliphist delete",
-            "clipDelete lost the cliphist delete pipe");
-        has(call[2], "rm -f \"$2\"", "clipDelete lost the image removal");
+        eq(ClipboardBridge.removeEntryCalls, [1],
+           "clipDelete did not call ClipboardBridge.removeEntry(1)");
 
         var before = ClipboardService.clipEntries.length;
-        var calls = Quickshell.calls.length;
         ClipboardService.clipDelete(null);
         ClipboardService.clipDelete({ id: "x" });
         eq(ClipboardService.clipEntries.length, before,
            "clipDelete acted on null or a non-numeric id");
-        eq(Quickshell.calls.length, calls,
-           "clipDelete ran a command for null or a non-numeric id");
+        eq(ClipboardBridge.removeEntryCalls, [1],
+           "clipDelete called removeEntry for null or a non-numeric id");
 
         ClipboardService.clipEntries = [{ id: "1" }, { id: "2" }];
-        Quickshell.calls = [];
+        ClipboardBridge.wipeCalls = 0;
         ClipboardService.clipClear();
         eq(ClipboardService.clipEntries, [], "clipClear did not clear entries immediately");
-        eq(last(Quickshell.calls),
-           ["sh", "-c", "cliphist wipe; rm -f \"$1/clip-times\" \"$1/clip/\"*",
-            "sh", ClipboardService.clipDir],
-           "clipClear ran the wrong wipe/cache command");
+        eq(ClipboardBridge.wipeCalls, 1, "clipClear did not call ClipboardBridge.wipe");
     }
 
-    function emojiFixture(rowsPerGroup) {
-        var out = "@@TEST@@\n# group: Smileys & Emotion\n";
-        for (var i = 0; i < rowsPerGroup; i++)
-            out += "1F600 ; fully-qualified # A E1.0 face " + i + "\n";
-        out += "1F601 ; fully-qualified # A E1.0 face skin tone\n";
-        out += "# group: People & Body\n";
-        for (var j = 0; j < rowsPerGroup; j++)
-            out += "1F602 ; fully-qualified # B E1.0 person " + j + "\n";
-        out += "# group: Component\n";
-        out += "1F603 ; fully-qualified # C E1.0 hair\n";
-        out += "@@CLDR@@\n";
-        out += '<annotation cp="A\uFE0F">grin &amp; smile</annotation>\n';
-        out += '<annotation cp="A\uFE0F" type="tts">ignored tts</annotation>\n';
-        return out;
+    function makeEmojiRows(count) {
+        var rows = [];
+        for (var i = 0; i < count; i++) {
+            var cat = i < 400 ? 0 : 1;
+            var glyph = cat === 0 ? "A" : "B";
+            rows.push([glyph, "emoji " + i, "kw " + i, cat, "emoji " + i + " kw " + i]);
+        }
+        return rows;
     }
 
     function checkEmojiLoad() {
         ClipboardService.emojiList = baseEmoji();
         ClipboardService.emojiSource = "bundled";
-        ClipboardService.emojiLoad("no markers here");
-        eq(ClipboardService.emojiSource, "bundled", "a marker-less load replaced the bundle");
-        eq(ClipboardService.emojiList.length, 5, "a marker-less load replaced the bundle rows");
-
-        ClipboardService.emojiLoad("@@CLDR@@\n@@TEST@@\n");
-        eq(ClipboardService.emojiSource, "bundled", "a reversed marker order was accepted");
-
-        ClipboardService.emojiLoad(emojiFixture(399));
+        ClipboardService.emojiTried = false;
+        ClipboardBridge.emojiDataCalls = [];
+        ClipboardBridge.mockEmojiData = makeEmojiRows(799);
+        ClipboardService.ensure();
+        eq(ClipboardBridge.emojiDataCalls.length, 1, "ensure did not call loadEmojiData once");
         eq(ClipboardService.emojiSource, "bundled", "fewer than 800 rows replaced the bundle");
         eq(ClipboardService.emojiList.length, 5, "fewer than 800 rows replaced the bundle rows");
 
-        var full = emojiFixture(400);
-        ClipboardService.emojiLoad(full);
-        eq(ClipboardService.emojiSource, "system", "800 parsed rows did not switch to system");
-        eq(ClipboardService.emojiList.length, 800, "the system dataset did not replace emojiList");
-        eq(ClipboardService.emojiList[0][0], "A", "the first emoji glyph changed");
-        eq(ClipboardService.emojiList[0][3], 0, "Smileys & Emotion did not map to category 0");
-        eq(ClipboardService.emojiList[799][0], "B", "the second group was not appended");
-        eq(ClipboardService.emojiList[799][3], 1, "People & Body did not map to category 1");
-        eq(ClipboardService.emojiList[0][2], "grin & smile",
-           "CLDR entities were not decoded or tts was not ignored");
-        eq(ClipboardService.emojiList[0][4],
-           "face 0 grin & smile", "the emoji search text was not composed");
-        check(ClipboardService.emojiList[1][1].indexOf("skin tone") < 0,
-              "a skin-tone variant was not skipped");
+        ClipboardService.ensure();
+        eq(ClipboardBridge.emojiDataCalls.length, 1, "ensure retried loadEmojiData after trying once");
 
-        ClipboardService.emojiLoad(emojiFixture(399));
-        eq(ClipboardService.emojiList.length, 800,
-           "a later bad dataset reverted the installed system list");
-        eq(ClipboardService.emojiSource, "system", "a later bad dataset changed the source");
-
-        resetProcess(emojiProcess());
         ClipboardService.emojiTried = false;
+        ClipboardBridge.mockEmojiData = makeEmojiRows(800).concat([["short"]]);
         ClipboardService.ensure();
-        eq(emojiProcess().starts, 1, "ensure did not start the emoji loader once");
-        ClipboardService.ensure();
-        eq(emojiProcess().starts, 1, "ensure retried the emoji loader");
-        emojiProcess().finish(0, full);
-        eq(ClipboardService.emojiSource, "system", "the loader completion was not parsed");
+        eq(ClipboardService.emojiSource, "system", "800 rows did not switch emojiSource to system");
+        eq(ClipboardService.emojiList.length, 800, "system dataset did not ignore malformed row and keep 800");
+        eq(ClipboardService.emojiList[0][0], "A", "first system emoji glyph changed");
+        eq(ClipboardService.emojiList[799][3], 1, "last system emoji category changed");
     }
 
     function checkEmojiSearch() {
@@ -694,7 +565,7 @@ QtObject {
 
         Settings.spotlight = ({ emojiRecent: ["😀", "😀", "🐶"] });
         Settings.patches = [];
-        Quickshell.calls = [];
+        ClipboardBridge.copyTextCalls = [];
         ClipboardService.pasteCmd = null;
         ToplevelManager.activeToplevel = null;
         var picked = ["😁", "beaming face with smiling eyes", "grin", 0,
@@ -703,9 +574,8 @@ QtObject {
         eq(last(Settings.patches).values,
            { emojiRecent: ["😁", "😀", "😀", "🐶"] },
            "emojiPick did not put the glyph first and keep duplicates");
-        eq(last(Quickshell.calls),
-           ["sh", "-c", "printf %s \"$1\" | wl-copy", "sh", "😁"],
-           "emojiPick did not copy the glyph with wl-copy");
+        eq(ClipboardBridge.copyTextCalls, ["😁"],
+           "emojiPick did not copy the glyph via ClipboardBridge.copyText");
         eq(ClipboardService.pasteCmd, ["lerp-keys", "ctrl", "v", ""],
            "emojiPick did not paste when auto-paste is on");
 
@@ -740,10 +610,9 @@ QtObject {
     function run() {
         checkInitial();
         checkFont();
-        checkProbe();
+        checkBridgeState();
         checkGate();
-        checkList();
-        checkParse();
+        checkListAndBridgeEntry();
         checkKinds();
         checkWhen();
         checkFiltered();

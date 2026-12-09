@@ -426,8 +426,15 @@ for (const file of ['services/PluginOverlay.qml', 'services/PluginMenu.qml']) {
   const src = read(file);
   ok(!/WidgetScreens\.primary/.test(src),
      file + ' still reads the non-singleton WidgetScreens.primary');
-  ok(/\bscreen:\s*DisplayService\.primaryScreen\(\)/.test(src),
-     file + ' does not resolve the primary via DisplayService.primaryScreen()');
+  if (file === 'services/PluginOverlay.qml') {
+    ok(/\bscreen:\s*scope\.activeScreen\b/.test(src)
+       && /\bHyprland\.focusedMonitor\b/.test(src)
+       && /\bDisplayService\.primaryScreen\(\)/.test(src),
+       file + ' does not resolve activeScreen via focused monitor with DisplayService.primaryScreen() fallback');
+  } else {
+    ok(/\bscreen:\s*DisplayService\.primaryScreen\(\)/.test(src),
+       file + ' does not resolve the primary via DisplayService.primaryScreen()');
+  }
 }
 {
   const box = { Quickshell: { screens: [] }, monitorPrimary: '' };

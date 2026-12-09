@@ -13,6 +13,7 @@ import QtQml
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import LerpFiles
 import LerpTestServices 1.0
 
 QtObject {
@@ -614,6 +615,40 @@ eq(probeCount() >= 1, true, "the 60 s retry did not start a probe");
         s.toolError = "";
     }
 
+    function checkNativeWallpaper(s) {
+        settle(s);
+        PathInfo.reset();
+        Quickshell.screens = [screenA];
+        s.barH = 28;
+        Settings.bar = ({ wallpaperPath: "file:///tmp/wall%201.png" });
+        TestClock.advance(400);
+        // Invalid native reading falls back to tone.sh.
+        eq(PathInfo.calls.length > 0, true, "static wallpaper did not call PathInfo.sampleImageTone");
+        eq(PathInfo.calls[0].imagePath, "/tmp/wall 1.png", "file:// wallpaper path was not decoded");
+        if (sampleProc()) finishSample(1, "", "drain");
+
+        settle(s);
+        PathInfo.reset();
+        Quickshell.screens = [screenA];
+        s.barH = 28;
+        s.toolsChecked = false;
+        s.toolsOk = false;
+        s.toolError = "stale";
+        PathInfo.nextReading = ({ valid: true, value: 0.9, spread: 0.05 });
+        FakeIo.reset();
+        Settings.bar = ({ wallpaperPath: "/tmp/native-wall.png" });
+        eq(PathInfo.calls.length, 1, "native wallpaper sample did not invoke PathInfo once");
+        eq(PathInfo.calls[0].imagePath, "/tmp/native-wall.png", "native wallpaper path mismatch");
+        eq(sampleCount(), 0, "successful native wallpaper sample spawned tone.sh");
+        eq(s.toneFor("DP-1"), 1, "native bright reading did not produce tone 1");
+        eq(s.barTone, 1, "native reading did not update barTone");
+        eq(s.toolsChecked, false, "native wallpaper sample should leave toolsChecked false for video fallback");
+        eq(s.toolError, "", "native wallpaper sample left toolError set");
+
+        PathInfo.reset();
+        Settings.bar = ({});
+    }
+
     function finish() {
         if (failures.length > 0) {
             console.error("backend-tone: FAIL " + failures.length
@@ -643,6 +678,7 @@ eq(probeCount() >= 1, true, "the 60 s retry did not start a probe");
         checkExitGate(s);
         checkMissing(s);
         checkReset(s);
+        checkNativeWallpaper(s);
         finish();
     }
 

@@ -1,0 +1,2 @@
+module LerpFiles
+singleton PathInfo 1.0 PathInfo.qml
