@@ -54,6 +54,8 @@ Window {
             reduceMotion: "a11y-motion"
         } },
         { section: "input", route: "trackpad", fields: {
+            kbLayout: "keyboard",
+            kbOptions: "keyboard",
             kbRepeatRate: "keyboard",
             kbRepeatDelay: "keyboard",
             mouseSens: "mouse",

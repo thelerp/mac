@@ -1,5 +1,6 @@
 import QtQuick
 import UI
+import "."
 import LerpCore.I18n
 
 Sheet {
@@ -26,7 +27,7 @@ Sheet {
     }
 
     Label {
-        text: I18n.tr("Applies XKB options live. Persist custom options in ~/.config/hypr/conf.d/99-local.lua.")
+        text: I18n.tr("Applies XKB options live and saves them across reloads.")
         secondary: true
         wrapMode: Text.WordWrap
     }

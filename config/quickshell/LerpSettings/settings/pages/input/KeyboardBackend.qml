@@ -10,6 +10,7 @@ import LerpCore.I18n
 QtObject {
     id: backend
 
+    property var ctx: null
     readonly property string kbNavPath: Paths.config("lerp/keyboard-nav")
 
     property bool kbdBacklightAvailable: false
@@ -253,6 +254,8 @@ QtObject {
         if (joined === "" || !/^[a-zA-Z0-9_,+-]+$/.test(joined)) return;
         backend.kbLayoutRaw = joined;
         backend.actionError = "";
+        if (backend.ctx && typeof backend.ctx.setInput === "function")
+            backend.ctx.setInput("kbLayout", joined);
         backend._sendHypr('eval hl.config({ input = { kb_layout = "' + joined + '" } })', "apply");
     }
 
@@ -277,6 +280,8 @@ QtObject {
         if (!/^[a-zA-Z0-9_,:+-]*$/.test(joined)) return;
         backend.kbOptionsRaw = joined;
         backend.actionError = "";
+        if (backend.ctx && typeof backend.ctx.setInput === "function")
+            backend.ctx.setInput("kbOptions", joined);
         backend._sendHypr('eval hl.config({ input = { kb_options = "' + joined + '" } })', "apply");
     }
 

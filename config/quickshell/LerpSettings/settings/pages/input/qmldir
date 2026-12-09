@@ -1,0 +1,5 @@
+InputSourcesSheet 1.0 InputSourcesSheet.qml
+KeyboardBackend 1.0 KeyboardBackend.qml
+KeyboardShortcutsSheet 1.0 KeyboardShortcutsSheet.qml
+ModifierKeysForm 1.0 ModifierKeysForm.qml
+ModifierKeysSheet 1.0 ModifierKeysSheet.qml

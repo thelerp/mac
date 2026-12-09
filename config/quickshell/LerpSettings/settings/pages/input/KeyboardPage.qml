@@ -1,5 +1,6 @@
 import QtQuick
 import UI
+import "."
 import "../.."
 import LerpCore.I18n
 
@@ -18,6 +19,7 @@ PageBase {
 
     KeyboardBackend {
         id: kb
+        ctx: page.ctx
     }
 
     Card {
