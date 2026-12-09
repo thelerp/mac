@@ -4,19 +4,19 @@
 //   QtQuick                       fake Timer + TestClock
 //   Quickshell                    env()/execDetached recorder
 //   Quickshell.Hyprland           monitor model
-//   Quickshell.Io                 recording Process + FakeIo start log
 //   Quickshell.Services.Pipewire  assignable fake link graph
+//   LerpSystem                    fake RecorderBridge
 //   LerpTestServices              copied PrivacyService + Settings/Notifications
 //
 // The real ui/I18n.js and ui/Recording.js are copied too. Assertions are on
-// privacy rows/dots, recorder state, the exact command argv, guard/timer state
-// and notification text: never source text, never a live PipeWire/recorder.
+// privacy rows/dots, recorder state, RecorderBridge invocations, guard/timer
+// state and notification text: never source text, never a live PipeWire/recorder.
 import QtQml
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
-import Quickshell.Io
 import Quickshell.Services.Pipewire
+import LerpSystem
 import LerpTestServices 1.0
 
 QtObject {
@@ -24,11 +24,6 @@ QtObject {
 
     property var failures: []
     property int checks: 0
-    property var shellRecorder: []
-    property var shellCleanup: []
-    property var shellMulti: []
-    property var shellMultiCleanup: []
-    property var shellOrphan: []
 
     readonly property var micColor: "#FF9F0A"
     readonly property var camColor: "#30D158"
@@ -69,22 +64,12 @@ QtObject {
     }
 
     function recorderStarts() {
-        return FakeIo.countStarted("lerp-recorder.sh record");
+        return RecorderBridge.startCalls.length;
     }
-    function recorderProc() {
-        return FakeIo.lastStarted("lerp-recorder.sh record");
-    }
-    function lastCleanup() {
-        var calls = Quickshell.calls;
-        for (var i = calls.length - 1; i >= 0; i--)
-            if (calls[i].length >= 8 && calls[i][2] === "cleanup") return calls[i];
-        return [];
-    }
-    function lastStopCall() {
-        var calls = Quickshell.calls;
-        for (var i = calls.length - 1; i >= 0; i--)
-            if (calls[i].length >= 4 && calls[i][2] === "stop") return calls[i];
-        return [];
+    function lastStartCall() {
+        return RecorderBridge.startCalls.length > 0
+            ? RecorderBridge.startCalls[RecorderBridge.startCalls.length - 1]
+            : null;
     }
 
     function base() {
@@ -98,7 +83,7 @@ QtObject {
         Settings.system = ({});
         Quickshell.vars = ({});
         Quickshell.reset();
-        FakeIo.reset();
+        RecorderBridge.reset();
         NotificationService.reset();
         PrivacyService.recording = false;
         PrivacyService.recSecs = 0;
@@ -106,6 +91,7 @@ QtObject {
         PrivacyService.recAllOutputs = false;
         PrivacyService.recOutputCount = 0;
         PrivacyService.recordFile = "";
+        PrivacyService.launchedSerial = 0;
     }
 
     function setupRecording(dir, monitors, focused, all, audio) {
@@ -130,13 +116,10 @@ QtObject {
     }
 
     function checkStartup() {
-        check(FakeIo.countStarted("lerp-recorder.sh orphans") >= 1,
-              "service creation did not scan for orphaned recorders");
-        var scan = FakeIo.lastStarted("lerp-recorder.sh orphans");
-        check(scan !== null && scan.command[1] === PrivacyService.recorderScript
-              && scan.command[2] === "orphans",
-              "the startup scan does not run the service's orphan helper");
-        if (scan !== null) shellOrphan = scan.command.slice();
+        check(RecorderBridge.cleanupCalls >= 1,
+              "service creation did not call RecorderBridge.cleanupOrphans()");
+        eq(Quickshell.calls.length, 0,
+           "service creation forked a detached shell");
         eq(NotificationService.posts.length, 0,
            "the startup orphan cleanup posted a notification");
         eq(PrivacyService.recording, false, "recording does not start false");
@@ -388,7 +371,7 @@ QtObject {
 
         Settings.system = null;
         eq(PrivacyService.recordAllOutputsSetting(), false,
-           "missing Settings.bar did not default all-outputs false");
+           "missing Settings.system did not default all-outputs false");
     }
 
     function checkSingleRecording() {
@@ -408,33 +391,22 @@ QtObject {
         eq(recorderStarts(), 0, "the recorder started before 900 ms");
         TestClock.advance(1);
         eq(recorderStarts(), 1, "the recorder did not start after 900 ms");
-        var p = recorderProc();
-        check(p !== null, "the recorder Process is missing");
-        eq(p.command[1], PrivacyService.recorderScript, "the recorder helper path is wrong");
-        eq(p.command[2], "record", "the recorder subcommand is wrong");
-        eq(p.command[4], file, "the recorder target argument is wrong");
-        eq(p.command[5], "DP-1", "the recorder output argument is wrong");
-        eq(p.command[6], "0", "the audio flag is wrong for recordAudio=false");
-        eq(p.command[7], "0", "the multi flag is wrong for a single-output run");
+        eq(PrivacyService.recRun, true, "successful startRecording did not set recRun");
+        var call = lastStartCall();
+        check(call !== null, "RecorderBridge.startRecording call is missing");
+        eq(call.targetPath, file, "the recorder target argument is wrong");
+        eq(call.outputs, ["DP-1"], "the recorder outputs argument is wrong");
+        eq(call.audio, false, "the audio flag is wrong for recordAudio=false");
+        eq(call.allOutputs, false, "the multi flag is wrong for a single-output run");
 
         TestClock.advance(1000);
         eq(PrivacyService.recSecs, 1, "the one-second counter did not run");
-        p.finish(0);
+        RecorderBridge.finish(true, file);
         eq(PrivacyService.recording, false, "a natural exit did not clear recording");
         eq(PrivacyService.recRun, false, "a natural exit left the run allowance");
+        eq(PrivacyService.launchedSerial, 0, "a natural exit did not clear launchedSerial");
         eq(PrivacyService.recSecs, 1, "an exit reset recSecs");
-        var cleanup = lastCleanup();
-        check(cleanup.length >= 8, "an exit did not dispatch the notification shell");
-        if (cleanup.length >= 8) {
-            eq(cleanup[1], PrivacyService.recorderScript, "the cleanup helper path is wrong");
-            eq(cleanup[2], "cleanup", "the cleanup subcommand is wrong");
-            eq(cleanup[4], "0", "the cleanup multi flag is wrong");
-            eq(cleanup[5], file, "the cleanup target is wrong");
-            eq(cleanup[6], "0", "the cleanup exit code is wrong");
-            eq(cleanup[7], "1", "the cleanup expected-file count is wrong");
-            shellRecorder = p.command.slice();
-            shellCleanup = cleanup.slice();
-        }
+        eq(Quickshell.calls.length, 0, "single recording forked a detached shell");
     }
 
     function checkMultiRecording() {
@@ -448,23 +420,18 @@ QtObject {
         check(PrivacyService.recordFile.indexOf(".mp4") < 0,
               "the multi-output target still has an .mp4 extension");
         TestClock.advance(900);
-        var p = recorderProc();
-        check(p !== null, "the multi-output recorder did not start");
-        if (p !== null) {
-            shellMulti = p.command.slice();
-            eq(p.command[5], "DP-1\nDP-2", "multi-output names are not newline-joined");
-            eq(p.command[6], "1", "the audio flag is wrong for recordAudio=true");
-            eq(p.command[7], "1", "the multi flag is wrong");
+        var call = lastStartCall();
+        check(call !== null, "the multi-output recorder did not start");
+        if (call !== null) {
+            eq(call.targetPath, PrivacyService.recordFile, "multi-output target is wrong");
+            eq(call.outputs, ["DP-1", "DP-2"], "multi-output names are wrong");
+            eq(call.audio, true, "the audio flag is wrong for recordAudio=true");
+            eq(call.allOutputs, true, "the multi flag is wrong");
         }
-        if (p !== null) p.finish(0);
-        var cleanup = lastCleanup();
-        if (cleanup.length >= 8) {
-            eq(cleanup[4], "1", "the multi cleanup flag is wrong");
-            eq(cleanup[7], "2", "the multi expected count is wrong");
-            shellMultiCleanup = cleanup.slice();
-        } else {
-            check(false, "a multi-output exit did not dispatch the notification shell");
-        }
+        RecorderBridge.finish(true, "");
+        eq(PrivacyService.recording, false, "multi-output finish did not clear recording");
+        eq(PrivacyService.recRun, false, "multi-output finish did not clear recRun");
+        eq(Quickshell.calls.length, 0, "multi-output recording forked a detached shell");
 
         // One display with all-outputs on stays a single-file run.
         setupRecording("/tmp/lerp-privacy-rec", [{ name: "DP-1" }], "DP-1", true, false);
@@ -473,10 +440,22 @@ QtObject {
         check(PrivacyService.recordFile.slice(-4) === ".mp4",
               "one display with all-outputs lost its .mp4 extension");
         TestClock.advance(900);
-        p = recorderProc();
-        eq(p.command[5], "DP-1", "single-display output argument is wrong");
-        eq(p.command[7], "0", "single-display multi flag is wrong");
-        p.finish(0);
+        call = lastStartCall();
+        eq(call.outputs, ["DP-1"], "single-display output argument is wrong");
+        eq(call.allOutputs, false, "single-display multi flag is wrong");
+        RecorderBridge.finish(true, "");
+    }
+
+    function checkStartFailure() {
+        setupRecording("/tmp/lerp-privacy-rec", [{ name: "DP-1" }], "DP-1", false, false);
+        RecorderBridge.nextStartResult = false;
+        startRecording();
+        eq(PrivacyService.recording, true, "recording was not set before delayed launch");
+        TestClock.advance(900);
+        eq(recorderStarts(), 1, "startRecording was not invoked");
+        eq(PrivacyService.recRun, false, "failed startRecording set recRun");
+        eq(PrivacyService.recording, false, "failed startRecording left recording true");
+        eq(PrivacyService.launchedSerial, 0, "failed startRecording left launchedSerial non-zero");
     }
 
     function checkGuard() {
@@ -504,6 +483,7 @@ QtObject {
         eq(PrivacyService.recording, false, "a pre-launch stop did not clear recording");
         eq(NotificationService.posts.length, 0, "a pre-launch stop notified");
         eq(recorderStarts(), 0, "a pre-launch stop started a recorder");
+        eq(RecorderBridge.stopCalls, 0, "a pre-launch stop called stopRecording");
         TestClock.advance(1000);
         eq(recorderStarts(), 0, "the cancelled launch delay still fired");
         eq(PrivacyService.recordFile, file, "a pre-launch stop cleared the target early");
@@ -515,20 +495,14 @@ QtObject {
         startRecording();
         TestClock.advance(900);
         eq(recorderStarts(), 1, "the stop fixture did not launch");
-        var p = recorderProc();
         stopRecording();
         eq(PrivacyService.recording, false, "stop did not clear recording immediately");
         eq(PrivacyService.recRun, true, "stop cleared the allowance before the recorder exited");
-        var call = lastStopCall();
-        check(call.length >= 4, "stop did not dispatch the kill shell");
-        if (call.length >= 4) {
-            eq(call[1], PrivacyService.recorderScript, "stop helper path is wrong");
-            eq(call[2], "stop", "stop subcommand is wrong");
-        }
+        eq(RecorderBridge.stopCalls, 1, "stop did not call RecorderBridge.stopRecording()");
+        eq(Quickshell.calls.length, 0, "stop forked a detached shell");
         TestClock.advance(10000);
         eq(PrivacyService.recRun, false, "the 10 s force timer did not clear the allowance");
-        eq(p.running, false, "the recorder process stayed on after the force timer");
-        p.finish(130);
+        RecorderBridge.finish(false, "");
         eq(PrivacyService.recording, false, "a stopped run's exit resurrected recording");
     }
 
@@ -536,14 +510,13 @@ QtObject {
         setupRecording("/tmp/lerp-privacy-rec", [{ name: "DP-1" }], "DP-1", false, false);
         startRecording();
         TestClock.advance(900);
-        var p = recorderProc();
         eq(recorderStarts(), 1, "the winding-down fixture did not launch");
         stopRecording();
         PrivacyService.recGuardUntil = 0;
         PrivacyService.toggleRecording();
         eq(PrivacyService.recording, false, "a new run started before the old recorder exited");
         eq(recorderStarts(), 1, "a new recorder started before the old one exited");
-        p.finish(0);
+        RecorderBridge.finish(true, "");
         eq(PrivacyService.recRun, false, "the old exit did not clear the allowance");
         eq(PrivacyService.recording, false, "the old exit changed the current recording state");
     }
@@ -558,16 +531,11 @@ QtObject {
             return;
         }
         console.log("backend-privacy: " + checks + " behaviour checks");
-        console.log("backend-privacy-shell: single " + JSON.stringify(shellRecorder));
-        console.log("backend-privacy-shell: singleCleanup " + JSON.stringify(shellCleanup));
-        console.log("backend-privacy-shell: multi " + JSON.stringify(shellMulti));
-        console.log("backend-privacy-shell: multiCleanup " + JSON.stringify(shellMultiCleanup));
-        console.log("backend-privacy-shell: orphan " + JSON.stringify(shellOrphan));
         Qt.exit(0);
     }
 
     function run() {
-        void PrivacyService.recorderScript;
+        void PrivacyService.recording;
         checkStartup();
         base();
         checkGraph();
@@ -575,6 +543,7 @@ QtObject {
         checkOutputs();
         checkSingleRecording();
         checkMultiRecording();
+        checkStartFailure();
         checkGuard();
         checkStopBeforeLaunch();
         checkStopAfterLaunch();

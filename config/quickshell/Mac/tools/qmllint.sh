@@ -22,9 +22,9 @@ core_dir=${LERP_CORE_DIR:-${repo_root:+$repo_root/../core}}
 if [ -n "$core_dir" ] && [ -d "$core_dir/qml/LerpCore" ]; then
     ln -s "$core_dir/qml/LerpCore" "$tmp/LerpCore"
 fi
-# Link SettingsCore and LerpFiles when built or installed so qmllint resolves them without warnings.
+# Link SettingsCore, LerpFiles, LerpSystem, and LerpSettingsBackend when built or installed so qmllint resolves them without warnings.
 mods="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml"
-for mod in SettingsCore LerpFiles; do
+for mod in SettingsCore LerpFiles LerpSystem LerpSettingsBackend; do
     if [ -n "$core_dir" ] && [ -d "$core_dir/settings-core/build/qml/$mod" ]; then
         ln -s "$core_dir/settings-core/build/qml/$mod" "$tmp/$mod"
     elif [ -d "$mods/$mod" ]; then

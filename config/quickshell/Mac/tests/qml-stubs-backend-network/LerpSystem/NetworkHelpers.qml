@@ -14,6 +14,15 @@ QtObject {
         return addresses[key] || "";
     }
 
+    function ipv4Addresses() {
+        calls.push(["ipv4Addresses"]);
+        var out = {};
+        for (var k in addresses) {
+            if (k !== "" && addresses[k]) out[k] = addresses[k];
+        }
+        return out;
+    }
+
     function rfkillBlocked(type) {
         var key = String(type || "");
         calls.push(["rfkillBlocked", key]);

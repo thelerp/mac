@@ -1,0 +1,2 @@
+module LerpSystem
+singleton RecorderBridge 1.0 RecorderBridge.qml
