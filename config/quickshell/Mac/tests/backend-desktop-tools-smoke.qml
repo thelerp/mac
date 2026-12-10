@@ -144,10 +144,11 @@ Scope {
             check(typeof DesktopToolsService[fns[i]] === "function",
                   "public function " + fns[i] + " is missing");
 
-        check(hasSuffix(DesktopToolsService.openPathScript, "/assets/open-path.sh"),
-              "openPathScript does not resolve to assets/open-path.sh");
-        check(DesktopToolsService.openPathScript.charAt(0) === "/",
-              "openPathScript is not an absolute path");
+        PortalDialogs.reset();
+        DesktopToolsService.openPath("/tmp/test file");
+        eq(PortalDialogs.openPathCalls, ["/tmp/test file"],
+           "openPath did not forward to PortalDialogs.openPath");
+        PortalDialogs.reset();
 
         Settings.system = null;
         Settings.power = null;
@@ -475,18 +476,20 @@ Scope {
            "an empty recents list left loading true");
     }
 
-    // ── T11: openPath argv, no wait, no service notification ───────────────
+    // ── T11: openPath forwards natively via PortalDialogs, no Process/shell ─
     function testOpenPath() {
         Quickshell.reset();
+        PortalDialogs.reset();
         NotificationService.reset();
         var p = searchProcess();
         var before = p.invocations.length;
         DesktopToolsService.openPath("/tmp/lerp a b\tc");
-        eq(Quickshell.calls.length, 1, "openPath did not call execDetached once");
-        eq(Quickshell.calls[0], ["bash", DesktopToolsService.openPathScript, "/tmp/lerp a b\tc"],
-           "openPath did not pass the path as one argv entry");
+        eq(Quickshell.calls.length, 0, "openPath should not spawn a shell via execDetached");
+        eq(PortalDialogs.openPathCalls.length, 1, "openPath did not call PortalDialogs.openPath once");
+        eq(PortalDialogs.openPathCalls[0], "/tmp/lerp a b\tc",
+           "openPath did not pass the exact path to PortalDialogs.openPath");
         DesktopToolsService.openPath("/tmp/lerp-missing");
-        eq(Quickshell.calls.length, 2, "openPath on a missing path was skipped or waited");
+        eq(PortalDialogs.openPathCalls.length, 2, "openPath on a missing path was skipped or waited");
         eq(NotificationService.posts.length, 0,
            "openPath posted a notification from the service");
         eq(p.invocations.length, before, "openPath started a Process");
@@ -787,10 +790,8 @@ Scope {
             check(String(command).indexOf("swaync") < 0,
                   "the service used swaync");
         }
-        for (var q = 0; q < Quickshell.calls.length; q++)
-            check(Quickshell.calls[q][0] === "bash"
-                  && hasSuffix(Quickshell.calls[q][1], "/assets/open-path.sh"),
-                  "Quickshell.execDetached was used for something other than openPath");
+        eq(Quickshell.calls.length, 0,
+           "Quickshell.execDetached should not be used when openPath uses PortalDialogs");
         eq(FileDisk.writes.length, 0, "the tool service wrote a file of its own");
     }
 

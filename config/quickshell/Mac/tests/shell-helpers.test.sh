@@ -5,8 +5,6 @@ repo=$(CDPATH='' cd -- "$R/../../.." 2>/dev/null && pwd || true)
 core_dir=${LERP_CORE_DIR:-${repo:+$repo/../core}}
 BIN_DIR=$R/bin
 [ -d "$BIN_DIR" ] || BIN_DIR=$core_dir/bin
-ASSETS_DIR=$R/assets
-[ -f "$ASSETS_DIR/recent-files.sh" ] || ASSETS_DIR=$core_dir/qml/LerpCore/assets
 lerp_dir=${repo:+$repo/../lerp}
 if [ -n "${LERP_DIR:-}" ] && [ ! -d "$LERP_DIR/plugins/builtin" ] && [ ! -f "$LERP_DIR/shell.qml" ]; then
   lerp_dir=$LERP_DIR
@@ -65,10 +63,6 @@ done
 PATH=$t/b:$PATH WS_ID=special:x WS_LAYOUT=dwindle WS_LOG=$t/ws.log bash "$BIN_DIR/lerp-workspace" cycle >/dev/null 2>&1 && ck no "cycle on a special workspace succeeded"
 [ -s "$t/ws.log" ] && ck no "cycle on a special workspace applied a rule"
 PATH=$t/b:$PATH WS_ID=3 WS_LAYOUT=dwindle WS_LOG=$t/ws.log bash "$BIN_DIR/lerp-workspace" cycle sideways >/dev/null 2>&1 && ck no "cycle accepted a bad direction"
-# recent-files: bookmark without timestamp is skipped
-mkdir -p "$t/h/.local/share" "$t/o"; : >"$t/o/old.txt"
-printf '<bookmark href="file://%s/old.txt">\n' "$t/o" >"$t/h/.local/share/recently-used.xbel"
-HOME=$t/h XDG_DATA_HOME=$t/h/.local/share sh "$ASSETS_DIR/recent-files.sh" 2>/dev/null | grep -q old.txt && ck no "recent-files untimed entry listed"
 # share: failing wl-copy leaves nothing and says why; invalid dir aborts
 mkdir "$t/s" "$t/rt"; printf '#!/bin/sh\nexit 1\n' >"$t/s/wl-copy"; printf '#!/bin/sh\nfor a; do l=$a; done\nprintf x >"$l"\n' >"$t/s/grim"; chmod +x "$t/s/"*
 printf 'x' >"$t/f"

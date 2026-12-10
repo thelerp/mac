@@ -56,7 +56,7 @@ PageBase {
         page.zoomScroll = scroll;
         page.zoomMod = mod;
         page.actionError = "";
-        if (!A11yBridge.setZoomBinds(kbd, scroll, mod, Paths.asset("a11y-hypr.sh"))) {
+        if (!A11yBridge.setZoomBinds(kbd, scroll, mod)) {
             page.actionError = I18n.tr("Could not update zoom shortcuts.");
             page.refreshStatus();
         }

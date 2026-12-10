@@ -228,7 +228,7 @@ PageBase {
             }
             Field {
                 title: I18n.tr("Command-line helper")
-                subtitle: I18n.tr("Use lerp-a11y orca to launch Orca, or bind a11y-speech.sh speak selection to a shortcut.")
+                subtitle: I18n.tr("Use lerp-a11y orca to launch Orca, or configure Read and Speak shortcuts in Keyboard settings.")
             }
         }
     }
