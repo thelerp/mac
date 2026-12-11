@@ -32,13 +32,12 @@ Before opening a pull request, run the full standalone suite (with `../core` pre
 sh tests/run.sh
 ```
 
-To also exercise cross-repo parity checks (Hyprland config, session helpers, `lerp-dev`
-tools, and window plugin option parity), point at sibling checkouts:
+To also exercise cross-repo parity checks (Hyprland config, session helpers, and `lerp-dev`
+tools), point at sibling checkouts:
 
 ```sh
 LERP_CORE_DIR=../core \
 LERP_DIR=../lerp \
-HYPRDECOR_DIR=../hyprdecor \
 sh tests/run.sh
 ```
 

@@ -15,7 +15,7 @@ copyright and license notices below.
 | Settings app (`config/quickshell/LerpSettings`) | Adapted from the settings tree of [`0-ss/MacShell`](https://github.com/0-ss/MacShell) into a standalone app | MIT, Copyright (c) 2026 Rickky (0-ss) and contributors | Pages, panes, models (`BarModel.qml`, `DockModel.qml`), `settings/SettingsRegistry.js`, and translations retain the MIT notice alongside Lerp-authored standalone app facades and backend. | `LICENSES/MIT-MacShell.txt` |
 | Lock screen (`config/quickshell/LerpLock`) | [`0-ss/MacShell`](https://github.com/0-ss/MacShell) (`MacLock/` directory) | MIT, Copyright (c) 2026 Rickky (0-ss) and contributors | `LockScreen.qml`, visual components, shaders, and translations retain the MIT notice alongside Lerp-authored lock settings, launcher, watchdog, sleep hook, and core state files. | `config/quickshell/LerpLock/LICENSE`, `LICENSES/MIT-MacShell.txt` |
 | Open Runde fonts | [Open Runde](https://github.com/lauridskern/open-runde) | SIL OFL-1.1; Copyright 2023 Laurids Kern; based on Inter, Copyright (c) 2016 The Inter Project Authors | Bundled font binaries under `Mac/assets/fonts/` and `LerpLock/fonts/`. | `config/quickshell/Mac/assets/fonts/OFL.txt`, `LICENSES/OFL-1.1.txt` |
-| Hugeicons | [Hugeicons](https://hugeicons.com) | MIT, Copyright (c) 2024 Halal Labs | Iconography references in shell UI components. | `LICENSES/MIT-Hugeicons.txt` |
+| Hugeicons | [Hugeicons](https://hugeicons.com) | MIT, Copyright (c) 2025 Hugeicons | Iconography references in shell UI components. | `LICENSES/MIT-Hugeicons.txt` |
 
 ## Runtime dependencies (not vendored)
 

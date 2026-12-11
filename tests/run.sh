@@ -1,7 +1,7 @@
 #!/bin/sh
 # One-command test entry for mac.
 # Uses LERP_CORE_DIR (default ../core) for shared LerpCore modules, schema,
-# services, and CLI helpers; when sibling checkouts (LERP_DIR, HYPRDECOR_DIR)
+# services, and CLI helpers; when sibling checkouts (LERP_DIR)
 # or LERP_DEV are present, cross-repo checks run automatically as well.
 set -eu
 

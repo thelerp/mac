@@ -50,7 +50,7 @@ sh scripts/build-shaders.sh
 
 ## Related repos
 
-Part of the [Lerp](https://github.com/thelerp) stack alongside [`core`](https://github.com/thelerp/core), [`lerp`](https://github.com/thelerp/lerp), [`greeter`](https://github.com/thelerp/greeter), [`hyprdecor`](https://github.com/thelerp/hyprdecor), and [`hyprlerp`](https://github.com/thelerp/hyprlerp).
+Part of the [Lerp](https://github.com/thelerp) stack alongside [`core`](https://github.com/thelerp/core), [`lerp`](https://github.com/thelerp/lerp), [`greeter`](https://github.com/thelerp/greeter), and [`hyprlerp`](https://github.com/thelerp/hyprlerp).
 
 Cross-repo checks look in `../` by default and accept these env overrides:
 
@@ -58,7 +58,6 @@ Cross-repo checks look in `../` by default and accept these env overrides:
 | --- | --- | --- |
 | `LERP_CORE_DIR` | `../core` | `LerpCore`, `settings-core`, schema, `bin/` |
 | `LERP_DIR` | `../lerp` | Hyprland Lua config, session scripts, `manifest.toml`, `lerp-dev` |
-| `HYPRDECOR_DIR` | `../hyprdecor` | Plugin option parity checks |
 | `LERP_DEV` | `PATH` → `$LERP_DIR/build/tools/lerp-dev` | Native `lerp-dev` checks |
 
 Missing sibling repos are skipped cleanly instead of failing standalone runs.

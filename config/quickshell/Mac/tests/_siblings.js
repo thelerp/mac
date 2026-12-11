@@ -59,14 +59,6 @@ function sessionDir() {
   return lerpDir();
 }
 
-function windowsDir() {
-  return resolveSibling('HYPRDECOR_DIR', 'hyprdecor', 'src');
-}
-
-function pluginDir() {
-  return windowsDir();
-}
-
 function docsDir() {
   return resolveSibling('LERP_DIR', 'lerp', 'docs');
 }
@@ -75,4 +67,4 @@ function skipSibling(testName, siblingName, envVar) {
   console.log(`SKIP: ${testName}: ${siblingName} absent (set ${envVar})`);
 }
 
-module.exports = { REPO_ROOT, SHELL_ROOT, resolveSibling, coreDir, coreQmlDir, corePath, resolveAsset, lerpDir, sessionDir, windowsDir, pluginDir, docsDir, skipSibling };
+module.exports = { REPO_ROOT, SHELL_ROOT, resolveSibling, coreDir, coreQmlDir, corePath, resolveAsset, lerpDir, sessionDir, docsDir, skipSibling };
