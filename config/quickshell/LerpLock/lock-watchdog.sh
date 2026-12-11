@@ -3,10 +3,18 @@
 
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 _bin_home=${XDG_BIN_HOME:-$HOME/.local/bin}
+_rt_path=""
+for _rt_bin in \
+    "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin}" \
+    "/usr/lib/quicklerp/bin" \
+    "/opt/lerp/current/bin"; do
+    [ -n "$_rt_bin" ] && [ -d "$_rt_bin" ] && _rt_path="${_rt_path:+$_rt_path:}$_rt_bin"
+done
 case ":${PATH:-}:" in
-    *":$_bin_home:"*) ;;
-    *) PATH="$_bin_home:${PATH:-/usr/local/bin:/usr/bin:/bin}"; export PATH ;;
+    *":$_bin_home:"*) [ -n "$_rt_path" ] && PATH="$_bin_home:$_rt_path:${PATH:-/usr/local/bin:/usr/bin:/bin}" ;;
+    *) PATH="$_bin_home:${_rt_path:+$_rt_path:}${PATH:-/usr/local/bin:/usr/bin:/bin}" ;;
 esac
+export PATH
 QSG_DISTANCEFIELD_ANTIALIASING=${QSG_DISTANCEFIELD_ANTIALIASING:-gray}
 export QSG_DISTANCEFIELD_ANTIALIASING
 QSG_RENDER_LOOP=${QSG_RENDER_LOOP:-threaded}
@@ -17,8 +25,14 @@ QSG_NO_DEPTH_BUFFER=${QSG_NO_DEPTH_BUFFER-1}
 export QSG_NO_DEPTH_BUFFER
 _qml_root=${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml
 _qs_parent=$(dirname -- "$script_dir")
-for _qml_dir in "$_qml_root" "$_qs_parent" /opt/lerp/current/qml; do
-    [ -d "$_qml_dir" ] || continue
+for _qml_dir in \
+    "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/qml}" \
+    "$_qml_root" \
+    "$_qs_parent" \
+    "/usr/lib/lerp/qml" \
+    "/usr/share/lerp/qml" \
+    "/opt/lerp/current/qml"; do
+    [ -n "$_qml_dir" ] && [ -d "$_qml_dir" ] || continue
     case ":${QML_IMPORT_PATH:-}:" in
         *":$_qml_dir:"*) ;;
         *) QML_IMPORT_PATH="${QML_IMPORT_PATH:+$QML_IMPORT_PATH:}$_qml_dir" ;;

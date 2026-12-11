@@ -494,7 +494,7 @@ QtObject {
     function systemdAutoTimer() { return ({ systemdOk: false, autoUnit: "", autoEnabled: false }); }
     function alpmUpdates() { return ({ available: false, pkgMgr: "none", count: 0, items: [] }); }
     function flatpakUpdates() { return ({ available: false, count: 0, items: [] }); }
-    function lerpStatus() { return ({ lerpVersion: "", lerpAvailable: false, lerpMode: "none", lerpStatus: "", lerpBehind: false }); }
+    function lerpStatus() { return ({ lerpVersion: "", lerpAvailable: false, lerpMode: "none", lerpInstallMode: "none", lerpChannel: "", lerpCanSwitchChannel: false, lerpUpdateCommand: "", lerpStatus: "", lerpBehind: false }); }
     function checkAll(syncPacman) {}
     function checkDesktop() {}
 }
