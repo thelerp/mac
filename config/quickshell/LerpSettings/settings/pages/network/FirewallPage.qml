@@ -133,7 +133,9 @@ PageBase {
         Card {
             Field {
                 title: I18n.tr("Block all incoming connections")
-                subtitle: I18n.tr("Deny unsolicited incoming network connections by default.")
+                subtitle: page.backend === "ufw"
+                    ? I18n.tr("Deny unsolicited incoming network connections by default. Turning this off allows all incoming connections.")
+                    : I18n.tr("Deny unsolicited incoming network connections by default.")
                 Toggle {
                     checked: page.optBlockAll
                     onToggled: v => { page.optBlockAll = v; }
