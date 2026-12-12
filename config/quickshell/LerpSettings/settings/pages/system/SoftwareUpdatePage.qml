@@ -23,6 +23,10 @@ PageBase {
     property string desktopStatus: ""
     property string desktopVersion: ""
     property string desktopMode: "none"
+    property string desktopInstallMode: "none"
+    property string desktopChannel: ""
+    property bool desktopCanSwitchChannel: false
+    property string desktopUpdateCommand: ""
     property bool desktopAvailable: false
     property bool desktopBehind: false
     property bool desktopChecking: false
@@ -34,6 +38,24 @@ PageBase {
     property string autoError: ""
     property string lastChecked: ""
 
+    readonly property string desktopInstallModeLabel: {
+        if (page.desktopInstallMode === "native-pacman") return I18n.tr("Native (Arch / pacman)");
+        if (page.desktopInstallMode === "native-dnf") return I18n.tr("Native (Fedora / DNF)");
+        if (page.desktopInstallMode === "native-zypper") return I18n.tr("Native (openSUSE / zypper)");
+        if (page.desktopInstallMode === "native-apt") return I18n.tr("Native (Ubuntu / apt)");
+        if (page.desktopInstallMode === "nix") return I18n.tr("Nix / NixOS Flake");
+        if (page.desktopInstallMode === "lerp-up") return I18n.tr("Bundled (lerp-up)");
+        if (page.desktopInstallMode === "git-checkout") return I18n.tr("Git Checkout");
+        return "";
+    }
+    readonly property string defaultDesktopSubtitle: {
+        if (page.desktopInstallMode === "lerp-up") return I18n.tr("Managed by lerp-up.");
+        if (page.desktopInstallMode.startsWith("native-"))
+            return I18n.tr("Managed by your distribution package manager.");
+        if (page.desktopInstallMode === "nix")
+            return I18n.tr("Managed declaratively by Nix.");
+        return I18n.tr("Check for updates to the Lerp desktop shell.");
+    }
     readonly property int totalUpdates: page.pkgCount + page.flatpakCount
     readonly property string updateHeadline: {
         if (page.totalUpdates === 1) return I18n.tr("1 Update Available");
@@ -85,6 +107,19 @@ PageBase {
 
     function runDesktopUpdate() {
         if (!page.ctx) return;
+        if ((page.desktopInstallMode.startsWith("native-") || page.desktopInstallMode === "nix")
+                && page.desktopUpdateCommand !== "") {
+            page.ctx.openTerminal(page.desktopUpdateCommand);
+            return;
+        }
+        if (page.desktopInstallMode === "lerp-up") {
+            page.ctx.openTerminal(
+                "if command -v lerp-up >/dev/null 2>&1; then lerp-up update; "
+                + "elif [ -x \"/opt/lerp/current/bin/lerp-up\" ]; then /opt/lerp/current/bin/lerp-up update; "
+                + "else lerp update; fi"
+            );
+            return;
+        }
         var cli = Paths.bin("lerp");
         var helper = Paths.bin("lerp-update");
         page.ctx.openTerminal(
@@ -92,6 +127,16 @@ PageBase {
             + "elif [ -x \"" + cli + "\" ]; then \"" + cli + "\" update; "
             + "elif command -v lerp-update >/dev/null 2>&1; then lerp-update; "
             + "else \"" + helper + "\"; fi"
+        );
+    }
+
+    function switchDesktopChannel(target) {
+        if (!page.ctx || !page.desktopCanSwitchChannel) return;
+        if (target !== "stable" && target !== "nightly") return;
+        if (target === page.desktopChannel) return;
+        page.ctx.openTerminal(
+            "if command -v lerp-up >/dev/null 2>&1; then lerp-up channel set " + target + " && lerp-up update; "
+            + "elif [ -x \"/opt/lerp/current/bin/lerp-up\" ]; then /opt/lerp/current/bin/lerp-up channel set " + target + " && /opt/lerp/current/bin/lerp-up update; fi"
         );
     }
 
@@ -124,6 +169,10 @@ PageBase {
             page.flatpakItems = page.toArray(d.flatpakItems);
             if ("lerpVersion" in d) page.desktopVersion = String(d.lerpVersion || "");
             if ("lerpMode" in d) page.desktopMode = String(d.lerpMode || "none");
+            if ("lerpInstallMode" in d) page.desktopInstallMode = String(d.lerpInstallMode || "none");
+            if ("lerpChannel" in d) page.desktopChannel = String(d.lerpChannel || "");
+            if ("lerpCanSwitchChannel" in d) page.desktopCanSwitchChannel = d.lerpCanSwitchChannel === true;
+            if ("lerpUpdateCommand" in d) page.desktopUpdateCommand = String(d.lerpUpdateCommand || "");
             if ("lerpAvailable" in d) page.desktopAvailable = d.lerpAvailable === true;
             if ("lerpBehind" in d) page.desktopBehind = d.lerpBehind === true;
             if ("lerpStatus" in d) {
@@ -143,6 +192,10 @@ PageBase {
             var d = info || ({});
             if ("lerpVersion" in d) page.desktopVersion = String(d.lerpVersion || "");
             if ("lerpMode" in d) page.desktopMode = String(d.lerpMode || "none");
+            if ("lerpInstallMode" in d) page.desktopInstallMode = String(d.lerpInstallMode || "none");
+            if ("lerpChannel" in d) page.desktopChannel = String(d.lerpChannel || "");
+            if ("lerpCanSwitchChannel" in d) page.desktopCanSwitchChannel = d.lerpCanSwitchChannel === true;
+            if ("lerpUpdateCommand" in d) page.desktopUpdateCommand = String(d.lerpUpdateCommand || "");
             if ("lerpAvailable" in d) page.desktopAvailable = d.lerpAvailable === true;
             if ("lerpBehind" in d) page.desktopBehind = d.lerpBehind === true;
             var status = String(d.lerpStatus || "");
@@ -259,9 +312,7 @@ PageBase {
             title: page.desktopVersion !== "" ? (I18n.tr("Lerp") + " " + page.desktopVersion) : I18n.tr("Lerp")
             subtitle: page.desktopStatus !== ""
                 ? page.desktopStatus
-                : (page.desktopMode === "release"
-                    ? I18n.tr("Managed by lerp-up.")
-                    : I18n.tr("Check for updates to the Lerp desktop shell."))
+                : page.defaultDesktopSubtitle
             leading: Glyph {
                 width: 26; height: 26; radius: 7
                 wg: "update"
@@ -289,6 +340,29 @@ PageBase {
                     text: I18n.tr("Update Now")
                     onClicked: page.runDesktopUpdate()
                 }
+            }
+        }
+        Field {
+            visible: page.desktopInstallMode !== "none"
+            title: I18n.tr("Install Mode")
+            subtitle: page.desktopUpdateCommand !== ""
+                ? page.desktopInstallModeLabel + " \u00b7 " + page.desktopUpdateCommand
+                : page.desktopInstallModeLabel
+            Tag {
+                visible: page.desktopChannel !== "" && !page.desktopCanSwitchChannel
+                text: page.desktopChannel === "nightly" ? I18n.tr("Nightly") : I18n.tr("Stable")
+                variant: page.desktopChannel === "nightly" ? "accent" : "neutral"
+            }
+        }
+        Field {
+            visible: page.desktopCanSwitchChannel
+            title: I18n.tr("Release Channel")
+            subtitle: I18n.tr("Stable tracks soak-tested releases; Nightly tracks daily builds.")
+            Segmented {
+                label: I18n.tr("Release Channel")
+                model: [I18n.tr("Stable"), I18n.tr("Nightly")]
+                current: page.desktopChannel === "nightly" ? 1 : 0
+                onPicked: i => page.switchDesktopChannel(i === 1 ? "nightly" : "stable")
             }
         }
     }
