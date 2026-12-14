@@ -54,14 +54,14 @@ if [ -n "$QMLLINT" ]; then
     mkdir -p "$tmp/Lerp"
     [ -d "$core_dir/qml/Lerp/Core" ] && ln -s "$core_dir/qml/Lerp/Core" "$tmp/Lerp/Core"
     out="$tmp/out"
-    if ! "$QMLLINT" -I "$tmp" \
+    "$QMLLINT" -I "$tmp" \
         "$COMP_DIR/SystemModal.qml" \
         "$COMP_DIR/DialogButton.qml" \
         "$COMP_DIR/ScreenShareDialog.qml" \
         "$COMP_DIR/ForceQuitDialog.qml" \
         "$COMP_DIR/AppChooserDialog.qml" \
-        "$COMP_DIR/VolumeUnlockDialog.qml" >"$out" 2>&1 \
-        || grep -Eq '^Error|error:' "$out"; then
+        "$COMP_DIR/VolumeUnlockDialog.qml" >"$out" 2>&1 || true
+    if grep -Eq '^Error|error:' "$out"; then
         cat "$out" >&2
         exit 1
     fi

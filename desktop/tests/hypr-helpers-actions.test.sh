@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2034
 # Behavioural fake-binary harness for the Hyprland action helpers:
 # lerp-share, lerp-window and lerp-workspace.
 #
@@ -487,6 +488,7 @@ b4_eq "$(b4_notify_count)" 0 "save tilde notify disabled"
 b4_rt_is_clean "save tilde temp"
 
 b4_case "share save expands a tilde subdirectory"
+# shellcheck disable=SC2088
 B4_SCREENSHOT_DIR='~/shots'
 b4_run lerp-share screenshot screen
 b4_rc_zero "save tilde subdir"

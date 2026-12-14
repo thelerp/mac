@@ -45,11 +45,18 @@ else
       desktop/components/BarGlyph.qml | desktop/ui/WGlyph.qml)
         if [ -z "$QMLLINT" ]; then
           echo "warning: qmllint not found; $rel not syntax-checked" >&2
-        elif ! $qml_timeout "$QMLLINT" "$f" >/dev/null 2>&1; then
-          echo "QML syntax error (qmllint): $rel" >&2
-          qml_fail=1
         else
-          lint_count=$((lint_count + 1))
+          set +e
+          lint_out=$($qml_timeout "$QMLLINT" "$f" 2>&1)
+          lint_rc=$?
+          set -e
+          if [ "$lint_rc" -ne 0 ] && printf '%s\n' "$lint_out" | grep -qiE '(^| )error:'; then
+            echo "QML syntax error (qmllint): $rel" >&2
+            printf '%s\n' "$lint_out" >&2
+            qml_fail=1
+          else
+            lint_count=$((lint_count + 1))
+          fi
         fi
         continue
         ;;

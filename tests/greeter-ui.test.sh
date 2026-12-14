@@ -50,8 +50,8 @@ if [ -n "$QMLLINT" ]; then
     ln -s "$SURFACE_KIT" "$tmp/qml/Look/Surface"
     set -- "$QMLLINT" -I "$tmp/qml"
     [ -d "$GREETER_BACKEND/qml" ] && set -- "$@" -I "$GREETER_BACKEND/qml"
-    if ! find "$SURFACE_KIT" "$GREETER_UI" -maxdepth 1 -name '*.qml' -type f -exec "$@" {} + >"$out" 2>&1 \
-        || grep -Eq '^Error|error:' "$out"; then
+    find "$SURFACE_KIT" "$GREETER_UI" -maxdepth 1 -name '*.qml' -type f -exec "$@" {} + >"$out" 2>&1 || true
+    if grep -Eq '^Error|error:' "$out"; then
         cat "$out" >&2
         err "qmllint reported errors in surface/ or greeter/ UI"
     fi

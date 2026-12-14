@@ -46,6 +46,11 @@ if [ -z "$QSB" ]; then
     exit 1
 fi
 
+QSB_ARGS=(--glsl 100es,120,150 --hlsl 50 --msl 12)
+if "$QSB" --help 2>&1 | grep -q -- '--qt6'; then
+    QSB_ARGS=(--qt6)
+fi
+
 roots=(
     "$ROOT/desktop"
     "$ROOT/surface"
@@ -60,7 +65,7 @@ build_one() {
         return 0
     fi
     printf '%s\n' "building $src -> $out"
-    "$QSB" --qt6 -o "$out" "$src"
+    "$QSB" "${QSB_ARGS[@]}" -o "$out" "$src"
 }
 
 count=0

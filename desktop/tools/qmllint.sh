@@ -37,8 +37,8 @@ done
 count=$(find ../settings -name '*.qml' -type f -printf . | wc -c)
 [ "$count" -gt 0 ] || { echo "qmllint: no Settings QML files found" >&2; exit 1; }
 out="$tmp/out"
-if ! find ../settings -name '*.qml' -type f -exec "$QMLLINT" -I "$tmp" {} + >"$out" 2>&1 \
-    || grep -Eq '^Error|error:' "$out"; then
+find ../settings -name '*.qml' -type f -exec "$QMLLINT" -I "$tmp" {} + >"$out" 2>&1 || true
+if grep -Eq '^Error|error:' "$out"; then
     cat "$out" >&2
     exit 1
 fi

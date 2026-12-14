@@ -16,7 +16,7 @@ stubs=$tests/qml-stubs-lock-core
 driver=$tests/lock-core-driver.qml
 
 qml=""
-for c in qml6 /usr/lib/qt6/bin/qml6; do
+for c in qml6 /usr/lib/qt6/bin/qml6 qml /usr/lib/qt6/bin/qml; do
     if command -v "$c" >/dev/null 2>&1; then qml=$c; break; fi
 done
 [ -n "$qml" ] || { echo "lock-core: no Qt Quick runtime (skipped)"; exit 0; }
