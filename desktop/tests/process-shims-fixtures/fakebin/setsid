@@ -15,11 +15,13 @@ if [ -n "$log" ]; then
     printf '%s' "$a" >"$log/setsid.$n.arg$i"
     i=$((i + 1))
   done
-  # Address the fake shell's own fd, not the readlink process's fd (a command
-  # substitution/redirect would otherwise point at the recording file).
-  for fd in 0 1 2; do
-    /usr/bin/readlink "/proc/$$/fd/$fd" >"$log/setsid.$n.fd$fd" 2>/dev/null || true
-  done
+  # Dup original fds 0/1/2 onto 3/4/5 before any redirection so dash (which applies
+  # redirects in the parent shell before forking) still reports the inherited targets.
+  exec 3<&0 4>&1 5>&2
+  /usr/bin/readlink "/proc/$$/fd/3" >"$log/setsid.$n.fd0" 2>/dev/null || true
+  /usr/bin/readlink "/proc/$$/fd/4" >"$log/setsid.$n.fd1" 2>/dev/null || true
+  /usr/bin/readlink "/proc/$$/fd/5" >"$log/setsid.$n.fd2" 2>/dev/null || true
+  exec 3<&- 4>&- 5>&-
   [ -n "${LERP_FAKE_EVENTS:-}" ] && printf 'setsid\n' >>"$LERP_FAKE_EVENTS"
 fi
 [ -n "${FAKE_SETSID_SLEEP:-}" ] && /bin/sleep "$FAKE_SETSID_SLEEP"

@@ -41,7 +41,7 @@ contains "$out" "grim is not installed"
 printf '#!/bin/sh\nexit 0\n' > "$tmp/grim"
 chmod +x "$tmp/grim"
 rm -f "$tmp/magick"
-set +e; out=$(PATH="$tmp" LERP_DEV= LERP_DIR="$tmp/no-lerp" /bin/sh "$script" --check 2>&1); rc=$?; set -e
+set +e; out=$(PATH="$tmp" LERP_DEV='' LERP_DIR="$tmp/no-lerp" /bin/sh "$script" --check 2>&1); rc=$?; set -e
 check "$rc" 3 "probe without an image reader"
 contains "$out" "no image reader"
 

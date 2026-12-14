@@ -1,4 +1,5 @@
 #!/bin/bash
+# shellcheck disable=SC2034
 # Behavioural contract harness for lerp-appearance, lerp-monitor and
 # lerp-scale-fix (B4-G2). The production helpers run with env -i against a fake
 # hyprctl, fake sleep/date and temporary XDG roots. No live compositor, no

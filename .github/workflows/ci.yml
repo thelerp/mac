@@ -44,6 +44,7 @@ jobs:
 
       - name: Install Qt6 shader/QML lint and shell tools
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             cmake ninja-build g++ jq shellcheck \
