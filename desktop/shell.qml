@@ -113,6 +113,7 @@ ShellRoot {
     PolkitApp { id: polkitAgent; hub: sharedHub }
     GlobalShortcutsDialog { id: globalShortcutsDialog }
     ScreenShareDialog { id: screenShareDialog }
+    SystemDialog { id: systemDialog }
     DeferredLoader {
         wantOpen: ForceQuitService.open
         ForceQuitDialog {}

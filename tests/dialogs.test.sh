@@ -58,6 +58,7 @@ if [ -n "$QMLLINT" ]; then
         "$COMP_DIR/SystemModal.qml" \
         "$COMP_DIR/DialogButton.qml" \
         "$COMP_DIR/ScreenShareDialog.qml" \
+        "$COMP_DIR/SystemDialog.qml" \
         "$COMP_DIR/ForceQuitDialog.qml" \
         "$COMP_DIR/AppChooserDialog.qml" \
         "$COMP_DIR/VolumeUnlockDialog.qml" >"$out" 2>&1 || true

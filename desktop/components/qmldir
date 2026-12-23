@@ -53,6 +53,7 @@ OsdController 1.0 OsdController.qml
 SystemModal 1.0 SystemModal.qml
 DialogButton 1.0 DialogButton.qml
 ScreenShareDialog 1.0 ScreenShareDialog.qml
+SystemDialog 1.0 SystemDialog.qml
 ForceQuitDialog 1.0 ForceQuitDialog.qml
 AppChooserDialog 1.0 AppChooserDialog.qml
 VolumeUnlockDialog 1.0 VolumeUnlockDialog.qml
