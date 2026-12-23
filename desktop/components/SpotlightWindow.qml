@@ -141,8 +141,8 @@ PanelWindow {
             veil: host.panelDarkMode ? 0.6 : 0
             tint: host.glassOpacity
             whiteEdge: false
-            // Keep Spotlight on alpha-mask blur so the split shader and discs match.
-            analytical: false
+            // Use analytical shapes except during the split metaball morph.
+            analytical: !spot.showMetaGlass
         }
 
         Item {
@@ -332,7 +332,7 @@ PanelWindow {
                 visible: opacity > 0.001
                 Behavior on opacity { NumberAnimation { duration: host.reduceMotion ? 0 : Theme.fast; easing.type: Easing.OutCubic } }
 
-                GGlass { anchors.fill: parent; gx: spg; cornerR: fullCard.cornerR; analytical: false }
+                GGlass { anchors.fill: parent; gx: spg; cornerR: fullCard.cornerR }
                 MenuBorder { visible: !Theme.glassCompositorRim; amount: 0.3; anchors.fill: parent; cornerR: fullCard.cornerR; dark: host.panelDarkMode; tint: host.menuBorderColor }
 
                 ModeHeader {

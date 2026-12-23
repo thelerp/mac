@@ -82,7 +82,7 @@ Item {
         Behavior on width { enabled: !spRow.splitMorphActive; NumberAnimation { duration: host.reduceMotion ? 0 : 200; easing.type: Easing.OutCubic } }
         height: 48
         GGlass {
-            visible: !spRow.showMetaGlass; anchors.fill: parent; gx: spRow.glassCtx; cornerR: 24; analytical: false
+            visible: !spRow.showMetaGlass; anchors.fill: parent; gx: spRow.glassCtx; cornerR: 24
             opacity: spRow.joined ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: host.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic } }
         }

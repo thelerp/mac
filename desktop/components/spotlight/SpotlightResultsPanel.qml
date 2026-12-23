@@ -43,7 +43,7 @@ Item {
     height: targetH
     Behavior on height { enabled: resPanel.visible; NumberAnimation { duration: host.reduceMotion ? 0 : Theme.base; easing.type: Easing.OutCubic } }
 
-    GGlass { anchors.fill: parent; gx: resPanel.glassCtx; cornerR: resPanel.cornerR; analytical: false }
+    GGlass { anchors.fill: parent; gx: resPanel.glassCtx; cornerR: resPanel.cornerR }
     MenuBorder { visible: !Theme.glassCompositorRim; amount: 0.3; anchors.fill: parent; cornerR: resPanel.cornerR; dark: host.panelDarkMode; tint: host.menuBorderColor }
 
     Rectangle {
