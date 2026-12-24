@@ -19,10 +19,17 @@ Item {
     property real engageBlur: 0.0
     property real engageOpacity: 0.0
     property int engageDuration: 650
+    property int vignetteDuration: 220
     property real topVignetteAlpha: 0.22
     property real bottomVignetteAlpha: 0.30
-    Behavior on topVignetteAlpha { NumberAnimation { duration: root.reduceMotion ? 1 : 220; easing.type: Easing.OutCubic } }
-    Behavior on bottomVignetteAlpha { NumberAnimation { duration: root.reduceMotion ? 1 : 220; easing.type: Easing.OutCubic } }
+    Behavior on topVignetteAlpha {
+        enabled: root.vignetteDuration > 0
+        NumberAnimation { duration: root.reduceMotion ? 1 : root.vignetteDuration; easing.type: Easing.OutCubic }
+    }
+    Behavior on bottomVignetteAlpha {
+        enabled: root.vignetteDuration > 0
+        NumberAnimation { duration: root.reduceMotion ? 1 : root.vignetteDuration; easing.type: Easing.OutCubic }
+    }
     property real topVignetteStop: 0.35
     property real bottomVignetteStop: 0.72
 

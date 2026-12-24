@@ -35,11 +35,83 @@ Item {
     readonly property int animBase: animOn ? 560 : 1
     readonly property int animFast: animOn ? 220 : 1
     readonly property int leaveDur: animOn ? 220 : 1
+    property real enterProgress: 0.0
+    property real leaveProgress: 0.0
+    readonly property real chromeAlpha: enterProgress * (1.0 - leaveProgress)
+
+    Component.onCompleted: {
+        if (isPrimary && st && st.uiControlsLaunch !== undefined)
+            st.uiControlsLaunch = true;
+    }
+
+    onIsPrimaryChanged: {
+        if (isPrimary && st && st.uiControlsLaunch !== undefined)
+            st.uiControlsLaunch = true;
+    }
+
+    onShownChanged: {
+        if (shown) {
+            if (animOn) {
+                enterAnim.restart();
+            } else {
+                enterAnim.stop();
+                enterProgress = 1.0;
+            }
+        }
+    }
 
     onLeavingChanged: {
         if (leaving) {
             openMenu = "";
             if (st && st.oskOpen) st.oskOpen = false;
+            postLeaveFlushTimer.stop();
+            leaveProgress = 0.0;
+            if (animOn) {
+                leaveAnim.restart();
+            } else {
+                leaveAnim.stop();
+                leaveProgress = 1.0;
+                if (isPrimary) postLeaveFlushTimer.restart();
+            }
+        } else {
+            leaveAnim.stop();
+            postLeaveFlushTimer.stop();
+            leaveProgress = 0.0;
+        }
+    }
+
+    NumberAnimation {
+        id: enterAnim
+        target: gs
+        property: "enterProgress"
+        to: 1.0
+        duration: gs.animBase
+        easing.type: Easing.OutCubic
+    }
+
+    NumberAnimation {
+        id: leaveAnim
+        target: gs
+        property: "leaveProgress"
+        to: 1.0
+        duration: gs.leaveDur
+        easing.type: Easing.OutCubic
+        onStopped: {
+            if (gs.leaving && gs.leaveProgress >= 0.999 && gs.isPrimary)
+                postLeaveFlushTimer.restart();
+        }
+    }
+
+    // After leaveProgress reaches 1.0 (all chrome & vignettes at opacity 0),
+    // wait ~3-4 vblanks so QtQuick swaps and Hyprland scans out the clean
+    // wallpaper-only frame to the CRTC before VT_ACTIVATE freezes the greeter.
+    Timer {
+        id: postLeaveFlushTimer
+        interval: gs.animOn ? 65 : 20
+        running: false
+        onTriggered: {
+            if (gs.leaving && gs.isPrimary && gs.st && typeof gs.st.completeLaunch === "function")
+                gs.st.completeLaunch();
         }
     }
 
@@ -125,8 +197,7 @@ Item {
         }
     }
 
-    opacity: shown && (!leaving || seamless) ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutQuint } }
+    opacity: seamless ? (shown ? 1.0 : 0.0) : chromeAlpha
 
     SceneBackdrop {
         id: backdrop
@@ -137,11 +208,12 @@ Item {
         dark: gs.dark
         shown: gs.shown
         leaving: gs.leaving
-        initialScale: 1.06
+        initialScale: gs.seamless ? 1.0 : 1.06
         leavingScale: gs.seamless ? 1.0 : 1.05
         scaleDuration: gs.leaving ? gs.leaveDur : gs.animBase
-        topVignetteAlpha: gs.leaving && gs.seamless ? 0.0 : (gs.hc ? 0.52 : (gs.dark ? 0.24 : 0.14))
-        bottomVignetteAlpha: gs.leaving && gs.seamless ? 0.0 : (gs.hc ? 0.60 : (gs.dark ? 0.30 : 0.18))
+        vignetteDuration: gs.seamless ? 0 : 220
+        topVignetteAlpha: (gs.hc ? 0.52 : (gs.dark ? 0.24 : 0.14)) * (gs.seamless ? gs.chromeAlpha : 1.0)
+        bottomVignetteAlpha: (gs.hc ? 0.60 : (gs.dark ? 0.30 : 0.18)) * (gs.seamless ? gs.chromeAlpha : 1.0)
         topVignetteStop: 0.24
         bottomVignetteStop: 0.78
     }
@@ -192,9 +264,8 @@ Item {
         font.family: gs.fam
         font.pixelSize: 12.5 * gs.u * gs.ts
         font.weight: Font.Medium
-        opacity: gs.shown && !gs.leaving ? 0.92 : 0
+        opacity: 0.92 * gs.chromeAlpha
         z: 10
-        Behavior on opacity { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
         layer.enabled: true
         layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 0.5; shadowOpacity: 0.35; shadowVerticalOffset: 1 }
     }
@@ -207,9 +278,8 @@ Item {
         anchors.topMargin: 11 * gs.u
         anchors.rightMargin: 18 * gs.u
         spacing: 8 * gs.u
-        opacity: gs.shown && !gs.leaving ? 0.96 : 0
+        opacity: 0.96 * gs.chromeAlpha
         z: 10
-        Behavior on opacity { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
 
         Item {
             id: kbBtn
@@ -407,12 +477,9 @@ Item {
     GlassClock {
         id: clockBlock
         anchors.horizontalCenter: parent.horizontalCenter
-        y: gs.shown && !gs.leaving ? gs.clockTopY : (gs.leaving ? Math.round(gs.clockTopY - 24 * gs.u) : Math.round(gs.clockTopY * 0.56))
-        opacity: gs.shown && !gs.leaving ? 1.0 : 0.0
-        scale: gs.leaving ? 0.96 : 1.0
-        Behavior on y { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
-        Behavior on opacity { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
+        y: Math.round(gs.clockTopY * (0.56 + 0.44 * gs.enterProgress) - 24 * gs.u * gs.leaveProgress)
+        opacity: gs.chromeAlpha
+        scale: 1.0 - 0.04 * gs.leaveProgress
 
         dateText: SurfaceI18n.locale().toString(gs.st.now, gs.ckShortDate ? SurfaceI18n.tr("ddd MMM d") : SurfaceI18n.tr("dddd, MMMM d"))
         timeText: gs.clockOverride !== ""
@@ -452,14 +519,11 @@ Item {
         Behavior on anchors.bottomMargin { NumberAnimation { duration: gs.animFast; easing.type: Easing.OutCubic } }
         spacing: 9 * gs.u
         width: Math.max(272 * gs.u * (gs.st.largeText ? 1.12 : 1.0), userRow.implicitWidth)
-        opacity: gs.shown && !gs.leaving ? 1.0 : 0.0
-        scale: gs.leaving ? 0.96 : 1.0
-        Behavior on opacity { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
+        opacity: gs.chromeAlpha
+        scale: 1.0 - 0.04 * gs.leaveProgress
 
         property real shakeOffset: 0
-        property real leaveOffset: gs.leaving ? 18 * gs.u : 0
-        Behavior on leaveOffset { NumberAnimation { duration: gs.leaveDur; easing.type: Easing.OutCubic } }
+        property real leaveOffset: 18 * gs.u * gs.leaveProgress
         transform: Translate { x: loginCluster.shakeOffset; y: loginCluster.leaveOffset }
         SequentialAnimation {
             id: shakeAnim
@@ -659,11 +723,10 @@ Item {
         anchors.bottomMargin: 18 * gs.u
         width: sessRow.implicitWidth + 22 * gs.u
         height: Math.round(30 * gs.u * gs.ts)
-        opacity: gs.shown && !gs.leaving ? 1 : 0
+        opacity: gs.chromeAlpha
         z: 12
         Accessible.role: Accessible.Button
         Accessible.name: gs.st.activeSession ? ("Session: " + gs.st.activeSession.name) : SurfaceI18n.tr("Session")
-        Behavior on opacity { NumberAnimation { duration: gs.leaving ? gs.leaveDur : gs.animBase; easing.type: Easing.OutCubic } }
 
         Glass {
             visible: !gs.hc
