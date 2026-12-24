@@ -123,6 +123,7 @@ ShellRoot {
         wantOpen: StorageService.open
         VolumeUnlockDialog {}
     }
+    LogoutCurtain { id: logoutCurtain }
 
     Binding { target: Variant; property: "variantsBaseUrl"; value: String(Qt.resolvedUrl("variants")).replace(/\/+$/, "") }
 
