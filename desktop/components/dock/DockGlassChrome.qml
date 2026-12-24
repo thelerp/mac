@@ -1,4 +1,5 @@
 import QtQuick
+import ".."
 import UI
 import Lerp.Core
 import Lerp.System
@@ -12,11 +13,21 @@ Item {
     required property color paneColor
     readonly property bool useAnalytical: bd.available && !chrome.solid && GlassPolicy.nativeMaterial
         && (chrome.host.frostActive || chrome.host.nativeActive)
+    GlassDropShadow {
+        visible: chrome.useAnalytical && chrome.width > 1 && chrome.height > 1
+        targetWidth: chrome.width
+        targetHeight: chrome.height
+        radius: chrome.cornerRadius
+        spread: 16
+        offsetY: 4
+        shadowAlpha: 0.12
+    }
 
     BackdropShape {
         id: bd
         anchors.fill: parent
         radius: chrome.cornerRadius
+        variant: "liquid_clear"
         active: !chrome.solid && GlassPolicy.nativeMaterial && (chrome.host.frostActive || chrome.host.nativeActive)
     }
 

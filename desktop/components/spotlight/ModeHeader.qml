@@ -31,12 +31,12 @@ Item {
     function clearInput() { modeInput.text = ""; }
     function focusInput() { modeInput.forceActiveFocus(); }
 
-    height: 48
+    height: 58
 
     BarGlyph {
-        x: 18
+        x: 20
         anchors.verticalCenter: parent.verticalCenter
-        width: 18; height: 18
+        width: 20; height: 20
         kind: modeHeader.modeGlyph
         color: barPal.fg2
     }
@@ -44,7 +44,7 @@ Item {
     Rectangle {
         id: modeChip
         visible: modeHeader.activeChipLabel !== ""
-        x: 46
+        x: 52
         anchors.verticalCenter: parent.verticalCenter
         width: visible ? (modeChipText.implicitWidth + 18) : 0
         height: 26
@@ -95,19 +95,19 @@ Item {
         visible: modeInput.text === "" && modeHeader.activeChipLabel === ""
         text: modeHeader.modePlaceholder
         color: barPal.fg2
-        font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 17
+        font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 19
     }
 
     TextInput {
         id: modeInput
-        x: modeChip.visible ? (modeChip.x + modeChip.width + 8) : 46
+        x: modeChip.visible ? (modeChip.x + modeChip.width + 8) : 52
         width: Math.max(40, parent.width - x - (modeHeader.hasMenuBtn ? 50 : 20) - (modeClear.visible ? 28 : 0))
         anchors.verticalCenter: parent.verticalCenter
         clip: true
         color: barPal.fg
         selectionColor: host.accent
         selectedTextColor: "white"
-        font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 17
+        font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 19
         onTextChanged: if (panel.spFull) panel.spSetQuery(text)
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Backspace && text === "" && modeHeader.activeChipLabel !== "") {

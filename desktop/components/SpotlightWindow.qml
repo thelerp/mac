@@ -148,10 +148,10 @@ PanelWindow {
         Item {
             id: spot
             z: 10
-            readonly property int homeW: Math.min(640, Math.max(360, Math.floor((spotRoot.width - 48) / Math.max(0.5, spot.uiS))))
+            readonly property int homeW: Math.min(680, Math.max(380, Math.floor((spotRoot.width - 48) / Math.max(0.5, spot.uiS))))
             readonly property int appsGridW: Math.min(792, Math.max(homeW, Math.floor((spotRoot.width - 48) / Math.max(0.5, spot.uiS))))
-            readonly property int headerH: 48
-            readonly property real cardCornerR: 24
+            readonly property int headerH: 58
+            readonly property real cardCornerR: 28
             property bool appsListView: false
             property string appsCat: ""
             property string appsHoverName: ""
@@ -230,12 +230,12 @@ PanelWindow {
             }
 
             readonly property int navGap: 10
-            readonly property int navPitch: 48 + navGap
+            readonly property int navPitch: spot.headerH + navGap
             readonly property real restPillW: spot.homeW - 4 * navPitch
             property bool splitMorphActive: false
             property real splitT: 1
             property int splitHoldMs: 0
-            readonly property var metaState: SpotlightMorph.evaluate(spot.splitT, spot.homeW, 48, spot.navGap, 4)
+            readonly property var metaState: SpotlightMorph.evaluate(spot.splitT, spot.homeW, spot.headerH, spot.navGap, 4)
             readonly property bool showMetaGlass: spot.splitMorphActive && !spot.joined && !panel.spFull
 
             function startSplitMorph(withHold) {

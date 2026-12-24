@@ -40,6 +40,7 @@ Item {
         width: gp.width
         height: gp.bodyH
         radius: gp.radius
+        variant: "liquid_clear"
         active: gp.analytical && gp.nativeLiquidSkin && GlassPolicy.nativeMaterial
     }
 

@@ -41,7 +41,7 @@ function evaluate(t, fullW, btnD, gap, count) {
     var cx = [], rad = [], iconA = [], iconBlur = [], iconScale = [];
     for (var i = 0; i < count; i++) {
         var endX = restPillW + gap + r + i * pitch;
-        var startX = (restPillW - 28) + i * 33;
+        var startX = (restPillW - (r + 4)) + i * (r + 9);
         var posU = clamp((p - (0.04 + i * 0.042)) / (0.46 + i * 0.085));
         cx.push(p >= 1 ? endX : startX + (endX - startX) * spring(posU, 0.86, 9.5));
 

@@ -10,4 +10,5 @@ QtObject {
     property real borderAmount: (GlassPolicy.mode === "frost" || solid || GlassPolicy.nativeLiquid) ? 0 : 1
     property bool whiteEdge: true
     property bool analytical: true
+    property string variant: "default"
 }

@@ -72,7 +72,7 @@ Scope {
     property int hPad: 10
     property int topPad: 8
     property int bottomPad: 9
-    property int cornerRadius: 18
+    property int cornerRadius: 26
     readonly property real uiS: bar ? bar.uiScale : 1
     function uiScaleFor(screen) {
         return (bar && bar.uiScaleFor) ? bar.uiScaleFor(screen) : uiS;

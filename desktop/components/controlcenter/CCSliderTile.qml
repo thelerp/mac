@@ -23,7 +23,7 @@ CCTile {
 
     anchors.fill: parent
     clickable: false
-    radius: fullW ? 26 : 32
+    radius: 32
 
     HoverHandler {
         id: tileHover
@@ -37,7 +37,7 @@ CCTile {
     }
 
     Text {
-        x: 15
+        x: 18
         y: 11
         text: root.title
         color: root.fg
@@ -50,7 +50,7 @@ CCTile {
         visible: root.openable && (!root.hasAccessory || root.fullW)
         y: 12
         anchors.right: parent.right
-        anchors.rightMargin: 14
+        anchors.rightMargin: 16
         active: tileHover.hovered && !root.editing
         color: root.fg2
     }
@@ -62,7 +62,7 @@ CCTile {
         d: 18
         bare: true
         glass: false
-        x: parent.width - 14 - 18
+        x: parent.width - 16 - 18
         y: 10
         kind: root.accessoryKind
         on: false
@@ -70,9 +70,9 @@ CCTile {
     }
 
     CCSlider {
-        x: 12
+        x: 16
         y: 29
-        width: (root.hasAccessory && root.fullW) ? (parent.width - 24 - 32) : (parent.width - 24)
+        width: (root.hasAccessory && root.fullW) ? (parent.width - 32 - 32) : (parent.width - 32)
         showRightIcon: root.fullW
         tileHover: tileHover.hovered
         t: root.t
@@ -91,7 +91,7 @@ CCTile {
         gx: root.gx
         d: 26
         glass: false
-        x: parent.width - 13 - 26
+        x: parent.width - 15 - 26
         y: 28
         kind: root.accessoryKind
         on: false

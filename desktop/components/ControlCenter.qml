@@ -210,7 +210,8 @@ Item {
 
     GlassCtx {
         id: ccg
-        dark: host.effDark
+        dark: GlassPolicy.nativeLiquid ? true : host.effDark
+        variant: "liquid_control"
         tint: cc.grouped ? (host.glassBlurActive ? Math.max(host.glassOpacity * 0.30, cc.groupedFrostTintMin) : host.glassOpacity * 0.30) : host.glassOpacity
         borderTint: host.menuBorderColor
         whiteEdge: false
@@ -431,7 +432,7 @@ Item {
                             sourceComponent: CCTile {
                                 id: toggleTile
                                 anchors.fill: parent
-                                radius: pluginTile.isWide ? 26 : 32
+                                radius: 32
                                 t: barPal
                                 gx: ccg
                                 clickable: true

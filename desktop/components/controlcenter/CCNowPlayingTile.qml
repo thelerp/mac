@@ -20,15 +20,15 @@ CCTile {
 
     anchors.fill: parent
     clickable: false
-    radius: 28
+    radius: 32
 
     Rectangle {
         id: artBox
-        x: 14
-        y: 14
+        x: 16
+        y: 16
         width: 44
         height: 44
-        radius: 10
+        radius: 12
         color: np.t.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.07)
 
         Item {
@@ -75,9 +75,9 @@ CCTile {
     }
 
     Column {
-        x: 14
+        x: 16
         y: 70
-        width: parent.width - 28
+        width: parent.width - 32
         spacing: 2
 
         Text {

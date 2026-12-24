@@ -11,12 +11,25 @@ Item {
     property real cornerR: 20
     property real tint: 0.4
     property bool analytical: true
+    property string variant: "default"
     readonly property bool useAnalytical: g.analytical && bd.available && !g.solid && GlassPolicy.nativeMaterial
+    readonly property bool isCompactPill: g.height <= 76
+
+    GlassDropShadow {
+        visible: g.useAnalytical && g.width > 1 && g.height > 1
+        targetWidth: g.width
+        targetHeight: g.height
+        radius: g.cornerR
+        spread: g.isCompactPill ? 13 : 20
+        offsetY: g.isCompactPill ? 3.5 : 5.5
+        shadowAlpha: g.isCompactPill ? (g.dark ? 0.12 : 0.07) : (g.dark ? 0.16 : 0.09)
+    }
 
     BackdropShape {
         id: bd
         anchors.fill: parent
         radius: g.cornerR
+        variant: g.variant
         active: g.analytical && !g.solid && GlassPolicy.nativeMaterial
     }
 

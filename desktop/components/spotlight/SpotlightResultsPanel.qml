@@ -11,7 +11,7 @@ Item {
     required property var barPal
     required property var glassCtx
     required property int homeW
-    property real cornerR: 24
+    property real cornerR: 28
     required property real maxPanelH
     required property real searchRowHeight
     required property bool entering

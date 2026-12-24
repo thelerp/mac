@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import UI
+import Lerp.Core
 
 Scope {
     id: p
@@ -65,10 +66,10 @@ Scope {
     }
 
     readonly property QtObject cc: BasePalette {
-        dark: p.host.effDark
+        dark: GlassPolicy.nativeLiquid ? true : p.host.effDark
         fam: p.host.boldFontFamily
-        fgT: p.host.ptk
-        surfT: p.host.dk
+        fgT: GlassPolicy.nativeLiquid ? 1 : p.host.ptk
+        surfT: GlassPolicy.nativeLiquid ? 1 : p.host.dk
         darkCardBorder: Qt.rgba(0.165, 0.165, 0.165, 1)
     }
 }
