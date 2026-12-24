@@ -1,5 +1,6 @@
 BarGlyph 1.0 BarGlyph.qml
 LGlass 1.0 LGlass.qml
+GlassDropShadow 1.0 GlassDropShadow.qml
 GlassCtx 1.0 GlassCtx.qml
 GGlass 1.0 GGlass.qml
 PopGlassCtx 1.0 PopGlassCtx.qml
