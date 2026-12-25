@@ -231,7 +231,7 @@ PanelWindow {
         onAppsGridShownChanged: syncAppsGridFlag(appsGridShown)
         Component.onDestruction: if (appsGridOwned) syncAppsGridFlag(false)
         readonly property bool menuKeys: pop === "system" || pop === "app" || pop === "tray"
-        readonly property bool toastsShown: toastScreen && host.notifToasts.count > 0
+        readonly property bool toastsShown: toastScreen && host.notifToasts.count > 0 && pop !== "cc" && !(cc && cc.visible)
 
         Connections {
             target: host
