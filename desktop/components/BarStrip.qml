@@ -1,6 +1,8 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import UI
+import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Services.SystemTray
 import Lerp.Core
@@ -12,8 +14,8 @@ Rectangle {
     required property var panel
     required property var barPal
     required property var pluginHost
-    required property var screenInfo
-    required property var screenBar
+    required property ShellScreen screenInfo
+    required property ScreenBar screenBar
     readonly property int barH: host.barHFor(screenInfo)
     readonly property real barWidgetScale: host.barWidgetScaleFor(screenInfo)
     visible: host.barEnabled
@@ -22,9 +24,9 @@ Rectangle {
     width: parent ? parent.width : panel.width
     height: barBg.barH
     color: "transparent"
-    MouseArea { anchors.fill: parent; onClicked: panel.pop = "" }
+    MouseArea { anchors.fill: parent; onClicked: barBg.panel.pop = "" }
 
-    function wifiAnchorX() {
+    function wifiAnchorX(): real {
         return wifiBtn.visible ? wifiBtn.mapToItem(barBg, 0, 0).x : -1;
     }
 
@@ -46,16 +48,17 @@ Rectangle {
     }
 
     component PluginSlot: Row {
+        id: pluginSlot
         required property var widgets
         spacing: 2
         height: 28
         visible: Array.isArray(widgets) && widgets.length > 0
         Repeater {
-            model: widgets
+            model: pluginSlot.widgets
             delegate: PluginLoader {
                 required property var modelData
                 descriptor: modelData
-                host: pluginHost
+                host: barBg.pluginHost
                 anchorScreen: barBg.screenInfo
                 height: 28
             }
@@ -68,13 +71,13 @@ Rectangle {
         property real btnWidth: 28
         property bool active: false
         property string label: ""
-        property color pillColor: (active || btnMa.containsMouse) ? barPal.hover : "transparent"
+        property color pillColor: (active || btnMa.containsMouse) ? barBg.barPal.hover : "transparent"
         property int acceptedButtons: Qt.LeftButton
         property alias hovered: btnMa.containsMouse
         signal activated()
         signal rightActivated()
         signal wheeled(int deltaY)
-        function activate() { activated(); }
+        function activate(): void { activated(); }
         visible: shown
         width: shown ? btnWidth : 0
         height: 28
@@ -112,12 +115,11 @@ Rectangle {
     readonly property bool leftShowApp: screenBar.widgetEnabled("workspaces") || screenBar.widgetEnabled("appMenus")
     readonly property var leftMenuEntries: BarLayout.visibleMenuEntries(leftShowSystem, leftShowApp)
 
-    function menuName(item) {
-        if (item && item.activeApp) return I18n.tr(host.appName);
-        return item && item.modelData && item.modelData.label ? I18n.tr(item.modelData.label) : I18n.tr("Menu");
+    function menuName(activeApp: bool, label: string): string {
+        if (activeApp) return I18n.tr(host.appName);
+        return label !== "" ? I18n.tr(label) : I18n.tr("Menu");
     }
-    function trayName(item) {
-        var d = item ? (item.trayItem || item.modelData) : null;
+    function trayName(d: SystemTrayItem): string {
         return d ? (d.tooltipTitle || d.title || d.id || I18n.tr("Tray item")) : I18n.tr("Tray item");
     }
 
@@ -149,17 +151,19 @@ Rectangle {
                 delegate: Item {
                     id: mt
                     required property var modelData
-                    readonly property bool open: panel.pop === modelData.id
-                    readonly property bool activeApp: modelData.id === "app"
-                    width: modelData.id === "system" ? 30 : (activeApp && screenBar.widgetEnabled("workspaces") ? wsBox.width : tl.implicitWidth + 20)
+                    readonly property string entryId: String(modelData.id || "")
+                    readonly property string entryLabel: String(modelData.label || "")
+                    readonly property bool open: barBg.panel.pop === entryId
+                    readonly property bool activeApp: entryId === "app"
+                    width: entryId === "system" ? 30 : (activeApp && barBg.screenBar.widgetEnabled("workspaces") ? wsBox.width : tl.implicitWidth + 20)
                     height: 28
                     Accessible.role: Accessible.MenuItem
-                    Accessible.name: barBg.menuName(mt)
+                    Accessible.name: barBg.menuName(mt.activeApp, mt.entryLabel)
                     Accessible.focusable: true
                     Accessible.onPressAction: mt.activate()
-                    function activate() {
-                        if (activeApp && wsBox.visible) { panel.pop = ""; host.hlWorkspace("e+1"); return; }
-                        panel.openPop(modelData.id, mt.mapToItem(barBg, 0, 0).x);
+                    function activate(): void {
+                        if (activeApp && wsBox.visible) { barBg.panel.pop = ""; barBg.host.hlWorkspace("e+1"); return; }
+                        barBg.panel.openPop(entryId, mt.mapToItem(barBg, 0, 0).x);
                     }
                     Rectangle {
                         visible: mt.open && !wsBox.visible
@@ -167,20 +171,20 @@ Rectangle {
                         width: parent.width - 2
                         height: parent.height - 6
                         radius: 6
-                        color: barPal.hover
+                        color: barBg.barPal.hover
                     }
                     BarGlyph {
-                        visible: mt.modelData.id === "system" && screenBar.barLogoMode === "arch"
+                        visible: mt.entryId === "system" && barBg.screenBar.barLogoMode === "arch"
                         anchors.centerIn: parent
                         width: 15; height: 15
                         kind: "arch"
-                        color: barPal.fg
+                        color: barBg.barPal.fg
                     }
                     Image {
-                        visible: mt.modelData.id === "system" && screenBar.barLogoMode === "lerp"
+                        visible: mt.entryId === "system" && barBg.screenBar.barLogoMode === "lerp"
                         anchors.centerIn: parent
                         width: 15; height: 15
-                        source: barPal.dark ? Qt.resolvedUrl("../lerp-logo-white.svg") : Qt.resolvedUrl("../lerp-logo-black.svg")
+                        source: barBg.barPal.dark ? Qt.resolvedUrl("../lerp-logo-white.svg") : Qt.resolvedUrl("../lerp-logo-black.svg")
                         sourceSize: Qt.size(128, 160)
                         fillMode: Image.PreserveAspectFit
                         smooth: true
@@ -188,42 +192,42 @@ Rectangle {
                     }
                     Image {
                         id: customBarLogo
-                        visible: mt.modelData.id === "system" && screenBar.barLogoMode === "custom" && screenBar.barCustomLogoUrl !== ""
+                        visible: mt.entryId === "system" && barBg.screenBar.barLogoMode === "custom" && barBg.screenBar.barCustomLogoUrl !== ""
                         anchors.centerIn: parent
                         width: 17; height: 17
-                        source: screenBar.barCustomLogoUrl
+                        source: barBg.screenBar.barCustomLogoUrl
                         sourceSize: Qt.size(64, 64)
                         fillMode: Image.PreserveAspectFit
                         smooth: true
                         mipmap: true
                     }
                     BarGlyph {
-                        visible: mt.modelData.id === "system" && screenBar.barLogoMode === "custom"
-                                 && (screenBar.barCustomLogoUrl === "" || customBarLogo.status === Image.Error)
+                        visible: mt.entryId === "system" && barBg.screenBar.barLogoMode === "custom"
+                                 && (barBg.screenBar.barCustomLogoUrl === "" || customBarLogo.status === Image.Error)
                         anchors.centerIn: parent
                         width: 15; height: 15
                         kind: "arch"
-                        color: barPal.fg
+                        color: barBg.barPal.fg
                     }
                     Text {
                         id: tl
-                        visible: mt.modelData.id !== "system" && !wsBox.visible
+                        visible: mt.entryId !== "system" && !wsBox.visible
                         anchors.centerIn: parent
-                        text: I18n.tr(mt.activeApp ? host.appName : mt.modelData.label)
-                        color: barPal.fg
-                        font.family: host.fontForWeight(mt.activeApp ? Font.DemiBold : Font.Normal, host.fontFamily)
+                        text: I18n.tr(mt.activeApp ? barBg.host.appName : mt.entryLabel)
+                        color: barBg.barPal.fg
+                        font.family: barBg.host.fontForWeight(mt.activeApp ? Font.DemiBold : Font.Normal, barBg.host.fontFamily)
                         font.pixelSize: 14
                         font.weight: mt.activeApp ? Font.DemiBold : Font.Normal
                     }
                     Item {
                         id: wsBox
-                        visible: mt.activeApp && screenBar.widgetEnabled("workspaces")
+                        visible: mt.activeApp && barBg.screenBar.widgetEnabled("workspaces")
                         anchors.verticalCenter: parent.verticalCenter
                         readonly property int margin: 5
                         readonly property int dotW: 11
                         readonly property int activeW: 23
                         readonly property int gap: 5
-                        readonly property int wsCount: host.wsIds.length
+                        readonly property int wsCount: barBg.host.wsIds.length
                         height: 28
                         width: visible && wsCount > 0 ? (wsCount * dotW + Math.max(0, wsCount - 1) * gap + (activeW - dotW) + margin * 2) : 0
 
@@ -234,10 +238,10 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             height: wsBox.dotW
                             spacing: wsBox.gap
-                            readonly property var mon: Hyprland.monitorFor(screenInfo)
+                            readonly property HyprlandMonitor mon: Hyprland.monitorFor(barBg.screenInfo)
                             readonly property int activeId: mon && mon.activeWorkspace ? mon.activeWorkspace.id : (Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : -1)
                             Repeater {
-                                model: host.wsIds.length
+                                model: barBg.host.wsIds.length
                                 delegate: Item {
                                     id: wsi
                                     required property int index
@@ -250,21 +254,21 @@ Rectangle {
                                     Accessible.checkable: true
                                     Accessible.checked: wsi.cur
                                     Accessible.focusable: true
-                                    Accessible.onPressAction: { panel.pop = ""; host.hlWorkspace("" + wsi.wsId); }
+                                    Accessible.onPressAction: { barBg.panel.pop = ""; barBg.host.hlWorkspace("" + wsi.wsId); }
                                     Behavior on width { NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic } }
                                     Rectangle {
                                         visible: opacity > 0.001
                                         anchors.fill: parent
                                         anchors.margins: -3
                                         radius: height / 2
-                                        color: barPal.workspaceTrack
+                                        color: barBg.barPal.workspaceTrack
                                         opacity: wsMa.containsMouse ? 1 : 0
                                         Behavior on opacity { NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic } }
                                     }
                                     Rectangle {
                                         anchors.fill: parent
                                         radius: height / 2
-                                        color: wsi.cur ? barPal.workspaceActive : barPal.workspaceInactive
+                                        color: wsi.cur ? barBg.barPal.workspaceActive : barBg.barPal.workspaceInactive
                                         Behavior on color { ColorAnimation { duration: Theme.base; easing.type: Easing.OutCubic } }
                                     }
                                     MouseArea {
@@ -274,7 +278,7 @@ Rectangle {
                                         cursorShape: Qt.PointingHandCursor
                                         onEntered: wsTip.hoverAt(wsi.wsId, wsi.mapToItem(barBg, 0, 0).x + wsi.width / 2)
                                         onExited: wsTip.clear()
-                                        onClicked: { wsTip.clear(); panel.pop = ""; host.hlWorkspace("" + wsi.wsId); }
+                                        onClicked: { wsTip.clear(); barBg.panel.pop = ""; barBg.host.hlWorkspace("" + wsi.wsId); }
                                     }
                                 }
                             }
@@ -289,7 +293,7 @@ Rectangle {
                                 if (now - lastStepMs > 400) accumY = 0;
                                 accumY += event.angleDelta.y;
                                 if (Math.abs(accumY) < 120 || now - lastStepMs < 150) return;
-                                host.hlWorkspace(accumY > 0 ? "e-1" : "e+1");
+                                barBg.host.hlWorkspace(accumY > 0 ? "e-1" : "e+1");
                                 accumY = 0;
                                 lastStepMs = now;
                             }
@@ -300,7 +304,7 @@ Rectangle {
                         hoverEnabled: true
                         visible: !wsBox.visible
                         onClicked: mt.activate()
-                        onEntered: panel.hoverPop(mt.modelData.id, mt.mapToItem(barBg, 0, 0).x)
+                        onEntered: barBg.panel.hoverPop(mt.entryId, mt.mapToItem(barBg, 0, 0).x)
                     }
                 }
             }
@@ -348,11 +352,11 @@ Rectangle {
             scale: barBg.barWidgetScale
 
             readonly property int itemSpacing: 4
-            readonly property var slotOrder: (host && host.barRightOrder && host.barRightOrder.length > 0)
-                ? host.barRightOrder
+            readonly property list<string> slotOrder: (barBg.host && barBg.host.barRightOrder && barBg.host.barRightOrder.length > 0)
+                ? barBg.host.barRightOrder
                 : ["tray", "rightBeginPlugins", "bluetooth", "volume", "keyboard", "ime", "recording", "battery", "wifi", "search", "controlCenter", "rightPlugins", "privacy"]
 
-            function slotFor(key) {
+            function slotFor(key: string): Item {
                 switch (key) {
                 case "tray": return trayRow;
                 case "rightBeginPlugins": return rightBeginBarWidgets;
@@ -371,7 +375,7 @@ Rectangle {
                 }
             }
 
-            function relayout() {
+            function relayout(): void {
                 var cx = 0;
                 var first = true;
                 var list = rightRow.slotOrder;
@@ -412,30 +416,31 @@ Rectangle {
                 readonly property int slotWidth: 26
                 readonly property int slotSpacing: 4
                 readonly property int slotStride: slotWidth + slotSpacing
-                readonly property var entries: screenBar.showTray
-                    ? host.trayEntries((SystemTray.items && SystemTray.items.values) ? SystemTray.items.values : [], false)
+                readonly property var entries: barBg.screenBar.showTray
+                    ? barBg.host.trayEntries((SystemTray.items && SystemTray.items.values) ? SystemTray.items.values : [], false)
                     : []
-                readonly property var sortedKeys: host.sortTrayKeys(entries)
+                readonly property int entryCount: entries.length
+                readonly property list<string> sortedKeys: barBg.host.sortTrayKeys(entries)
                 property string draggingKey: ""
                 property real dragX: 0
-                property var dragOrder: []
-                readonly property var effectiveOrder: draggingKey !== "" ? dragOrder : sortedKeys
+                property list<string> dragOrder: []
+                readonly property list<string> effectiveOrder: draggingKey !== "" ? dragOrder : sortedKeys
 
                 height: 28
-                implicitWidth: entries.length > 0 ? (entries.length * slotStride - slotSpacing) : 0
+                implicitWidth: entryCount > 0 ? (entryCount * slotStride - slotSpacing) : 0
                 width: implicitWidth
-                visible: screenBar.showTray && entries.length > 0
+                visible: barBg.screenBar.showTray && entryCount > 0
 
-                function slotIndexOf(key) {
+                function slotIndexOf(key: string): int {
                     var idx = effectiveOrder.indexOf(key);
                     return idx >= 0 ? idx : 0;
                 }
-                function beginDrag(key, initialX) {
+                function beginDrag(key: string, initialX: real): void {
                     dragOrder = sortedKeys.slice();
                     dragX = initialX;
                     draggingKey = key;
                 }
-                function updateDrag(nextX) {
+                function updateDrag(nextX: real): void {
                     if (draggingKey === "") return;
                     dragX = nextX;
                     if (dragOrder.length < 2) return;
@@ -448,11 +453,11 @@ Rectangle {
                         dragOrder = next;
                     }
                 }
-                function finishDrag(commit) {
+                function finishDrag(commit: bool): void {
                     var committed = commit && dragOrder.length > 0 ? dragOrder.slice() : null;
                     draggingKey = "";
                     dragOrder = [];
-                    if (committed) host.setBarTrayOrder(host.mergeTrayOrder(committed));
+                    if (committed) barBg.host.setBarTrayOrder(barBg.host.mergeTrayOrder(committed));
                 }
                 onEntriesChanged: {
                     if (draggingKey !== "") {
@@ -471,7 +476,7 @@ Rectangle {
                         id: tray
                         required property var modelData
                         readonly property string trayKey: modelData.key
-                        readonly property var trayItem: modelData.item
+                        readonly property SystemTrayItem trayItem: modelData.item
                         readonly property string rawIcon: String(trayItem ? (trayItem.icon || "") : "")
                         readonly property bool maskable: rawIcon.indexOf("image://icon/") === 0 && rawIcon.indexOf("?") < 0
                         readonly property int slotIndex: trayRow.slotIndexOf(trayKey)
@@ -482,18 +487,18 @@ Rectangle {
                         z: isDragged ? 20 : 1
                         x: isDragged ? trayRow.dragX : (slotIndex * trayRow.slotStride)
                         Behavior on x {
-                            enabled: !tray.isDragged && !host.reduceMotion
+                            enabled: !tray.isDragged && !barBg.host.reduceMotion
                             NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
                         }
 
                         Accessible.role: Accessible.Button
-                        Accessible.name: barBg.trayName(tray)
+                        Accessible.name: barBg.trayName(tray.trayItem)
                         Accessible.focusable: true
                         Accessible.onPressAction: tray.activate()
-                        function activate() {
+                        function activate(): void {
                             if (!tray.trayItem) return;
                             var p = tray.mapToItem(barBg, 0, 0);
-                            if (tray.trayItem.onlyMenu) panel.openTray(tray.trayItem, p.x);
+                            if (tray.trayItem.onlyMenu) barBg.panel.openTray(tray.trayItem, p.x);
                             else tray.trayItem.activate();
                         }
 
@@ -501,7 +506,7 @@ Rectangle {
                             anchors.fill: parent
                             scale: tray.isDragged ? 1.08 : 1.0
                             Behavior on scale {
-                                enabled: !host.reduceMotion
+                                enabled: !barBg.host.reduceMotion
                                 NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic }
                             }
 
@@ -511,8 +516,8 @@ Rectangle {
                                 height: parent.height - 6
                                 radius: height / 2
                                 color: (tray.isDragged
-                                        || (trayRow.draggingKey === "" && ((panel.pop === "tray" && panel.trayItem === tray.trayItem) || trayMa.containsMouse)))
-                                    ? barPal.hover
+                                        || (trayRow.draggingKey === "" && ((barBg.panel.pop === "tray" && barBg.panel.trayItem === tray.trayItem) || trayMa.containsMouse)))
+                                    ? barBg.barPal.hover
                                     : "transparent"
                             }
                             Image {
@@ -529,9 +534,9 @@ Rectangle {
                             Component {
                                 id: trayMaskFx
                                 MultiEffect {
-                                    brightness: barPal.dark ? 0.35 : 0
+                                    brightness: barBg.barPal.dark ? 0.35 : 0
                                     colorization: 1
-                                    colorizationColor: barPal.fg
+                                    colorizationColor: barBg.barPal.fg
                                 }
                             }
                         }
@@ -552,7 +557,7 @@ Rectangle {
 
                             onPressed: mouse => {
                                 suppressNextClick = false;
-                                if (mouse.button === Qt.LeftButton && trayRow.entries.length > 1) {
+                                if (mouse.button === Qt.LeftButton && trayRow.entryCount > 1) {
                                     dragCandidate = true;
                                     movedBeyondThreshold = false;
                                     pressRowX = trayMa.mapToItem(trayRow, mouse.x, 0).x;
@@ -569,11 +574,11 @@ Rectangle {
                                 if (!movedBeyondThreshold && Math.abs(dx) > 6) {
                                     movedBeyondThreshold = true;
                                     suppressNextClick = true;
-                                    if (panel.pop === "tray") panel.pop = "";
+                                    if (barBg.panel.pop === "tray") barBg.panel.pop = "";
                                     trayRow.beginDrag(tray.trayKey, startItemX);
                                 }
                                 if (movedBeyondThreshold) {
-                                    var maxX = Math.max(0, (trayRow.entries.length - 1) * trayRow.slotStride);
+                                    var maxX = Math.max(0, (trayRow.entryCount - 1) * trayRow.slotStride);
                                     var nextX = Math.max(0, Math.min(maxX, startItemX + dx));
                                     trayRow.updateDrag(nextX);
                                 }
@@ -597,7 +602,7 @@ Rectangle {
                                 if (!tray.trayItem) return;
                                 var p = tray.mapToItem(barBg, 0, 0);
                                 if (mouse.button === Qt.RightButton || (mouse.button === Qt.LeftButton && tray.trayItem.onlyMenu))
-                                    panel.openTray(tray.trayItem, p.x);
+                                    barBg.panel.openTray(tray.trayItem, p.x);
                                 else if (mouse.button === Qt.MiddleButton)
                                     tray.trayItem.secondaryActivate();
                                 else
@@ -612,38 +617,38 @@ Rectangle {
 
             BarBtn {
                 id: btBtn
-                shown: host.btPresent && screenBar.widgetEnabled("bluetooth")
+                shown: barBg.host.btPresent && barBg.screenBar.widgetEnabled("bluetooth")
                 btnWidth: 28
-                active: panel.pop === "bt"
+                active: barBg.panel.pop === "bt"
                 label: I18n.tr("Bluetooth")
-                onActivated: panel.openPop("bt", btBtn.mapToItem(barBg, 0, 0).x)
-                BarGlyph { anchors.centerIn: parent; width: 16; height: 16; kind: "bluetooth"; flag: !host.btOn; color: host.btOn ? barPal.fg : barPal.fg2 }
+                onActivated: barBg.panel.openPop("bt", btBtn.mapToItem(barBg, 0, 0).x)
+                BarGlyph { anchors.centerIn: parent; width: 16; height: 16; kind: "bluetooth"; flag: !barBg.host.btOn; color: barBg.host.btOn ? barBg.barPal.fg : barBg.barPal.fg2 }
             }
             BarBtn {
                 id: volBtn
-                shown: screenBar.widgetEnabled("volume")
+                shown: barBg.screenBar.widgetEnabled("volume")
                 btnWidth: 28
-                active: panel.pop === "vol"
+                active: barBg.panel.pop === "vol"
                 label: I18n.tr("Volume")
-                onActivated: panel.openPop("vol", volBtn.mapToItem(barBg, 0, 0).x + volBtn.width / 2)
-                onWheeled: dy => host.setVolume(host.volume + (dy > 0 ? 0.03 : -0.03))
-                BarGlyph { anchors.centerIn: parent; width: 16; height: 16; kind: "speaker"; level: host.volLevel; color: barPal.fg }
+                onActivated: barBg.panel.openPop("vol", volBtn.mapToItem(barBg, 0, 0).x + volBtn.width / 2)
+                onWheeled: dy => barBg.host.setVolume(barBg.host.volume + (dy > 0 ? 0.03 : -0.03))
+                BarGlyph { anchors.centerIn: parent; width: 16; height: 16; kind: "speaker"; level: barBg.host.volLevel; color: barBg.barPal.fg }
             }
             BarBtn {
                 id: kbBtn
-                shown: screenBar.widgetEnabled("keyboard") && host.kbLayouts.length !== 1
+                shown: barBg.screenBar.widgetEnabled("keyboard") && barBg.host.kbLayouts.length !== 1
                 btnWidth: 34
-                active: panel.pop === "kb"
+                active: barBg.panel.pop === "kb"
                 label: I18n.tr("Keyboard layout")
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onActivated: host.cycleKeyboardLayout(1)
-                onRightActivated: panel.openPop("kb", kbBtn.mapToItem(barBg, 0, 0).x + kbBtn.width / 2)
-                onWheeled: dy => host.cycleKeyboardLayout(dy > 0 ? -1 : 1)
+                onActivated: barBg.host.cycleKeyboardLayout(1)
+                onRightActivated: barBg.panel.openPop("kb", kbBtn.mapToItem(barBg, 0, 0).x + kbBtn.width / 2)
+                onWheeled: dy => barBg.host.cycleKeyboardLayout(dy > 0 ? -1 : 1)
                 Text {
                     anchors.centerIn: parent
-                    text: host.keyboardLayout
-                    color: barPal.fg
-                    font.family: host.fontForWeight(Font.DemiBold, barPal.fam)
+                    text: barBg.host.keyboardLayout
+                    color: barBg.barPal.fg
+                    font.family: barBg.host.fontForWeight(Font.DemiBold, barBg.barPal.fam)
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
                 }
@@ -651,21 +656,21 @@ Rectangle {
             ImeIndicator { id: imeBtn; host: barBg.host; barPal: barBg.barPal }
             BarBtn {
                 id: recBtn
-                shown: host.recording
+                shown: barBg.host.recording
                 btnWidth: 36
                 label: I18n.tr("Stop recording")
                 pillColor: hovered
-                    ? (barPal.dark ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(0, 0, 0, 0.20))
-                    : (barPal.dark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.14))
-                onActivated: host.toggleRecording()
-                BarGlyph { anchors.centerIn: parent; width: 15; height: 15; kind: "stoprec"; color: barPal.fg }
+                    ? (barBg.barPal.dark ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(0, 0, 0, 0.20))
+                    : (barBg.barPal.dark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.14))
+                onActivated: barBg.host.toggleRecording()
+                BarGlyph { anchors.centerIn: parent; width: 15; height: 15; kind: "stoprec"; color: barBg.barPal.fg }
             }
             BarBtn {
                 id: batBtn
-                shown: host.hasBattery
+                shown: barBg.host.hasBattery
                 btnWidth: batWrap.width + 10
-                label: I18n.tr("Battery") + " " + host.batPct + "%"
-                onActivated: panel.openPop("cc", 0)
+                label: I18n.tr("Battery") + " " + barBg.host.batPct + "%"
+                onActivated: barBg.panel.openPop("cc", 0)
                 Row {
                     id: batWrap
                     anchors.centerIn: parent
@@ -676,36 +681,36 @@ Rectangle {
                         Rectangle {
                             id: bbody
                             width: 25; height: 13; radius: 4
-                            color: barPal.dark ? Qt.rgba(1, 1, 1, 0.32) : Qt.rgba(0, 0, 0, 0.22)
+                            color: barBg.barPal.dark ? Qt.rgba(1, 1, 1, 0.32) : Qt.rgba(0, 0, 0, 0.22)
                             clip: true
                             Rectangle {
                                 x: 0; y: 0
-                                width: Math.max(0, parent.width * Math.min(1, host.batPct / 100))
+                                width: Math.max(0, parent.width * Math.min(1, barBg.host.batPct / 100))
                                 height: parent.height
                                 radius: 3
-                                color: host.charging ? "#30D158" : (host.batPct <= 15 ? "#FF453A" : barPal.fg)
+                                color: barBg.host.charging ? "#30D158" : (barBg.host.batPct <= 15 ? "#FF453A" : barBg.barPal.fg)
                             }
                             Text {
-                                visible: screenBar.showBatteryPercent
+                                visible: barBg.screenBar.showBatteryPercent
                                 anchors.centerIn: parent
-                                text: String(host.batPct)
-                                color: barPal.dark ? "#111111" : "#FFFFFF"
-                                font.family: host.fontForWeight(Font.Bold, barPal.fam)
+                                text: String(barBg.host.batPct)
+                                color: barBg.barPal.dark ? "#111111" : "#FFFFFF"
+                                font.family: barBg.host.fontForWeight(Font.Bold, barBg.barPal.fam)
                                 font.pixelSize: 10
                                 font.weight: Font.Bold
                             }
                             BarGlyph {
-                                visible: host.charging && !screenBar.showBatteryPercent
+                                visible: barBg.host.charging && !barBg.screenBar.showBatteryPercent
                                 anchors.centerIn: parent
                                 width: 9; height: 9
                                 kind: "bolt"
-                                color: barPal.dark ? "#111111" : "#FFFFFF"
+                                color: barBg.barPal.dark ? "#111111" : "#FFFFFF"
                             }
                         }
-                        Rectangle { x: 26; y: 4.5; width: 2; height: 4; radius: 1; color: barPal.dark ? Qt.rgba(1, 1, 1, 0.45) : Qt.rgba(0, 0, 0, 0.35) }
+                        Rectangle { x: 26; y: 4.5; width: 2; height: 4; radius: 1; color: barBg.barPal.dark ? Qt.rgba(1, 1, 1, 0.45) : Qt.rgba(0, 0, 0, 0.35) }
                     }
                     BarGlyph {
-                        visible: host.charging && screenBar.showBatteryPercent
+                        visible: barBg.host.charging && barBg.screenBar.showBatteryPercent
                         anchors.verticalCenter: parent.verticalCenter
                         width: 10; height: 10
                         kind: "bolt"
@@ -715,38 +720,38 @@ Rectangle {
             }
             BarBtn {
                 id: wifiBtn
-                shown: (host.wifiPresent || host.showEthernet) && screenBar.widgetEnabled("wifi")
+                shown: (barBg.host.wifiPresent || barBg.host.showEthernet) && barBg.screenBar.widgetEnabled("wifi")
                 btnWidth: 30
-                active: panel.pop === "wifi"
-                label: host.showEthernet && !host.wifiPresent ? I18n.tr("Network") : I18n.tr("Wi-Fi and network")
-                onActivated: panel.openPop("wifi", wifiBtn.mapToItem(barBg, 0, 0).x)
-                BarGlyph { anchors.centerIn: parent; width: 17; height: 17; kind: host.showEthernet ? "ethernet" : "wifi"; level: host.wifiOn ? (host.wifiLevel || 1) : 3; flag: !host.wifiOn && !host.showEthernet; color: (host.wifiOn || host.showEthernet) ? barPal.fg : barPal.fg2 }
+                active: barBg.panel.pop === "wifi"
+                label: barBg.host.showEthernet && !barBg.host.wifiPresent ? I18n.tr("Network") : I18n.tr("Wi-Fi and network")
+                onActivated: barBg.panel.openPop("wifi", wifiBtn.mapToItem(barBg, 0, 0).x)
+                BarGlyph { anchors.centerIn: parent; width: 17; height: 17; kind: barBg.host.showEthernet ? "ethernet" : "wifi"; level: barBg.host.wifiOn ? (barBg.host.wifiLevel || 1) : 3; flag: !barBg.host.wifiOn && !barBg.host.showEthernet; color: (barBg.host.wifiOn || barBg.host.showEthernet) ? barBg.barPal.fg : barBg.barPal.fg2 }
             }
             BarBtn {
                 id: searchBtn
-                shown: screenBar.showSearch
+                shown: barBg.screenBar.showSearch
                 btnWidth: 28
-                active: panel.pop === "spot"
+                active: barBg.panel.pop === "spot"
                 label: I18n.tr("Search")
                 onActivated: {
-                    if (host.launcher !== "") { panel.pop = ""; host.search(); }
-                    else panel.openPop("spot", 0);
+                    if (barBg.host.launcher !== "") { barBg.panel.pop = ""; barBg.host.search(); }
+                    else barBg.panel.openPop("spot", 0);
                 }
-                BarGlyph { anchors.centerIn: parent; width: 16; height: 16; kind: "search"; color: barPal.fg }
+                BarGlyph { anchors.centerIn: parent; width: 16; height: 16; kind: "search"; color: barBg.barPal.fg }
             }
             BarBtn {
                 id: ccBtn
-                shown: host.ccEnabled && screenBar.widgetEnabled("controlCenter")
+                shown: barBg.host.ccEnabled && barBg.screenBar.widgetEnabled("controlCenter")
                 btnWidth: 32
-                active: panel.pop === "cc"
+                active: barBg.panel.pop === "cc"
                 label: I18n.tr("Control Center")
-                onActivated: panel.openPop("cc", 0)
-                BarGlyph { anchors.centerIn: parent; width: 17; height: 17; kind: "cc"; color: barPal.fg }
+                onActivated: barBg.panel.openPop("cc", 0)
+                BarGlyph { anchors.centerIn: parent; width: 17; height: 17; kind: "cc"; color: barBg.barPal.fg }
             }
             PluginSlot { id: pluginBarWidgets; widgets: Plugins.barWidgetsFor("right") }
             Item {
                 id: privacyDotsBox
-                readonly property bool dotsOn: host.privacyAny && screenBar.widgetEnabled("privacy")
+                readonly property bool dotsOn: barBg.host.privacyAny && barBg.screenBar.widgetEnabled("privacy")
                 visible: dotsOn
                 width: dotsOn ? ccDots.width + 4 : 0
                 height: 28
@@ -755,7 +760,7 @@ Rectangle {
                     anchors.centerIn: parent
                     spacing: 3
                     Repeater {
-                        model: host.privacyDots
+                        model: barBg.host.privacyDots
                         delegate: Rectangle {
                             required property string modelData
                             width: 7; height: 7; radius: 3.5
@@ -765,7 +770,7 @@ Rectangle {
                         }
                     }
                 }
-                MouseArea { anchors.fill: parent; onClicked: panel.openPop("cc", 0) }
+                MouseArea { anchors.fill: parent; onClicked: barBg.panel.openPop("cc", 0) }
             }
         }
     }

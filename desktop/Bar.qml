@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import UI
 import "components"
@@ -12,50 +14,45 @@ import Quickshell.Wayland
 Scope {
     id: root
 
-    property var hub: null
+    property LerpCoreNs.ShellState hub: null
     readonly property bool captureHeld: hub ? hub.barHold : false
-    readonly property var cfg: Settings.bar || ({})
-    readonly property var powerCfg: Settings.power || ({})
-    readonly property var spotlightCfg: Settings.spotlight || ({})
-    readonly property var systemCfg: Settings.system || ({})
-    readonly property var glassCfg: (Settings.glass && typeof Settings.glass === "object") ? Settings.glass : ({})
     readonly property bool settingsReady: Settings.ready
 
-    readonly property bool barEnabled: cfg.barEnabled !== false
-    readonly property string profile: cfg.profile || "full"
-    readonly property bool spotlightEnabled: spotlightCfg.spotlightEnabled !== false
-    readonly property bool spotlightApps: spotlightCfg.spotlightApps !== false
-    readonly property bool spotlightFiles: spotlightCfg.spotlightFiles !== false
-    readonly property bool spotlightCalc: spotlightCfg.spotlightCalc !== false
-    readonly property bool spotlightActions: spotlightCfg.spotlightActions !== false
-    readonly property bool spotlightWindows: spotlightCfg.spotlightWindows !== false
-    readonly property bool spotlightWeb: spotlightCfg.spotlightWeb !== false
-    readonly property bool reduceMotion: cfg.reduceMotion === true
-    readonly property bool ccEnabled: cfg.ccEnabled !== false
-    readonly property string ccStyle: cfg.ccStyle || "tiles"
+    readonly property bool barEnabled: Settings.barTyped.barEnabled
+    readonly property string profile: Settings.barTyped.profile || "full"
+    readonly property bool spotlightEnabled: Settings.spotlightTyped.spotlightEnabled
+    readonly property bool spotlightApps: Settings.spotlightTyped.spotlightApps
+    readonly property bool spotlightFiles: Settings.spotlightTyped.spotlightFiles
+    readonly property bool spotlightCalc: Settings.spotlightTyped.spotlightCalc
+    readonly property bool spotlightActions: Settings.spotlightTyped.spotlightActions
+    readonly property bool spotlightWindows: Settings.spotlightTyped.spotlightWindows
+    readonly property bool spotlightWeb: Settings.spotlightTyped.spotlightWeb
+    readonly property bool reduceMotion: Settings.barTyped.reduceMotion
+    readonly property bool ccEnabled: Settings.barTyped.ccEnabled
+    readonly property string ccStyle: Settings.barTyped.ccStyle || "tiles"
     readonly property bool notificationsEnabled: NotificationService.wantEnabled
-    readonly property bool clockAppEnabled: cfg.clockAppEnabled !== false
+    readonly property bool clockAppEnabled: Settings.barTyped.clockAppEnabled
     readonly property bool barLayerNeeded: barEnabled || spotlightEnabled || ccEnabled || notificationsEnabled
 
     readonly property string appearanceMode: AppearanceService.appearanceMode
     readonly property bool darkMode: AppearanceService.darkMode
-    function setAppearance(mode) { AppearanceService.setAppearance(mode); }
+    function setAppearance(mode: string): void { AppearanceService.setAppearance(mode); }
     readonly property bool barDarkAppearance: appearanceMode === "auto" ? darkMode : appearanceMode === "dark"
     readonly property bool panelDarkMode: darkMode
     readonly property bool panelTextWhite: darkMode
-    readonly property color accent: cfg.accent || "#0A84FF"
-    readonly property string fontFamily: cfg.fontFamily || "Inter"
+    readonly property color accent: Settings.barTyped.accent || "#0A84FF"
+    readonly property string fontFamily: Settings.barTyped.fontFamily || "Inter"
     readonly property string boldFontFamily: hub && hub.boldFontFamily ? hub.boldFontFamily : "Open Runde Semibold"
-    function fontForWeight(weight, regularFamily) { return Theme.fontForWeight(weight, regularFamily); }
+    function fontForWeight(weight: int, regularFamily: string): string { return Theme.fontForWeight(weight, regularFamily); }
 
-    readonly property int barHeight: cfg.barHeight !== undefined ? cfg.barHeight : 28
-    readonly property bool uiScaleAuto: cfg.uiScaleAuto !== false
-    readonly property real uiScaleManual: cfg.uiScaleManual !== undefined ? cfg.uiScaleManual : 1.0
-    function autoUiScaleFor(screen) {
+    readonly property int barHeight: Settings.barTyped.barHeight
+    readonly property bool uiScaleAuto: Settings.barTyped.uiScaleAuto
+    readonly property real uiScaleManual: Settings.barTyped.uiScaleManual
+    function autoUiScaleFor(screen: ShellScreen): real {
         if (!screen || !(screen.width > 0) || !(screen.height > 0)) return 1;
         return Math.max(0.7, Math.min(1, Math.min(screen.width / 1024, screen.height / 600)));
     }
-    function primaryScreen() {
+    function primaryScreen(): ShellScreen {
         var sc = Quickshell.screens;
         if (!sc || sc.length === 0) return null;
         var primaryName = DisplayService.monitorPrimary || "";
@@ -66,17 +63,17 @@ Scope {
         }
         return sc[0];
     }
-    function uiScaleFor(screen) {
+    function uiScaleFor(screen: ShellScreen): real {
         var autoS = uiScaleAuto ? autoUiScaleFor(screen || primaryScreen()) : 1;
         return Math.max(0.5, Math.min(1.25, autoS * uiScaleManual));
     }
-    function barHFor(screen) {
+    function barHFor(screen: ShellScreen): int {
         return Math.max(14, Math.round(barHeight * uiScaleFor(screen)));
     }
-    function barWidgetScaleFor(screen) {
+    function barWidgetScaleFor(screen: ShellScreen): real {
         return Math.max(0.45, Math.min(1.55, barHeight / 28 * uiScaleFor(screen)));
     }
-    function barPopupScaleFor(screen) {
+    function barPopupScaleFor(screen: ShellScreen): real {
         return Math.max(0.5, Math.min(1.25, (1 + (barHeight - 28) / 60) * uiScaleFor(screen)));
     }
     readonly property real autoUiScale: autoUiScaleFor(primaryScreen())
@@ -92,77 +89,77 @@ Scope {
         id: barRelayoutT; interval: 180
         property int pass: 0
         onTriggered: {
-            if (root.hub && root.hub.kickGeo) root.hub.kickGeo();
+            if (root.hub) root.hub.kickGeo();
             root.barRelayout();
             pass++;
             if (pass < 2) restart(); else pass = 0;
         }
     }
 
-    readonly property string barLogoMode: cfg.barLogoMode || "arch"
-    readonly property string barCustomLogoPath: cfg.barCustomLogoPath || ""
+    readonly property string barLogoMode: Settings.barTyped.barLogoMode || "arch"
+    readonly property string barCustomLogoPath: Settings.barTyped.barCustomLogoPath
     readonly property string barStyle: GlassPolicy.mode === "liquid" ? "liquid" : (GlassPolicy.mode === "frost" ? "blur" : "off")
-    readonly property real glassOpacity: glassCfg.opacity !== undefined ? glassCfg.opacity : 0.42
-    readonly property real glassRim: glassCfg.rim !== undefined ? glassCfg.rim : 0.45
-    readonly property real glassGrain: glassCfg.grain !== undefined ? glassCfg.grain : 0.015
-    readonly property real glassLiquid: glassCfg.liquid !== undefined ? glassCfg.liquid : 1.0
-    readonly property real glassBlur: glassCfg.blur !== undefined ? glassCfg.blur : 5
-    readonly property bool glassDebug: glassCfg.debug === true
+    readonly property real glassOpacity: Settings.glassTyped.opacity
+    readonly property real glassRim: Settings.glassTyped.rim
+    readonly property real glassGrain: Settings.glassTyped.grain
+    readonly property real glassLiquid: Settings.glassTyped.liquid
+    readonly property real glassBlur: Settings.glassTyped.blur
+    readonly property bool glassDebug: Settings.glassTyped.debug
     readonly property bool windowPlacementSupported: HyprConfigService.windowPlacementSupported
 
     Binding { target: ToneService; property: "barH"; value: root.barH }
     Binding { target: ToneService; property: "wallpaperAccent"; value: root.wallpaperAccent }
     Binding { target: ToneService; property: "glassClients"; value: root.glassClients }
-    function measureBar() { ToneService.measureBar(); }
+    function measureBar(): void { ToneService.measureBar(); }
 
-    readonly property bool lockArtBackground: powerCfg.lockArtBackground !== false
-    readonly property string lockClockStyle: powerCfg.lockClockStyle || "glass"
-    readonly property string lockClockFont: powerCfg.lockClockFont || "rounded"
-    readonly property int lockClockWeight: powerCfg.lockClockWeight !== undefined ? powerCfg.lockClockWeight : 680
-    readonly property string lockClockMaterial: powerCfg.lockClockMaterial || "glass"
-    readonly property real lockClockIntensity: powerCfg.lockClockIntensity !== undefined ? powerCfg.lockClockIntensity : 0.6
-    readonly property string lockClockTint: powerCfg.lockClockTint || "#FFFFFF"
-    readonly property string lockClockDate: powerCfg.lockClockDate || "long"
-    readonly property bool uiSounds: systemCfg.uiSounds !== false
+    readonly property bool lockArtBackground: Settings.powerTyped.lockArtBackground
+    readonly property string lockClockStyle: Settings.powerTyped.lockClockStyle || "glass"
+    readonly property string lockClockFont: Settings.powerTyped.lockClockFont || "rounded"
+    readonly property int lockClockWeight: Settings.powerTyped.lockClockWeight
+    readonly property string lockClockMaterial: Settings.powerTyped.lockClockMaterial || "glass"
+    readonly property real lockClockIntensity: Settings.powerTyped.lockClockIntensity
+    readonly property string lockClockTint: Settings.powerTyped.lockClockTint || "#FFFFFF"
+    readonly property string lockClockDate: Settings.powerTyped.lockClockDate || "long"
+    readonly property bool uiSounds: Settings.systemTyped.uiSounds
 
     readonly property bool gamingMode: GamingService.gamingMode
     readonly property bool gamingAuto: GamingService.gamingAuto
     readonly property bool gamingAutoActive: GamingService.gamingAutoActive
     readonly property bool gaming: GamingService.gaming
-    function setGamingMode(on) { GamingService.setGamingMode(on); }
+    function setGamingMode(on: bool): void { GamingService.setGamingMode(on); }
 
-    readonly property string barBackgroundMode: cfg.barBackgroundMode || "transparent"
+    readonly property string barBackgroundMode: Settings.barTyped.barBackgroundMode || "transparent"
     readonly property string wallpaperPath: WallpaperService.wallpaperPath
-    readonly property bool use24h: cfg.use24h !== false
-    readonly property string language: systemCfg.language || "auto"
+    readonly property bool use24h: Settings.barTyped.use24h
+    readonly property string language: Settings.systemTyped.language || "auto"
     onLanguageChanged: Qt.uiLanguage = language === "auto" ? "" : language
-    readonly property bool showDate: cfg.showDate !== false
-    readonly property bool showSeconds: cfg.showSeconds === true
-    readonly property bool showBatteryPercent: cfg.showBatteryPercent !== false
-    readonly property bool showTray: cfg.showTray !== false
-    readonly property bool showSearch: cfg.showSearch !== false
-    readonly property bool weekStartsMonday: cfg.weekStartsMonday === true
-    readonly property string terminal: String(systemCfg.terminal || "kitty")
-    readonly property string launcher: spotlightCfg.launcher || ""
-    readonly property string filesCmd: systemCfg.filesCmd !== undefined ? systemCfg.filesCmd : "xdg-open \"$HOME\""
-    readonly property string clipboardCmd: spotlightCfg.clipboardCmd !== undefined ? spotlightCfg.clipboardCmd : "cliphist list | (fuzzel --dmenu || wofi --dmenu || rofi -dmenu) | cliphist decode | wl-copy"
+    readonly property bool showDate: Settings.barTyped.showDate
+    readonly property bool showSeconds: Settings.barTyped.showSeconds
+    readonly property bool showBatteryPercent: Settings.barTyped.showBatteryPercent
+    readonly property bool showTray: Settings.barTyped.showTray
+    readonly property bool showSearch: Settings.barTyped.showSearch
+    readonly property bool weekStartsMonday: Settings.barTyped.weekStartsMonday
+    readonly property string terminal: Settings.systemTyped.terminal || "kitty"
+    readonly property string launcher: Settings.spotlightTyped.launcher
+    readonly property string filesCmd: Settings.systemTyped.filesCmd
+    readonly property string clipboardCmd: Settings.spotlightTyped.clipboardCmd
     readonly property var appUsage: LerpCoreNs.State.appUsage || ({})
     readonly property bool clipHistory: ClipboardService.clipHistory
     readonly property bool clipAutoPaste: ClipboardService.clipAutoPaste
     readonly property var emojiRecent: ClipboardService.emojiRecent
-    readonly property string screenshotDir: systemCfg.screenshotDir || ""
-    readonly property bool screenshotSave: systemCfg.screenshotSave !== false
-    readonly property bool screenshotClipboard: systemCfg.screenshotClipboard !== false
-    readonly property bool screenshotNotify: systemCfg.screenshotNotify !== false
-    readonly property int nightTemp: systemCfg.nightTemp !== undefined ? systemCfg.nightTemp : 4000
-    readonly property bool recordAudio: systemCfg.recordAudio === true
-    readonly property string recordDir: systemCfg.recordDir || ""
-    readonly property bool recordAllOutputs: systemCfg.recordAllOutputs === true
-    readonly property bool autoContrast: cfg.autoContrast !== false
-    readonly property bool highContrast: cfg.highContrast === true
-    readonly property int idleLockMinutes: powerCfg.idleLockMinutes !== undefined ? powerCfg.idleLockMinutes : 10
-    readonly property int idleBlankMinutes: powerCfg.idleBlankMinutes !== undefined ? powerCfg.idleBlankMinutes : 20
-    readonly property int idleSuspendMinutes: powerCfg.idleSuspendMinutes !== undefined ? powerCfg.idleSuspendMinutes : 0
+    readonly property string screenshotDir: Settings.systemTyped.screenshotDir
+    readonly property bool screenshotSave: Settings.systemTyped.screenshotSave
+    readonly property bool screenshotClipboard: Settings.systemTyped.screenshotClipboard
+    readonly property bool screenshotNotify: Settings.systemTyped.screenshotNotify
+    readonly property int nightTemp: Settings.systemTyped.nightTemp
+    readonly property bool recordAudio: Settings.systemTyped.recordAudio
+    readonly property string recordDir: Settings.systemTyped.recordDir
+    readonly property bool recordAllOutputs: Settings.systemTyped.recordAllOutputs
+    readonly property bool autoContrast: Settings.barTyped.autoContrast
+    readonly property bool highContrast: Settings.barTyped.highContrast
+    readonly property int idleLockMinutes: Settings.powerTyped.idleLockMinutes
+    readonly property int idleBlankMinutes: Settings.powerTyped.idleBlankMinutes
+    readonly property int idleSuspendMinutes: Settings.powerTyped.idleSuspendMinutes
 
     property int spotRequest: 0
     property string spotWant: "home"
@@ -171,37 +168,37 @@ Scope {
     signal spotQueryRequested(string query)
     signal spotCloseAppsRequested()
     signal notifPopToggleRequested()
-    function search() {
+    function search(): void {
         if (!spotlightEnabled && launcher === "") return;
         spotWant = "home";
         if (launcher !== "") sh(launcher);
         else spotRequest++;
     }
-    function spotOpen(mode) { if (!spotlightEnabled) return; spotWant = mode; spotRequest++; }
-    function spotCloseApps() { spotCloseAppsRequested(); }
-    function notifPopToggle() { notifPopToggleRequested(); }
-    function spotQuery(q) { if (!spotlightEnabled) return; spotQueryRequested(String(q)); }
+    function spotOpen(mode: string): void { if (!spotlightEnabled) return; spotWant = mode; spotRequest++; }
+    function spotCloseApps(): void { spotCloseAppsRequested(); }
+    function notifPopToggle(): void { notifPopToggleRequested(); }
+    function spotQuery(q: string): void { if (!spotlightEnabled) return; spotQueryRequested(String(q)); }
 
-    function _toList(v) {
+    function _toList(v: var): list<string> {
         if (!v || typeof v === "string" || v.length === undefined) return [];
         var out = [];
-        for (var i = 0; i < v.length; i++) out.push(v[i]);
+        for (var i = 0; i < v.length; i++) out.push(String(v[i] || ""));
         return out;
     }
 
-    readonly property var defaultBarWidgets: ["systemMenu", "appMenus", "workspaces", "volume", "keyboard", "notifications", "wifi", "bluetooth", "privacy", "controlCenter"]
-    readonly property var barWidgets: {
-        var raw = _toList(cfg.barWidgets);
+    readonly property list<string> defaultBarWidgets: ["systemMenu", "appMenus", "workspaces", "volume", "keyboard", "notifications", "wifi", "bluetooth", "privacy", "controlCenter"]
+    readonly property list<string> barWidgets: {
+        var raw = Settings.barTyped.barWidgets;
         return raw.length > 0 ? raw : defaultBarWidgets;
     }
-    readonly property var defaultBarRightOrder: ["tray", "rightBeginPlugins", "bluetooth", "volume", "keyboard", "ime", "recording", "battery", "wifi", "search", "controlCenter", "rightPlugins", "privacy"]
-    readonly property var barRightOrder: {
-        var raw = _toList(cfg.barRightOrder);
+    readonly property list<string> defaultBarRightOrder: ["tray", "rightBeginPlugins", "bluetooth", "volume", "keyboard", "ime", "recording", "battery", "wifi", "search", "controlCenter", "rightPlugins", "privacy"]
+    readonly property list<string> barRightOrder: {
+        var raw = Settings.barTyped.barRightOrder;
         if (raw.length === 0) raw = defaultBarRightOrder;
         var out = [];
         var seen = ({});
         for (var i = 0; i < raw.length; i++) {
-            var k = String(raw[i] || "");
+            var k = raw[i];
             if (defaultBarRightOrder.indexOf(k) >= 0 && !seen[k]) {
                 seen[k] = true;
                 out.push(k);
@@ -214,8 +211,8 @@ Scope {
         return out;
     }
 
-    readonly property var barTrayOrder: {
-        var raw = _toList(cfg.barTrayOrder);
+    readonly property list<string> barTrayOrder: {
+        var raw = Settings.barTyped.barTrayOrder;
         var out = [];
         var seen = ({});
         for (var i = 0; i < raw.length; i++) {
@@ -227,8 +224,8 @@ Scope {
         }
         return out;
     }
-    readonly property var barTrayHidden: {
-        var raw = _toList(cfg.barTrayHidden);
+    readonly property list<string> barTrayHidden: {
+        var raw = Settings.barTyped.barTrayHidden;
         var out = [];
         var seen = ({});
         for (var i = 0; i < raw.length; i++) {
@@ -240,7 +237,7 @@ Scope {
         }
         return out;
     }
-    function trayBaseKey(item) {
+    function trayBaseKey(item: SystemTrayItem): string {
         if (!item) return "";
         var id = String(item.id || "").trim();
         var title = String(item.tooltipTitle || item.title || "").trim().replace(/\s*\(\d+\)$/, "");
@@ -251,13 +248,13 @@ Scope {
         if (title !== "") return title.toLowerCase();
         return id.toLowerCase();
     }
-    function trayLabel(item) {
+    function trayLabel(item: SystemTrayItem): string {
         if (!item) return "";
         var title = String(item.tooltipTitle || item.title || "").trim();
         if (title !== "") return title;
         return String(item.id || "").trim();
     }
-    function trayEntries(rawItems, includeHidden) {
+    function trayEntries(rawItems: var, includeHidden: bool): var {
         var list = rawItems || [];
         var counts = ({});
         var hiddenMap = ({});
@@ -283,7 +280,7 @@ Scope {
         }
         return entries;
     }
-    function sortTrayKeys(entries) {
+    function sortTrayKeys(entries: var): list<string> {
         var orderMap = ({});
         for (var i = 0; i < barTrayOrder.length; i++) orderMap[barTrayOrder[i]] = i;
         var sorted = entries.slice();
@@ -297,7 +294,7 @@ Scope {
         for (var j = 0; j < sorted.length; j++) keys.push(sorted[j].key);
         return keys;
     }
-    function mergeTrayOrder(visibleKeys) {
+    function mergeTrayOrder(visibleKeys: var): var {
         var nextVis = [];
         var visSet = ({});
         for (var i = 0; i < visibleKeys.length; i++) {
@@ -334,7 +331,7 @@ Scope {
         }
         return out;
     }
-    function setBarTrayOrder(list) {
+    function setBarTrayOrder(list: var): void {
         var src = _toList(list);
         var out = [];
         var seen = ({});
@@ -347,9 +344,9 @@ Scope {
         }
         Settings.patch("bar", { barTrayOrder: out });
     }
-    function barWidgetEnabled(id) { return barWidgets.indexOf(id) >= 0; }
-    function setPluginEnabled(id, on) { Plugins.setEnabled(id, on); }
-    function resolvedBarLogoUrl(path) {
+    function barWidgetEnabled(id: string): bool { return barWidgets.indexOf(id) >= 0; }
+    function setPluginEnabled(id: string, on: bool): void { Plugins.setEnabled(id, on); }
+    function resolvedBarLogoUrl(path: var): string {
         var p = String(path === undefined ? barCustomLogoPath : path || "").trim();
         if (p === "") return "";
         if (p.indexOf("://") >= 0) return p;
@@ -359,10 +356,10 @@ Scope {
         else if (p.charAt(0) !== "/") p = home + "/" + p;
         return Paths.fileUrl(p);
     }
-    readonly property string barCustomLogoUrl: resolvedBarLogoUrl()
+    readonly property string barCustomLogoUrl: resolvedBarLogoUrl(barCustomLogoPath)
 
     readonly property var ccDefault: CCLayout.ccDefault
-    readonly property var ccControls: Array.isArray(cfg.ccControls) ? cfg.ccControls : ccDefault
+    readonly property list<string> ccControls: Settings.barTyped.ccControls
     readonly property var ccPluginSpecs: {
         void Plugins.generation;
         void Plugins.controlTiles;
@@ -392,7 +389,7 @@ Scope {
         }
         return out;
     }
-    function ccHasHardware(id) {
+    function ccHasHardware(id: var): bool {
         var clean = CCLayout.entryId(id);
         if (clean === "wifi") return wifiPresent;
         if (clean === "bluetooth") return btPresent;
@@ -406,45 +403,53 @@ Scope {
     }
     readonly property var ccCatalog: {
         void language;
-        var builtIn = CCLayout.catalog(I18n.tr).filter(function(item) { return ccHasHardware(item.id); });
-        return builtIn.concat(ccPluginSpecs);
+        var builtIn = CCLayout.catalog(I18n.tr);
+        var filtered = [];
+        for (var i = 0; i < builtIn.length; i++) {
+            if (ccHasHardware(builtIn[i].id)) filtered.push(builtIn[i]);
+        }
+        return filtered.concat(ccPluginSpecs);
     }
-    readonly property var ccVisibleControls: ccControls.filter(function(entry) {
-        return ccHasHardware(CCLayout.entryId(entry));
-    })
+    readonly property var ccVisibleControls: {
+        var out = [];
+        for (var i = 0; i < ccControls.length; i++) {
+            if (ccHasHardware(CCLayout.entryId(ccControls[i]))) out.push(ccControls[i]);
+        }
+        return out;
+    }
     readonly property real ccCellH: 64
     readonly property real ccGap: 12
     readonly property real ccSliderGap: 12
     readonly property var ccPlan: CCLayout.layout(ccVisibleControls, ccCellH, ccGap, ccSliderGap, ccCatalog)
-    function ccSetControls(next) {
+    function ccSetControls(next: var): void {
         if (Array.isArray(next)) Settings.patch("bar", { ccControls: next });
     }
-    function ccAdd(id) {
+    function ccAdd(id: string): void {
         if (!ccHasHardware(CCLayout.entryId(id))) return;
         var next = CCLayout.add(ccControls, id, ccHasHardware, ccCatalog);
         if (next) Settings.patch("bar", { ccControls: next });
     }
-    function ccAddAt(id, col, row) {
+    function ccAddAt(id: string, col: int, row: int): void {
         if (!ccHasHardware(CCLayout.entryId(id))) return;
         var next = CCLayout.addAt(ccControls, id, col, row, ccHasHardware, ccCatalog);
         if (next) Settings.patch("bar", { ccControls: CCLayout.compactEmptyRows(next, ccHasHardware, ccCatalog) });
     }
-    function ccRemove(id) {
+    function ccRemove(id: string): void {
         Settings.patch("bar", { ccControls: CCLayout.remove(ccControls, id, ccHasHardware, ccCatalog) });
     }
-    function ccResize(id) {
+    function ccResize(id: string): void {
         var next = CCLayout.resize(ccControls, id, ccHasHardware, ccCatalog);
         if (next) Settings.patch("bar", { ccControls: CCLayout.compactEmptyRows(next, ccHasHardware, ccCatalog) });
     }
-    function ccSetSize(id, w, h) {
+    function ccSetSize(id: string, w: int, h: int): void {
         var next = CCLayout.setSize(ccControls, id, w, h, ccHasHardware, ccCatalog);
         if (next) Settings.patch("bar", { ccControls: CCLayout.compactEmptyRows(next, ccHasHardware, ccCatalog) });
     }
-    function ccReset() { Settings.patch("bar", { ccControls: ccDefault.slice() }); }
+    function ccReset(): void { Settings.patch("bar", { ccControls: ccDefault.slice() }); }
 
     readonly property string configDir: Paths.config("lerp/bar")
     readonly property int popRoom: 900
-    function sh(cmd) { AppHelpers.sh(cmd); }
+    function sh(cmd: string): void { AppHelpers.sh(cmd); }
 
     readonly property bool effDark: panelDarkMode
     property real dk: effDark ? 1 : 0
@@ -452,14 +457,14 @@ Scope {
     readonly property int barTone: ToneService.barTone
     readonly property int barToneRevision: ToneService.revision
     readonly property bool barTextDark: barTextDarkFor("")
-    function barToneFor(screenName) { return ToneService.toneFor(screenName); }
-    function barToneFallbackFor(screenName) { return ToneService.fallbackFor(screenName); }
-    function barTextDarkFor(screenName) {
+    function barToneFor(screenName: string): int { return ToneService.toneFor(screenName); }
+    function barToneFallbackFor(screenName: string): int { return ToneService.fallbackFor(screenName); }
+    function barTextDarkFor(screenName: string): bool {
         void barToneRevision;
         return ToneMap.barTextDark(barToneFor(screenName), barToneFallbackFor(screenName), barDarkAppearance, barBackgroundMode);
     }
     function barMixedFor(screenName) {
-        barToneRevision;
+        void barToneRevision;
         return ToneService.mixedFor(screenName) && !barTextDarkFor(screenName);
     }
     readonly property color barSolidColor: barDarkAppearance ? Qt.rgba(0.07, 0.07, 0.09, 1) : Qt.rgba(0.97, 0.97, 0.99, 1)
@@ -468,16 +473,16 @@ Scope {
     Behavior on ptk { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutCubic } }
 
     BarPalettes { id: barPalettes; host: root }
-    readonly property var barPalette: barPalettes.bar
-    readonly property var panelPalette: barPalettes.panel
-    readonly property var popPalette: barPalettes.pop
-    readonly property var controlCenterPalette: barPalettes.cc
+    readonly property QtObject barPalette: barPalettes.bar
+    readonly property QtObject panelPalette: barPalettes.panel
+    readonly property QtObject popPalette: barPalettes.pop
+    readonly property QtObject controlCenterPalette: barPalettes.cc
 
     SystemClock { id: clock; precision: SystemClock.Minutes }
     readonly property date currentDate: clock.date
 
-    function lookup(appId) { return AppHelpers.lookup(appId); }
-    readonly property var activeTl: ToplevelManager.activeToplevel
+    function lookup(appId: string): DesktopEntry { return AppHelpers.lookup(appId) as DesktopEntry; }
+    readonly property Toplevel activeTl: ToplevelManager.activeToplevel
     readonly property string activeAppId: activeTl ? (activeTl.appId || "") : ""
     readonly property string appName: {
         if (activeAppId === "") return I18n.tr("Desktop");
@@ -494,33 +499,33 @@ Scope {
     readonly property string osdKind: osd.kind
     readonly property real osdValue: osd.value
     readonly property string osdLabel: osd.label
-    function osdQuiet(kind, ms) { osd.quiet(kind, ms); }
-    function showOsd(kind, value, label, icon) { osd.show(kind, value, label, icon); }
-    function playSound(name, vol) { AppHelpers.playSound(name, vol); }
-    onChargingChanged: if (charging && osdReady) playSound("charge")
+    function osdQuiet(kind: string, ms: var): void { osd.quiet(kind, ms); }
+    function showOsd(kind: string, value: real, label: var, icon: var): void { osd.show(kind, value, label, icon); }
+    function playSound(name: string, vol: var): void { AppHelpers.playSound(name, vol); }
+    onChargingChanged: if (charging && osdReady) playSound("charge", undefined)
 
     readonly property var sink: AudioService.sink
     readonly property real volume: AudioService.volume
     readonly property bool muted: AudioService.muted
-    onVolumeChanged: showOsd("volume", muted ? 0 : volume)
-    onMutedChanged: showOsd("volume", muted ? 0 : volume)
-    function setVolume(v) { AudioService.setVolume(v); }
-    function toggleMute() { AudioService.toggleMute(); }
+    onVolumeChanged: showOsd("volume", muted ? 0 : volume, undefined, undefined)
+    onMutedChanged: showOsd("volume", muted ? 0 : volume, undefined, undefined)
+    function setVolume(v: real): void { AudioService.setVolume(v); }
+    function toggleMute(): void { AudioService.toggleMute(); }
     readonly property var micSource: AudioService.micSource
     readonly property bool micMuted: AudioService.micMuted
     readonly property real micVolume: AudioService.micVolume
     readonly property real volLevel: AudioService.volLevel
-    function toggleMicMute() { AudioService.toggleMicMute(); }
-    function setMicVolume(v) { AudioService.setMicVolume(v); }
-    function audioKind(n, isOut) { return AudioService.audioKind(n, isOut); }
-    function audioSplit(d) { return AudioService.audioSplit(d); }
+    function toggleMicMute(): void { AudioService.toggleMicMute(); }
+    function setMicVolume(v: real): void { AudioService.setMicVolume(v); }
+    function audioKind(n: var, isOut: bool): string { return AudioService.audioKind(n, isOut); }
+    function audioSplit(d: var): var { return AudioService.audioSplit(d); }
     readonly property var audioOutputs: AudioService.audioOutputs
     readonly property var audioInputs: AudioService.audioInputs
     readonly property var appAudioStreams: AudioService.appAudioStreams
     readonly property var appAudioKeys: AudioService.appAudioKeys
-    function appByKey(key) { return AudioService.appByKey(key); }
-    function setAppVolume(app, v) { AudioService.setAppVolume(app, v); }
-    function chooseAudio(n) { AudioService.chooseAudio(n); }
+    function appByKey(key: string): var { return AudioService.appByKey(key); }
+    function setAppVolume(app: var, v: real): void { AudioService.setAppVolume(app, v); }
+    function chooseAudio(n: var): void { AudioService.chooseAudio(n); }
 
     readonly property bool hasBattery: BatteryService.hasBattery
     readonly property int batPct: BatteryService.percent
@@ -530,20 +535,20 @@ Scope {
         var media = Plugins.serviceMap["lerp.media"];
         return media && media.player !== undefined ? media.player : null;
     }
-    function mediaCan(kind, p) {
+    function mediaCan(kind: string, p: var): bool {
         if (!p) return false;
         if (kind === "prev") return p.canGoPrevious === true;
         if (kind === "next") return p.canGoNext === true;
         return p.canTogglePlaying === true;
     }
-    function mediaAction(kind, p) {
+    function mediaAction(kind: string, p: var): bool {
         if (!mediaCan(kind, p)) return false;
         if (kind === "prev") p.previous();
         else if (kind === "next") p.next();
         else p.togglePlaying();
         return true;
     }
-    function mediaArtUrl(p) {
+    function mediaArtUrl(p: var): string {
         p = String(p || "");
         if (p === "") return "";
         if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(p)) return p;
@@ -564,16 +569,16 @@ Scope {
     readonly property string wifiBusy: NetworkService.busy
     readonly property bool wifiDisconnecting: NetworkService.disconnecting
     readonly property string wifiError: NetworkService.error
-    function setWifiError(message) { NetworkService.setError(message); }
-    function clearWifiError() { NetworkService.clearError(); }
-    function scanWifi() { NetworkService.scanWifi(); }
-    function stopWifiScan() { NetworkService.stopWifiScan(); }
-    function toggleWifi() { NetworkService.toggleWifi(); }
-    function connectWifi(ssid, pw) { NetworkService.connectWifi(ssid, pw); }
-    function disconnectWifi() { NetworkService.disconnectWifi(); }
-    function refreshWifi() { NetworkService.refreshAddresses(); }
+    function setWifiError(message: string): void { NetworkService.setError(message); }
+    function clearWifiError(): void { NetworkService.clearError(); }
+    function scanWifi(): void { NetworkService.scanWifi(); }
+    function stopWifiScan(): void { NetworkService.stopWifiScan(); }
+    function toggleWifi(): void { NetworkService.toggleWifi(); }
+    function connectWifi(ssid: string, pw: string): void { NetworkService.connectWifi(ssid, pw); }
+    function disconnectWifi(): void { NetworkService.disconnectWifi(); }
+    function refreshWifi(): void { NetworkService.refreshAddresses(); }
     readonly property bool airplane: NetworkService.airplane
-    function toggleAirplane() { NetworkService.toggleAirplane(); }
+    function toggleAirplane(): void { NetworkService.toggleAirplane(); }
 
     readonly property bool btPresent: BluetoothService.present
     readonly property bool btOn: BluetoothService.on
@@ -583,25 +588,25 @@ Scope {
     readonly property string btBusy: BluetoothService.busy
     readonly property string btBusyAction: BluetoothService.busyAction
     readonly property string btError: BluetoothService.error
-    function clearBtError() { BluetoothService.error = ""; }
-    function refreshBt() { BluetoothService.refresh(); }
-    function scanBt() { BluetoothService.scan(); }
-    function stopBtScan() { BluetoothService.stopScan(); }
-    function connectBt(mac, connected) { BluetoothService.connectDevice(mac, connected); }
-    function toggleBt() { BluetoothService.toggle(); }
+    function clearBtError(): void { BluetoothService.error = ""; }
+    function refreshBt(): void { BluetoothService.refresh(); }
+    function scanBt(): void { BluetoothService.scan(); }
+    function stopBtScan(): void { BluetoothService.stopScan(); }
+    function connectBt(mac: string, connected: bool): void { BluetoothService.connectDevice(mac, connected); }
+    function toggleBt(): void { BluetoothService.toggle(); }
 
     readonly property real brightness: BrightnessService.brightness
     readonly property string brightMode: BrightnessService.brightMode
     readonly property bool brightKnown: BrightnessService.brightKnown
-    function refreshBrightness() { BrightnessService.refreshBrightness(); }
-    function setBrightness(v) { BrightnessService.setBrightness(v); }
-    function hwBrightness(d) { BrightnessService.hwBrightness(d); }
-    function hwKeyboard(d) { BrightnessService.hwKeyboard(d); }
-    Connections { target: BrightnessService; function onOsdRequested(kind, value) { osd.show(kind, value); } }
-    Connections { target: AudioService; function onOsdRequested(kind, value) { osd.show(kind, value); } }
+    function refreshBrightness(): void { BrightnessService.refreshBrightness(); }
+    function setBrightness(v: real): void { BrightnessService.setBrightness(v); }
+    function hwBrightness(d: real): void { BrightnessService.hwBrightness(d); }
+    function hwKeyboard(d: real): void { BrightnessService.hwKeyboard(d); }
+    Connections { target: BrightnessService; function onOsdRequested(kind: string, value: real): void { osd.show(kind, value); } }
+    Connections { target: AudioService; function onOsdRequested(kind: string, value: real): void { osd.show(kind, value); } }
     Connections {
         target: Plugins
-        function onOsdRequested(icon, label, value) {
+        function onOsdRequested(icon: string, label: string, value: real): void {
             var kind = (icon === "brightness" || icon === "volume" || icon === "mic" || icon === "keyboard") ? icon : "plugin";
             osd.show(kind, value, label, icon);
         }
@@ -613,12 +618,12 @@ Scope {
     readonly property string keyboardLayout: KeyboardLayoutService.label
     readonly property bool capsLock: KeyboardLayoutService.capsLock
     readonly property bool capsLockAvailable: KeyboardLayoutService.capsLockAvailable
-    function switchKeyboardLayout(i) { KeyboardLayoutService.switchTo(i); }
-    function cycleKeyboardLayout(step) { KeyboardLayoutService.cycle(step); }
+    function switchKeyboardLayout(i: int): void { KeyboardLayoutService.switchTo(i); }
+    function cycleKeyboardLayout(step: int): void { KeyboardLayoutService.cycle(step); }
     Binding { target: ImeService; property: "enabled"; value: root.barEnabled }
     readonly property bool imeAvailable: ImeService.available
     readonly property string imeLabel: ImeService.shortLabel
-    function toggleIme() { ImeService.toggle(); }
+    function toggleIme(): void { ImeService.toggle(); }
 
     readonly property var privacy: PrivacyService.privacy
     readonly property bool privacyAny: PrivacyService.privacyAny
@@ -626,10 +631,10 @@ Scope {
     readonly property var privacyRows: PrivacyService.privacyRows
     readonly property bool recording: PrivacyService.recording
     readonly property int recSecs: PrivacyService.recSecs
-    function toggleRecording() { PrivacyService.toggleRecording(); }
-    function recTime() { return PrivacyService.recTime(); }
+    function toggleRecording(): void { PrivacyService.toggleRecording(); }
+    function recTime(): string { return PrivacyService.recTime(); }
 
-    function pickColor() { sh("c=$(hyprpicker -a) && [ -n \"$c\" ] && notify-send -a Lerp 'Color copied' \"$c\""); }
+    function pickColor(): void { sh("c=$(hyprpicker -a) && [ -n \"$c\" ] && notify-send -a Lerp 'Color copied' \"$c\""); }
     onNotifDndChanged: {
         if (dnd !== notifDnd) DesktopToolsService.dnd = notifDnd;
         if (notifDnd) notifDropToasts();
@@ -646,57 +651,57 @@ Scope {
     readonly property string nightError: DesktopToolsService.nightError
     readonly property bool keepAwake: DesktopToolsService.keepAwake
     readonly property string awakeError: DesktopToolsService.awakeError
-    function updateFileSearch(q) { DesktopToolsService.updateFileSearch(q); }
-    function loadRecents() { DesktopToolsService.loadRecents(); }
-    function openPath(p) { DesktopToolsService.openPath(p); }
-    function relTime(t) { return DesktopToolsService.relTime(t); }
-    function toggleDnd() { DesktopToolsService.toggleDnd(); }
-    function toggleNight() { DesktopToolsService.toggleNight(); }
-    function setKeepAwake(on) { DesktopToolsService.setKeepAwake(on); }
-    function toggleKeepAwake() { DesktopToolsService.toggleKeepAwake(); }
+    function updateFileSearch(q: string): void { DesktopToolsService.updateFileSearch(q); }
+    function loadRecents(): void { DesktopToolsService.loadRecents(); }
+    function openPath(p: string): void { DesktopToolsService.openPath(p); }
+    function relTime(t: var): string { return DesktopToolsService.relTime(t); }
+    function toggleDnd(): void { DesktopToolsService.toggleDnd(); }
+    function toggleNight(): void { DesktopToolsService.toggleNight(); }
+    function setKeepAwake(on: bool): void { DesktopToolsService.setKeepAwake(on); }
+    function toggleKeepAwake(): void { DesktopToolsService.toggleKeepAwake(); }
 
     // Referencing MenuService at bar creation keeps its IPC handlers live from startup.
     signal wifiJoinRequested(string ssid)
-    function wifiJoin(ssid) { MenuService.wifiJoin(ssid); }
+    function wifiJoin(ssid: string): void { MenuService.wifiJoin(ssid); }
     Connections {
         target: MenuService
-        function onWifiJoinRequested(ssid) { root.wifiJoinRequested(ssid); }
-        function onSettingsRequested(pane) { root.openSettings(pane); }
-        function onControlCentreRequested(open) { root.ccRequest(open); }
-        function onSpotlightSearchRequested() { root.search(); }
-        function onSpotlightPanelRequested(mode) { root.spotOpen(mode); }
-        function onSpotlightQueryRequested(q) { root.spotQuery(q); }
-        function onBrightnessStepRequested(d) { root.hwBrightness(d); }
-        function onKeyboardStepRequested(d) { root.hwKeyboard(d); }
-        function onCloseQuietlyRequested(close) {
-            if (root.hub && root.hub.closeQuietly) root.hub.closeQuietly(close);
+        function onWifiJoinRequested(ssid: string): void { root.wifiJoinRequested(ssid); }
+        function onSettingsRequested(pane: string): void { root.openSettings(pane); }
+        function onControlCentreRequested(open: bool): void { root.ccRequest(open); }
+        function onSpotlightSearchRequested(): void { root.search(); }
+        function onSpotlightPanelRequested(mode: string): void { root.spotOpen(mode); }
+        function onSpotlightQueryRequested(q: string): void { root.spotQuery(q); }
+        function onBrightnessStepRequested(d: real): void { root.hwBrightness(d); }
+        function onKeyboardStepRequested(d: real): void { root.hwKeyboard(d); }
+        function onCloseQuietlyRequested(close: var): void {
+            if (root.hub) root.hub.closeQuietly(close);
             else close();
         }
-        function onAboutRequested() { Surfaces.openAbout(); }
+        function onAboutRequested(): void { Surfaces.openAbout(); }
     }
     readonly property var appList: MenuService.appList
     readonly property var appSections: MenuService.appSections
-    function appSearchSection(q) { return MenuService.appSearchSection(q); }
-    function appKind(id) { return MenuService.appKind(id); }
-    function appItems(q, limit) { return MenuService.appItems(q, limit); }
-    function homeItems(q) { return MenuService.homeItems(q); }
-    function actionItems(q) { return MenuService.actionItems(q); }
-    function windowItems(q) { return MenuService.windowItems(q); }
-    function fileItems(q) { return MenuService.fileItems(q); }
-    function recentItems() { return MenuService.recentItems(); }
-    function pluginCommandItems(q) { return MenuService.pluginCommandItems(q); }
-    function pluginSearch(query) {
+    function appSearchSection(q: string): var { return MenuService.appSearchSection(q); }
+    function appKind(id: string): var { return MenuService.appKind(id); }
+    function appItems(q: string, limit: int): var { return MenuService.appItems(q, limit); }
+    function homeItems(q: string): var { return MenuService.homeItems(q); }
+    function actionItems(q: string): var { return MenuService.actionItems(q); }
+    function windowItems(q: string): var { return MenuService.windowItems(q); }
+    function fileItems(q: string): var { return MenuService.fileItems(q); }
+    function recentItems(): var { return MenuService.recentItems(); }
+    function pluginCommandItems(q: string): var { return MenuService.pluginCommandItems(q); }
+    function pluginSearch(query: string): var {
         var sh = Plugins.searchHost;
         if (!sh || typeof sh.query !== "function") return [];
         void Plugins.generation;
         return sh.query(query);
     }
-    function pluginSearchActivate(pluginId, itemId, action) {
+    function pluginSearchActivate(pluginId: string, itemId: string, action: string): bool {
         var sh = Plugins.searchHost;
         if (!sh || typeof sh.activate !== "function") return false;
         return sh.activate(pluginId, itemId, action);
     }
-    function pluginSearchItems(query) {
+    function pluginSearchItems(query: string): var {
         if (!spotlightActions) return [];
         var raw = String(query || "");
         if (raw.trim() === "") return [];
@@ -720,18 +725,18 @@ Scope {
         }
         return rows;
     }
-    function calcValue(expr) { return MenuService.calcValue(expr); }
-    function conversion(q) { return MenuService.conversion(q); }
-    function menuModelFor(name) { return MenuService.menuModelFor(name); }
-    function refreshActive() { MenuService.refreshActive(); }
-    function keys(mods, k) { return MenuService.keys(mods, k); }
-    function iconSrc(name, logicalPx) { return MenuService.iconSrc(name, logicalPx); }
-    function launchApp(e) { MenuService.launchApp(e); }
-    function runEntry(e) { MenuService.runEntry(e); }
-    function mi(label, shortcut, run) { return MenuService.mi(label, shortcut, run); }
-    function mc(label, run) { return MenuService.mc(label, run); }
-    function msep() { return MenuService.msep(); }
-    function ico(item, g) { return MenuService.ico(item, g); }
+    function calcValue(expr: string): var { return MenuService.calcValue(expr); }
+    function conversion(q: string): var { return MenuService.conversion(q); }
+    function menuModelFor(name: string): var { return MenuService.menuModelFor(name); }
+    function refreshActive(): void { MenuService.refreshActive(); }
+    function keys(mods: var, k: string): var { return MenuService.keys(mods, k); }
+    function iconSrc(name: string, logicalPx: var): string { return MenuService.iconSrc(name, logicalPx); }
+    function launchApp(e: var): void { MenuService.launchApp(e); }
+    function runEntry(e: var): void { MenuService.runEntry(e); }
+    function mi(label: string, shortcut: string, run: var): var { return MenuService.mi(label, shortcut, run); }
+    function mc(label: string, run: var): var { return MenuService.mc(label, run); }
+    function msep(): var { return MenuService.msep(); }
+    function ico(item: var, g: string): var { return MenuService.ico(item, g); }
 
     readonly property string clipState: ClipboardService.clipState
     readonly property var clipEntries: ClipboardService.clipEntries
@@ -741,18 +746,18 @@ Scope {
     readonly property var emojiList: ClipboardService.emojiList
     readonly property string emojiSource: ClipboardService.emojiSource
     readonly property var emojiIndex: ClipboardService.emojiIndex
-    function clipRefresh() { ClipboardService.refresh(); }
-    function clipOpen(en) { ClipboardService.clipOpen(en); }
-    function clipDelete(en) { ClipboardService.clipDelete(en); }
-    function clipClear() { ClipboardService.clipClear(); }
-    function clipFiltered(q) { return ClipboardService.clipFiltered(q); }
-    function clipPick(en, paste) { ClipboardService.clipPick(en, paste); }
-    function clipRunner(en) { return ClipboardService.clipRunner(en); }
-    function clipWhen(ts) { return ClipboardService.clipWhen(ts); }
-    function emojiEnsure() { ClipboardService.ensure(); }
-    function emojiItems(q, cat) { return ClipboardService.emojiItems(q, cat); }
-    function emojiPick(en) { ClipboardService.emojiPick(en); }
-    function pasteSoon() { ClipboardService.pasteSoon(); }
+    function clipRefresh(): void { ClipboardService.refresh(); }
+    function clipOpen(en: var): void { ClipboardService.clipOpen(en); }
+    function clipDelete(en: var): void { ClipboardService.clipDelete(en); }
+    function clipClear(): void { ClipboardService.clipClear(); }
+    function clipFiltered(q: string): var { return ClipboardService.clipFiltered(q); }
+    function clipPick(en: var, paste: var): void { ClipboardService.clipPick(en, paste); }
+    function clipRunner(en: var): var { return ClipboardService.clipRunner(en); }
+    function clipWhen(ts: var): string { return ClipboardService.clipWhen(ts); }
+    function emojiEnsure(): void { ClipboardService.ensure(); }
+    function emojiItems(q: string, cat: int): var { return ClipboardService.emojiItems(q, cat); }
+    function emojiPick(en: var): void { ClipboardService.emojiPick(en); }
+    function pasteSoon(): void { ClipboardService.pasteSoon(); }
 
     onSettingsReadyChanged: {
         if (settingsReady) {
@@ -767,17 +772,17 @@ Scope {
     readonly property string shotError: ScreenshotService.shotError
     readonly property bool shotErrorVisible: ScreenshotService.shotErrorVisible
     readonly property string shotTmp: ScreenshotService.shotTmp
-    function shotFinish(geom, tmpPath) { ScreenshotService.shotFinish(geom, tmpPath); }
-    function shotFailure(message) { ScreenshotService.shotFailure(message); }
-    function shotStart() { ScreenshotService.shotStart(); }
-    function shot(region) { ScreenshotService.shot(region); }
-    function shotWindow(aw) { ScreenshotService.shotWindow(aw); }
-    function shotClose() { ScreenshotService.shotClose(); }
+    function shotFinish(geom: string, tmpPath: string): void { ScreenshotService.shotFinish(geom, tmpPath); }
+    function shotFailure(message: string): void { ScreenshotService.shotFailure(message); }
+    function shotStart(): void { ScreenshotService.shotStart(); }
+    function shot(region: var): void { ScreenshotService.shot(region); }
+    function shotWindow(aw: var): void { ScreenshotService.shotWindow(aw); }
+    function shotClose(): void { ScreenshotService.shotClose(); }
     Binding { target: ScreenshotService; property: "activeWin"; value: root.activeWin }
     Variants {
         model: root.shotOpen ? Quickshell.screens : []
         ScreenshotOverlay {
-            required property var modelData
+            required property ShellScreen modelData
             host: root
             screenInfo: modelData
         }
@@ -793,14 +798,14 @@ Scope {
     readonly property bool glassBlurActive: barGlass.glassBlurActive
     readonly property string glassShaderOut: barGlass.glassShaderOut
     readonly property url glassShaderUrl: barGlass.glassShaderUrl
-    function startGlass() { barGlass.startGlass(); }
+    function startGlass(): void { barGlass.startGlass(); }
     readonly property var wallpaperMap: barGlass.wallpaperMap
-    function wallpaperFor(screenName) { return barGlass.wallpaperFor(screenName); }
+    function wallpaperFor(screenName: string): var { return barGlass.wallpaperFor(screenName); }
     readonly property color wallpaperAccent: barGlass.wallpaperAccent
     readonly property string wallpaperAccentFor: barGlass.wallpaperAccentFor
     readonly property color menuBorderColor: barGlass.menuBorderColor
     readonly property string dominantWallpaperPath: barGlass.dominantWallpaperPath
-    function sampleWallpaperColor() { barGlass.sampleWallpaperColor(); }
+    function sampleWallpaperColor(): void { barGlass.sampleWallpaperColor(); }
     onBarStyleChanged: if (barStyle !== "off") barGlass.startGlass()
 
     readonly property var monData: hub ? hub.monData : []
@@ -819,27 +824,27 @@ Scope {
         Qt.callLater(root.notifAttachService);
     }
 
-    function openSettings(pane) { Surfaces.openSettings(pane || "menubar"); }
+    function openSettings(pane: var): void { Surfaces.openSettings(pane || "menubar"); }
 
     signal notifPopRequest(bool open)
     signal notifDustAll()
-    Connections { target: NotificationService; function onNotifDustAll() { root.notifDustAll(); } }
+    Connections { target: NotificationService; function onNotifDustAll(): void { root.notifDustAll(); } }
     readonly property bool notifDnd: NotificationService.dnd
     readonly property var notifHist: NotificationService.histModel
     readonly property var notifToasts: NotificationService.toastsModel
     readonly property bool notifOpen: NotificationService.open
     readonly property bool notifClearing: NotificationService.clearing
     readonly property var notifMergeFrom: NotificationService.mergeFrom
-    function notifSetDnd(v) { NotificationService.setDnd(v); }
-    function notifSetOpen(v) { NotificationService.setOpen(v); }
-    function notifSetMergeFrom(m) { NotificationService.setMergeFrom(m); }
-    function notifAttachService() { NotificationService.attach(); }
-    function notifMarkRead() { NotificationService.markRead(); }
-    function notifDropToasts() { NotificationService.dropToasts(); }
-    function notifToastRemove(id) { NotificationService.toastRemove(id); }
-    function notifDelete(id) { NotificationService.deleteNotification(id); }
-    function notifClearAnimated() { NotificationService.clearAnimated(); }
-    function notifActivate(id) { NotificationService.activate(id); }
+    function notifSetDnd(v: bool): void { NotificationService.setDnd(v); }
+    function notifSetOpen(v: bool): void { NotificationService.setOpen(v); }
+    function notifSetMergeFrom(m: var): void { NotificationService.setMergeFrom(m); }
+    function notifAttachService(): void { NotificationService.attach(); }
+    function notifMarkRead(): void { NotificationService.markRead(); }
+    function notifDropToasts(): void { NotificationService.dropToasts(); }
+    function notifToastRemove(id: var): void { NotificationService.toastRemove(id); }
+    function notifDelete(id: var): void { NotificationService.deleteNotification(id); }
+    function notifClearAnimated(): void { NotificationService.clearAnimated(); }
+    function notifActivate(id: var): void { NotificationService.activate(id); }
 
     readonly property var wallpaperFavs: WallpaperService.favs
     readonly property string wallpaperVideo: WallpaperService.video
@@ -855,38 +860,38 @@ Scope {
     readonly property var wpThumbs: WallpaperService.wpThumbs
     readonly property bool wpHasPair: WallpaperService.wpHasPair
     readonly property var wpAppliedPair: WallpaperService.wpAppliedPair
-    function wpRefresh() { WallpaperService.wpRefresh(); }
-    function wpSetDir(d) { WallpaperService.wpSetDir(d); }
-    function wpToggleFav(path) { WallpaperService.wpToggleFav(path); }
-    function wpApply(path) { WallpaperService.wpApply(path); }
-    function wpApplyPair(lightPath, darkPath) { WallpaperService.wpApplyPair(lightPath, darkPath); }
-    function wpRestore() { WallpaperService.wpRestore(); }
-    function wpToggle() { WallpaperService.wpToggle(); }
-    function wpPickFolder() { WallpaperService.wpPickFolder(); }
-    function wpApplyAppearance() { WallpaperService.wpApplyAppearance(); }
-    function wpPairOf(path) { return WallpaperService.wpPairOf(path); }
-    function wpName(path) { return WallpaperService.wpName(path); }
-    function wpIsVideo(p) { return WallpaperService.wpIsVideo(p); }
-    function wpResolveDir() { return WallpaperService.wpResolveDir(); }
+    function wpRefresh(): void { WallpaperService.wpRefresh(); }
+    function wpSetDir(d: string): void { WallpaperService.wpSetDir(d); }
+    function wpToggleFav(path: string): void { WallpaperService.wpToggleFav(path); }
+    function wpApply(path: string): void { WallpaperService.wpApply(path); }
+    function wpApplyPair(lightPath: string, darkPath: string): void { WallpaperService.wpApplyPair(lightPath, darkPath); }
+    function wpRestore(): void { WallpaperService.wpRestore(); }
+    function wpToggle(): void { WallpaperService.wpToggle(); }
+    function wpPickFolder(): void { WallpaperService.wpPickFolder(); }
+    function wpApplyAppearance(): void { WallpaperService.wpApplyAppearance(); }
+    function wpPairOf(path: string): var { return WallpaperService.wpPairOf(path); }
+    function wpName(path: string): string { return WallpaperService.wpName(path); }
+    function wpIsVideo(p: string): bool { return WallpaperService.wpIsVideo(p); }
+    function wpResolveDir(): string { return WallpaperService.wpResolveDir(); }
 
     readonly property var wsIds: WorkspaceService.wsIds
-    function hlWorkspace(sel) { WorkspaceService.focus(sel); }
+    function hlWorkspace(sel: string): void { WorkspaceService.focus(sel); }
 
     readonly property bool swOpen: SwitcherService.swOpen
     readonly property var swApps: SwitcherService.swApps
     readonly property int swIndex: SwitcherService.swIndex
     readonly property var swMru: SwitcherService.swMru
-    function swTrack() { SwitcherService.track(); }
-    function swNext(dir) { SwitcherService.next(dir); }
-    function swCommit() { SwitcherService.commit(); }
-    function swCancel() { SwitcherService.cancel(); }
+    function swTrack(): void { SwitcherService.track(); }
+    function swNext(dir: int): void { SwitcherService.next(dir); }
+    function swCommit(): void { SwitcherService.commit(); }
+    function swCancel(): void { SwitcherService.cancel(); }
 
     Variants {
         model: (root.settingsReady && root.barLayerNeeded) ? Quickshell.screens : []
 
         Scope {
             id: perScreen
-            required property var modelData
+            required property ShellScreen modelData
 
             BarPalettes { id: screenPals; host: root; screenName: perScreen.modelData.name }
 
@@ -897,10 +902,10 @@ Scope {
                 readonly property bool showSeconds: root.showSeconds
                 readonly property bool calendarOpen: barWin.panelRef.pop === "cal"
                 readonly property bool notificationsOpen: barWin.panelRef.pop === "notif"
-                readonly property bool barTextDark: !screenPals.bar.dark
-                readonly property var barPalette: screenPals.bar
-                function openCalendar() { barWin.panelRef.openPop("cal", 0); }
-                function openNotifications() { barWin.panelRef.openPop("notif", barWin.width - 60); }
+                readonly property bool barTextDark: screenPals.textDark
+                readonly property QtObject barPalette: screenPals.bar
+                function openCalendar(): void { barWin.panelRef.openPop("cal", 0); }
+                function openNotifications(): void { barWin.panelRef.openPop("notif", barWin.width - 60); }
             }
 
             // Separate background layer stays below the popover-bearing bar window.
@@ -942,15 +947,17 @@ Scope {
                 panelPal: root.panelPalette
                 pal: root.popPalette
                 ccPal: root.controlCenterPalette
+                spotWin: perScreen.spotWin
             }
 
             LazyLoader {
                 active: GlassPolicy.blurOn && !root.gaming && barWin.panelRef.notifBackdropT > 0.002
-                NotifBackdropWindow {
-                    host: root
-                    screenInfo: perScreen.modelData
+                source: Qt.resolvedUrl("components/NotifBackdropWindow.qml").toString()
+                initialProperties: ({
+                    host: root,
+                    screenInfo: perScreen.modelData,
                     panel: barWin.panelRef
-                }
+                })
             }
 
             BarStripWindow {
@@ -973,24 +980,33 @@ Scope {
             }
 
             DeferredLoader {
+                id: switcherWinLoader
                 wantOpen: Boolean(root.swOpen && barWin.panelRef.toastScreen)
                 unloadMs: 20000
-                SwitcherWindow {
-                    host: root
-                    panel: barWin.panelRef
-                    screenInfo: perScreen.modelData
+                source: Qt.resolvedUrl("components/SwitcherWindow.qml").toString()
+                initialProperties: ({
+                    host: root,
+                    panel: barWin.panelRef,
+                    screenInfo: perScreen.modelData,
                     barPal: root.popPalette
-                }
+                })
+            }
+            Binding {
+                target: switcherWinLoader.item
+                property: "barPal"
+                value: root.popPalette
+                when: switcherWinLoader.item !== null
             }
 
             DeferredLoader {
                 wantOpen: Boolean(OverviewService.open && barWin.panelRef.toastScreen)
                 unloadMs: 15000
-                OverviewWindow {
-                    host: root
-                    panel: barWin.panelRef
+                source: Qt.resolvedUrl("components/OverviewWindow.qml").toString()
+                initialProperties: ({
+                    host: root,
+                    panel: barWin.panelRef,
                     screenInfo: perScreen.modelData
-                }
+                })
             }
 
             LazyLoader {
@@ -1005,32 +1021,42 @@ Scope {
             }
 
             DeferredLoader {
+                id: wallpaperWinLoader
                 wantOpen: Boolean(root.wpOpen && barWin.panelRef.toastScreen)
                 unloadMs: 20000
-                WallpaperPicker {
-                    host: root
-                    panel: barWin.panelRef
-                    screenInfo: perScreen.modelData
+                source: Qt.resolvedUrl("components/WallpaperPicker.qml").toString()
+                initialProperties: ({
+                    host: root,
+                    panel: barWin.panelRef,
+                    screenInfo: perScreen.modelData,
                     barPal: root.popPalette
-                }
+                })
+            }
+            Binding {
+                target: wallpaperWinLoader.item
+                property: "barPal"
+                value: root.popPalette
+                when: wallpaperWinLoader.item !== null
             }
 
             // Overlay layer stays above fullscreen windows without promoting the bar itself.
             DeferredLoader {
                 wantOpen: Boolean(barWin.panelRef.toastScreen && root.osdVisible)
-                OsdWindow {
-                    host: root
-                    panel: barWin.panelRef
+                source: Qt.resolvedUrl("components/OsdWindow.qml").toString()
+                initialProperties: ({
+                    host: root,
+                    panel: barWin.panelRef,
                     screenInfo: perScreen.modelData
-                }
+                })
             }
 
             LazyLoader {
                 active: root.shotErrorVisible && root.shotError !== ""
-                ScreenshotStatus {
-                    host: root
+                source: Qt.resolvedUrl("components/ScreenshotStatus.qml").toString()
+                initialProperties: ({
+                    host: root,
                     screenInfo: perScreen.modelData
-                }
+                })
             }
 
             LazyLoader {
@@ -1049,12 +1075,19 @@ Scope {
                 id: spotWinLoader
                 wantOpen: root.spotlightEnabled && barWin.panelRef.pop === "spot"
                 unloadMs: 30000
-                SpotlightWindow {
-                    host: root
-                    panel: barWin.panelRef
-                    screenInfo: perScreen.modelData
+                source: Qt.resolvedUrl("components/SpotlightWindow.qml").toString()
+                initialProperties: ({
+                    host: root,
+                    panel: barWin.panelRef,
+                    screenInfo: perScreen.modelData,
                     barPal: root.panelPalette
-                }
+                })
+            }
+            Binding {
+                target: spotWinLoader.item
+                property: "barPal"
+                value: root.panelPalette
+                when: spotWinLoader.item !== null
             }
         }
     }

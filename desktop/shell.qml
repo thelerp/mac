@@ -7,24 +7,25 @@ import Lerp.Core
 import Look.Surface
 
 ShellRoot {
+    id: root
     SurfaceFonts { id: surfaceFonts }
 
     // Theme tokens come from Settings unless an active theme plugin overrides them.
-    Binding { target: Theme; property: "dark"; value: Settings.bar.darkMode !== false; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
-    Binding { target: Theme; property: "accent"; value: Settings.bar.accent || "#FF402C"; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
-    Binding { target: Theme; property: "fontFamily"; value: Settings.bar.fontFamily || "Inter"; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
-    Binding { target: Theme; property: "reduceMotion"; value: Settings.bar.reduceMotion === true; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
-    Binding { target: Theme; property: "reduceTransparency"; value: Settings.glass.reduceTransparency === true; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
-    Binding { target: Theme; property: "highContrast"; value: Settings.bar.highContrast === true; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
-    Binding { target: Theme; property: "space"; value: Settings.tokens.space || (Settings.defaultTokens() || ({})).space; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
-    Binding { target: Theme; property: "radius"; value: Settings.tokens.radius || (Settings.defaultTokens() || ({})).radius; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
-    Binding { target: Theme; property: "motion"; value: Settings.tokens.motion || (Settings.defaultTokens() || ({})).motion; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
-    Binding { target: Theme; property: "type"; value: Settings.tokens.type || (Settings.defaultTokens() || ({})).type; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "dark"; value: Settings.barTyped.darkMode; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "accent"; value: Settings.barTyped.accent || "#FF402C"; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "fontFamily"; value: Settings.barTyped.fontFamily || "Inter"; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "reduceMotion"; value: Settings.barTyped.reduceMotion; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "reduceTransparency"; value: Settings.glassTyped.reduceTransparency; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "highContrast"; value: Settings.barTyped.highContrast; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "space"; value: Settings.tokensTyped.space; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "radius"; value: Settings.tokensTyped.radius; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "motion"; value: Settings.tokensTyped.motion; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "type"; value: Settings.tokensTyped.type; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
     Binding { target: GlassPolicy; property: "gaming"; value: GamingService.gaming }
     Binding { target: Theme; property: "glassEnabled"; value: GlassPolicy.enabled }
     Binding { target: Theme; property: "glassStyle"; value: GlassPolicy.mode }
-    Binding { target: Theme; property: "trafficLights"; value: Settings.appearance && Settings.appearance.trafficLights === "flat" ? "flat" : "liquid" }
-    Binding { target: Theme; property: "iconStyle"; value: Settings.appearance && Settings.appearance.iconStyle ? String(Settings.appearance.iconStyle) : "default"; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "trafficLights"; value: Settings.appearanceTyped.trafficLights === "flat" ? "flat" : "liquid" }
+    Binding { target: Theme; property: "iconStyle"; value: Settings.appearanceTyped.iconStyle || "default"; restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "iconTintShaderUrl"; value: Qt.resolvedUrl("icontint.frag.qsb"); restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "glassBlur"; value: GlassPolicy.blurOn }
     Binding { target: Theme; property: "glassBlurPx"; value: GlassPolicy.glassBlurPx }
@@ -35,7 +36,7 @@ ShellRoot {
     Binding { target: Theme; property: "glassGrain"; value: GlassPolicy.grain }
     Binding { target: Theme; property: "glassTint"; value: GlassPolicy.opacity }
     Binding { target: Theme; property: "glassCompositorRim"; value: GlassPolicy.nativeLiquid }
-    Binding { target: Theme; property: "glassBorder"; value: shellDock.bar && shellDock.bar.menuBorderColor ? shellDock.bar.menuBorderColor : "#8A9AB5" }
+    Binding { target: Theme; property: "glassBorder"; value: shellDock.bar ? shellDock.bar.menuBorderColor : "#8A9AB5" }
 
     ShellState {
         id: sharedHub
@@ -49,22 +50,22 @@ ShellRoot {
     Binding { target: WallpaperService; property: "monData"; value: sharedHub.monData }
     Binding { target: WallpaperService; property: "glassClients"; value: sharedHub.glassClients }
 
-    function openSettingsApp(pane) {
+    function openSettingsApp(pane: var): void {
         if (!shellDock.settingsEnabled) return;
         var id = (pane === undefined || pane === "") ? "general" : String(pane);
         Quickshell.execDetached([Paths.bin("lerp-settings"), "--pane", id]);
     }
-    function toggleSettingsApp() {
+    function toggleSettingsApp(): void {
         if (!shellDock.settingsEnabled) return;
         Quickshell.execDetached([Paths.bin("lerp-settings"), "--toggle"]);
     }
 
     Connections {
         target: Surfaces
-        function onAboutRequested() { openSettingsApp("about"); }
-        function onSettingsRequested(pane) { openSettingsApp(pane); }
-        function onSettingsToggleRequested() { toggleSettingsApp(); }
-        function onFilesRequested(path) { DesktopToolsService.openPath(path); }
+        function onAboutRequested(): void { root.openSettingsApp("about"); }
+        function onSettingsRequested(pane: string): void { root.openSettingsApp(pane); }
+        function onSettingsToggleRequested(): void { root.toggleSettingsApp(); }
+        function onFilesRequested(path: string): void { DesktopToolsService.openPath(path); }
     }
 
     GlobalShortcuts {
@@ -78,21 +79,30 @@ ShellRoot {
     Instantiator {
         model: Plugins.panels
         delegate: Component {
-            PluginPanel { descriptor: modelData }
+            PluginPanel {
+                required property var modelData
+                descriptor: modelData
+            }
         }
     }
 
     Instantiator {
         model: Plugins.overlays
         delegate: Component {
-            PluginOverlay { descriptor: modelData }
+            PluginOverlay {
+                required property var modelData
+                descriptor: modelData
+            }
         }
     }
 
     Instantiator {
         model: Plugins.menus
         delegate: Component {
-            PluginMenu { descriptor: modelData }
+            PluginMenu {
+                required property var modelData
+                descriptor: modelData
+            }
         }
     }
 
@@ -115,12 +125,12 @@ ShellRoot {
     SystemDialog { id: systemDialog }
     DeferredLoader {
         wantOpen: ForceQuitService.open
-        ForceQuitDialog {}
+        source: Qt.resolvedUrl("components/ForceQuitDialog.qml").toString()
     }
     AppChooserDialog { id: appChooserDialog }
     DeferredLoader {
         wantOpen: StorageService.open
-        VolumeUnlockDialog {}
+        source: Qt.resolvedUrl("components/VolumeUnlockDialog.qml").toString()
     }
     LogoutCurtain { id: logoutCurtain }
 

@@ -1,21 +1,23 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import UI
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Services.Pipewire
+import Quickshell.Services.SystemTray
 import Quickshell.Wayland
 import Lerp.Core
 import Lerp.System
-import "controlcenter"
 
 PanelWindow {
     id: win
     required property var host
-    required property var screenInfo
-    readonly property var panelRef: ui
+    required property ShellScreen screenInfo
+    property alias panelRef: ui
     required property var panelPal
     required property var pal
     required property var ccPal
+    property var spotWin: null
     screen: screenInfo
     readonly property int barH: host.barHFor(screenInfo)
     readonly property real barPopupScale: host.barPopupScaleFor(screenInfo)
@@ -28,7 +30,7 @@ PanelWindow {
     readonly property bool ccEditing: ui.pop === "cc" && ui.ccEdit
     readonly property real activeAnchorX: ui.pop === "tray" ? ui.trayX
         : ((ui.pop === "wifi" || ui.pop === "bt" || ui.pop === "vol" || ui.pop === "kb") ? ui.menuX : screenW)
-    function widthForAnchor(anchorX) {
+    function widthForAnchor(anchorX: real): int {
         if (anchorX > 0 && anchorX < screenW)
             return Math.min(Math.round(screenW), Math.ceil(screenW - Math.max(0, anchorX - 180 * barPopupScale) + 16));
         return baseRightW;
@@ -36,8 +38,8 @@ PanelWindow {
     readonly property int neededRightW: widthForAnchor(activeAnchorX)
     // Keep surface width stable while a popover animates, but allow growing (or updating when only toasts are shown) so popovers never clip.
     property int latchedW: baseRightW
-    function syncLatchedW(nextAnchorX) {
-        var target = Math.max(baseRightW, nextAnchorX !== undefined ? widthForAnchor(nextAnchorX) : neededRightW);
+    function syncLatchedW(nextAnchorX: var): void {
+        var target = Math.max(baseRightW, nextAnchorX !== undefined ? widthForAnchor(Number(nextAnchorX)) : neededRightW);
         var noRightPop = !visible || ui.pop === "" || ui.pop === "spot" || ui.isMenu;
         if (noRightPop || target > latchedW)
             latchedW = target;
@@ -45,8 +47,8 @@ PanelWindow {
     onVisibleChanged: {
         if (!visible) latchedW = Math.max(baseRightW, neededRightW);
     }
-    onNeededRightWChanged: syncLatchedW()
-    onBaseRightWChanged: syncLatchedW()
+    onNeededRightWChanged: syncLatchedW(undefined)
+    onBaseRightWChanged: syncLatchedW(undefined)
 
     anchors { right: true; top: true }
     implicitWidth: win.visible ? win.latchedW : Math.max(win.baseRightW, win.neededRightW)
@@ -82,12 +84,13 @@ PanelWindow {
 
         PanelWindow {
             id: leftMenuWin
+            readonly property Item leftMenuPop: leftMenuPopLoader.item as Item
             screen: win.screenInfo
             anchors { left: true; top: true }
             implicitWidth: Math.min(Math.round(win.screenW), Math.ceil(440 * win.barPopupScale))
             implicitHeight: win.fullPopH
             color: "transparent"
-            visible: ui.isMenu || leftMenuPop.visible
+            visible: ui.isMenu || (leftMenuPop !== null && leftMenuPop.visible)
             exclusionMode: ExclusionMode.Normal
             exclusiveZone: 0
             WlrLayershell.namespace: "lerp-bar"
@@ -95,14 +98,24 @@ PanelWindow {
             WlrLayershell.margins.top: -win.barH
             WlrLayershell.keyboardFocus: ui.isMenu ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
             mask: Region {
-                Region { item: leftMenuPop.visible ? leftMenuPop : null }
+                Region { item: leftMenuWin.leftMenuPop && leftMenuWin.leftMenuPop.visible ? leftMenuWin.leftMenuPop : null }
             }
 
-            MenuPopover {
-                id: leftMenuPop
-                host: win.host
-                panel: ui
-                barPal: win.panelPal
+            Item {
+                id: leftMenuHost
+                anchors.fill: parent
+            }
+
+            Loader {
+                id: leftMenuPopLoader
+                onLoaded: if (leftMenuWin.leftMenuPop) leftMenuWin.leftMenuPop.parent = leftMenuHost
+                Component.onCompleted: setSource(Qt.resolvedUrl("MenuPopover.qml"), { host: win.host, panel: ui, barPal: win.panelPal })
+                Binding {
+                    target: leftMenuPopLoader.item
+                    property: "barPal"
+                    value: win.panelPal
+                    when: leftMenuPopLoader.item !== null
+                }
             }
         }
     }
@@ -149,7 +162,7 @@ PanelWindow {
             }
 
             readonly property real ps: win.barPopupScale
-            readonly property real ccW: ui.cc ? ui.cc.width : (win.host.ccStyle === "grouped" ? 312 : 292)
+            readonly property real ccW: ui.ccItem ? ui.ccItem.width : (win.host.ccStyle === "grouped" ? 312 : 292)
             readonly property real ccScreenLeftX: win.screenW - 12 - Math.ceil(ccW * ps)
             readonly property real ccScreenTopY: win.barH + 8
             readonly property real galW: Math.min(820, Math.max(600, Math.round((ccScreenLeftX - 48) / Math.max(0.5, ps))))
@@ -159,9 +172,9 @@ PanelWindow {
             property real ghostX: 0
             property real ghostY: 0
 
-            function ccLocalPoint(sx, sy) {
+            function ccLocalPoint(sx: real, sy: real): point {
                 var s = Math.max(0.5, ps);
-                return { x: (sx - ccScreenLeftX) / s, y: (sy - ccScreenTopY) / s };
+                return Qt.point((sx - ccScreenLeftX) / s, (sy - ccScreenTopY) / s);
             }
 
             Item {
@@ -180,7 +193,7 @@ PanelWindow {
                     event.accepted = true;
                 }
 
-                CCEditGallery {
+                Loader {
                     id: galleryCard
                     readonly property real targetX: Math.max(16, Math.min(
                         Math.round((win.screenW - width * ccGalleryWin.ps) * 0.5),
@@ -191,6 +204,7 @@ PanelWindow {
                         Math.round((win.screenH - height * ccGalleryWin.ps) * 0.44)
                     )
                     readonly property real animScale: 0.94 + 0.06 * ccGalleryWin.openT
+                    readonly property string demiFont: Theme.fontForWeight(Font.DemiBold, win.host.boldFontFamily)
                     width: ccGalleryWin.galW
                     height: ccGalleryWin.galH
                     scale: ccGalleryWin.ps * animScale
@@ -199,91 +213,178 @@ PanelWindow {
                     y: targetY + (1 - ccGalleryWin.openT) * (height * ccGalleryWin.ps * 0.03 + 10 * ccGalleryWin.ps)
                     opacity: Math.max(0.0, Math.min(1.0, ccGalleryWin.openT))
                     enabled: ccGalleryWin.opening
-                    catalog: win.host.ccCatalog || []
-                    inPlanMap: ui.cc ? ui.cc.committedPlanMap : ({})
-                    demiFont: Theme.fontForWeight(Font.DemiBold, win.host.boldFontFamily)
-                    dragRoot: ccGalleryCanvas
-                    draggingId: ccGalleryWin.dragItem ? ccGalleryWin.dragItem.id : ""
 
-                    onControlAdded: function (id) {
-                        if (ui.cc) ui.cc.sizeMenuTileId = "";
-                        win.host.ccAdd(id);
+                    Component.onCompleted: setSource(Qt.resolvedUrl("controlcenter/CCEditGallery.qml"), {
+                        catalog: win.host.ccCatalog || [],
+                        inPlanMap: ui.cc ? ui.cc.committedPlanMap : ({}),
+                        demiFont: galleryCard.demiFont,
+                        dragRoot: ccGalleryCanvas,
+                        draggingId: ccGalleryWin.dragItem ? ccGalleryWin.dragItem.id : ""
+                    })
+
+                    Binding {
+                        target: galleryCard.item
+                        property: "catalog"
+                        value: win.host.ccCatalog || []
+                        when: galleryCard.item !== null
                     }
-                    onDragStarted: function (item, sx, sy) {
-                        ccGalleryWin.dragItem = item;
-                        ccGalleryWin.ghostX = sx;
-                        ccGalleryWin.ghostY = sy;
-                        if (ui.cc) {
-                            var lp = ccGalleryWin.ccLocalPoint(sx, sy);
-                            ui.cc.startExternalAddDrag(item, lp.x, lp.y);
+                    Binding {
+                        target: galleryCard.item
+                        property: "inPlanMap"
+                        value: ui.cc ? ui.cc.committedPlanMap : ({})
+                        when: galleryCard.item !== null
+                    }
+                    Binding {
+                        target: galleryCard.item
+                        property: "demiFont"
+                        value: galleryCard.demiFont
+                        when: galleryCard.item !== null
+                    }
+                    Binding {
+                        target: galleryCard.item
+                        property: "draggingId"
+                        value: ccGalleryWin.dragItem ? ccGalleryWin.dragItem.id : ""
+                        when: galleryCard.item !== null
+                    }
+
+                    Connections {
+                        target: galleryCard.item
+                        ignoreUnknownSignals: true
+                        function onControlAdded(id: string): void {
+                            if (ui.cc) ui.cc.sizeMenuTileId = "";
+                            win.host.ccAdd(id);
                         }
-                    }
-                    onDragMoved: function (sx, sy) {
-                        ccGalleryWin.ghostX = sx;
-                        ccGalleryWin.ghostY = sy;
-                        if (ui.cc) {
-                            var lp = ccGalleryWin.ccLocalPoint(sx, sy);
-                            ui.cc.updateAddDrag(lp.x, lp.y);
+                        function onDragStarted(item: var, sx: real, sy: real): void {
+                            ccGalleryWin.dragItem = item;
+                            ccGalleryWin.ghostX = sx;
+                            ccGalleryWin.ghostY = sy;
+                            if (ui.cc) {
+                                var lp = ccGalleryWin.ccLocalPoint(sx, sy);
+                                ui.cc.startExternalAddDrag(item, lp.x, lp.y);
+                            }
                         }
-                    }
-                    onDragEnded: function (id, sx, sy) {
-                        ccGalleryWin.dragItem = null;
-                        if (ui.cc) {
-                            var lp = ccGalleryWin.ccLocalPoint(sx, sy);
-                            ui.cc.endExternalAddDrag(id, lp.x, lp.y);
+                        function onDragMoved(sx: real, sy: real): void {
+                            ccGalleryWin.ghostX = sx;
+                            ccGalleryWin.ghostY = sy;
+                            if (ui.cc) {
+                                var lp = ccGalleryWin.ccLocalPoint(sx, sy);
+                                ui.cc.updateAddDrag(lp.x, lp.y);
+                            }
                         }
-                    }
-                    onDragCanceled: {
-                        ccGalleryWin.dragItem = null;
-                        if (ui.cc) ui.cc.clearEditPreview();
-                    }
-                    onResetClicked: {
-                        if (ui.cc) ui.cc.clearEditPreview();
-                        win.host.ccReset();
-                    }
-                    onDoneClicked: {
-                        if (ui.cc) ui.cc.clearEditPreview();
-                        ui.ccEdit = false;
+                        function onDragEnded(id: string, sx: real, sy: real): void {
+                            ccGalleryWin.dragItem = null;
+                            if (ui.cc) {
+                                var lp = ccGalleryWin.ccLocalPoint(sx, sy);
+                                ui.cc.endExternalAddDrag(id, lp.x, lp.y);
+                            }
+                        }
+                        function onDragCanceled(): void {
+                            ccGalleryWin.dragItem = null;
+                            if (ui.cc) ui.cc.clearEditPreview();
+                        }
+                        function onResetClicked(): void {
+                            if (ui.cc) ui.cc.clearEditPreview();
+                            win.host.ccReset();
+                        }
+                        function onDoneClicked(): void {
+                            if (ui.cc) ui.cc.clearEditPreview();
+                            ui.ccEdit = false;
+                        }
                     }
                 }
 
                 // Floating drag preview rendered with CCPreviewTile (no BackdropShape so gallery Kawase stays intact).
-                CCPreviewTile {
+                Loader {
+                    id: dragPreviewLoader
                     visible: ccGalleryWin.dragItem !== null
+                    active: ccGalleryWin.dragItem !== null
                     z: 50
-                    item: ccGalleryWin.dragItem
-                    demiFont: Theme.fontForWeight(Font.DemiBold, win.host.boldFontFamily)
                     readonly property int gw: ccGalleryWin.dragItem ? (ccGalleryWin.dragItem.w || 1) : 1
                     readonly property int gh: ccGalleryWin.dragItem ? (ccGalleryWin.dragItem.h || 1) : 1
-                    cornerRadius: (gw > 1 && gh > 1) ? 28 : ((gw === 4 && gh === 1) ? 26 : 32)
+                    readonly property real cornerR: (gw > 1 && gh > 1) ? 28 : ((gw === 4 && gh === 1) ? 26 : 32)
+                    readonly property color tintCol: Theme.dark
+                        ? Qt.rgba(0.24, 0.25, 0.28, 0.80)
+                        : Qt.rgba(0.18, 0.19, 0.22, 0.68)
+                    readonly property real bodyOp: Theme.dark ? 0.80 : 0.68
                     width: gw * 64 + Math.max(0, gw - 1) * 12
                     height: gh * 64 + Math.max(0, gh - 1) * 12
                     scale: ccGalleryWin.ps
                     transformOrigin: Item.Center
                     x: ccGalleryWin.ghostX - width * 0.5
                     y: ccGalleryWin.ghostY - height * 0.5
-                    glassTintColor: Theme.dark
-                        ? Qt.rgba(0.24, 0.25, 0.28, 0.80)
-                        : Qt.rgba(0.18, 0.19, 0.22, 0.68)
-                    glassBodyOpacity: Theme.dark ? 0.80 : 0.68
-                    glassRim: 0.72
-                    hoverFactor: 0.5
-                    shadowAlpha: 0.42
-                    shadowSpread: 12
-                    shadowOffsetY: 5
+                    onActiveChanged: {
+                        if (active) {
+                            setSource(Qt.resolvedUrl("controlcenter/CCPreviewTile.qml"), {
+                                item: ccGalleryWin.dragItem,
+                                demiFont: galleryCard.demiFont,
+                                cornerRadius: dragPreviewLoader.cornerR,
+                                glassTintColor: dragPreviewLoader.tintCol,
+                                glassBodyOpacity: dragPreviewLoader.bodyOp,
+                                glassRim: 0.72,
+                                hoverFactor: 0.5,
+                                shadowAlpha: 0.42,
+                                shadowSpread: 12,
+                                shadowOffsetY: 5
+                            });
+                        } else {
+                            setSource("");
+                        }
+                    }
+                    Binding {
+                        target: dragPreviewLoader.item
+                        property: "item"
+                        value: ccGalleryWin.dragItem
+                        when: dragPreviewLoader.item !== null
+                    }
+                    Binding {
+                        target: dragPreviewLoader.item
+                        property: "demiFont"
+                        value: galleryCard.demiFont
+                        when: dragPreviewLoader.item !== null
+                    }
+                    Binding {
+                        target: dragPreviewLoader.item
+                        property: "cornerRadius"
+                        value: dragPreviewLoader.cornerR
+                        when: dragPreviewLoader.item !== null
+                    }
+                    Binding {
+                        target: dragPreviewLoader.item
+                        property: "glassTintColor"
+                        value: dragPreviewLoader.tintCol
+                        when: dragPreviewLoader.item !== null
+                    }
+                    Binding {
+                        target: dragPreviewLoader.item
+                        property: "glassBodyOpacity"
+                        value: dragPreviewLoader.bodyOp
+                        when: dragPreviewLoader.item !== null
+                    }
                 }
             }
         }
     }
 
-    // Loads a visual popover on demand and keeps it mounted long enough for its close transition.
+    // Lazy popover loader; stays mounted briefly so exit fades finish.
     component PopoverLoader: Loader {
         id: popLoader
         property bool wantOpen: false
         property int unloadMs: 420
         property bool keepAlive: false
+        property url popSource: ""
+        property var popHost: null
+        property Item popPanel: null
+        property var popPal: null
+        readonly property Item quickItem: item as Item
         z: 10
         active: wantOpen || keepAlive
+        onActiveChanged: {
+            if (popSource.toString() === "") return;
+            if (active)
+                setSource(popSource, { host: popHost, panel: popPanel, barPal: popPal });
+            else
+                setSource("");
+        }
         onWantOpenChanged: {
             if (wantOpen) {
                 unloadTimer.stop();
@@ -297,6 +398,12 @@ PanelWindow {
             interval: popLoader.unloadMs
             onTriggered: popLoader.keepAlive = false
         }
+        Binding {
+            target: popLoader.item
+            property: "barPal"
+            value: popLoader.popPal
+            when: popLoader.item !== null && popLoader.popSource.toString() !== ""
+        }
     }
 
     Item {
@@ -308,13 +415,15 @@ PanelWindow {
         readonly property real uiScale: win.uiScale
         readonly property real windowX: Math.max(0, win.screenW - win.width)
         readonly property var cc: ccLoader.item
-        readonly property var cal: calLoader.item
+        readonly property Item ccItem: ccLoader.quickItem
+        readonly property Item cal: calLoader.quickItem
         readonly property var notifPop: notifPopLoader.item
-        readonly property var kbPop: kbPopLoader.item
-        readonly property var volPop: volPopLoader.item
-        readonly property var trayPop: trayPopLoader.item
-        readonly property var wifiPop: wifiPopLoader.item
-        readonly property var btPop: btPopLoader.item
+        readonly property Item notifItem: notifPopLoader.quickItem
+        readonly property Item kbPop: kbPopLoader.quickItem
+        readonly property Item volPop: volPopLoader.quickItem
+        readonly property Item trayPop: trayPopLoader.quickItem
+        readonly property Item wifiPop: wifiPopLoader.quickItem
+        readonly property Item btPop: btPopLoader.quickItem
 
         ScreenBar {
             id: screenBar
@@ -322,7 +431,7 @@ PanelWindow {
             screenName: win.screenInfo.name
         }
         readonly property alias screenBar: screenBar
-        property var stripRef: null
+        property BarStrip stripRef: null
 
         property string pop: ""
         property bool barStripHovered: false
@@ -347,9 +456,9 @@ PanelWindow {
             }
             wifiPrompt = "";
             pendingWifiJoin = "";
-            if (ccPage !== "bt") host.stopBtScan();
-            if (ccPage !== "wifi") host.stopWifiScan(); else host.scanWifi();
-            if (ccPage === "display") host.refreshBrightness();
+            if (ccPage !== "bt") win.host.stopBtScan();
+            if (ccPage !== "wifi") win.host.stopWifiScan(); else win.host.scanWifi();
+            if (ccPage === "display") win.host.refreshBrightness();
         }
         onPendingWifiJoinChanged: if (pendingWifiJoin !== "") pendingWifiTimer.restart()
         Timer {
@@ -362,36 +471,36 @@ PanelWindow {
                 var s = ui.pendingWifiJoin;
                 ui.pendingWifiJoin = "";
                 if (ui.pop === "wifi" || (ui.pop === "cc" && ui.ccPage === "wifi"))
-                    host.setWifiError(I18n.tr("Network not found: ") + s);
+                    win.host.setWifiError(I18n.tr("Network not found: ") + s);
             }
         }
-        property var trayItem: null
+        property SystemTrayItem trayItem: null
         property var trayStack: []
         // Refresh app audio streams reactively when PipeWire nodes or AudioService devices change while open.
         Connections {
             target: Pipewire.nodes
             enabled: ui.pop === "vol"
             ignoreUnknownSignals: true
-            function onValuesChanged() { AudioService.audioTick++; }
+            function onValuesChanged(): void { AudioService.audioTick++; }
         }
         Connections {
             target: AudioService
             enabled: ui.pop === "vol"
             ignoreUnknownSignals: true
-            function onSinkChanged() { AudioService.audioTick++; }
-            function onAudioOutputsChanged() { AudioService.audioTick++; }
-            function onAudioInputsChanged() { AudioService.audioTick++; }
+            function onSinkChanged(): void { AudioService.audioTick++; }
+            function onAudioOutputsChanged(): void { AudioService.audioTick++; }
+            function onAudioInputsChanged(): void { AudioService.audioTick++; }
         }
         readonly property bool toastScreen: {
             if (Quickshell.screens.length <= 1) return true;
             var fm = Hyprland.focusedMonitor;
-            if (fm && fm.name) return fm.name === screenInfo.name;
-            var ps = host.primaryScreen();
-            return ps ? ps.name === screenInfo.name : (Quickshell.screens[0] === screenInfo);
+            if (fm && fm.name) return fm.name === win.screenInfo.name;
+            var ps = win.host.primaryScreen();
+            return ps ? ps.name === win.screenInfo.name : (Quickshell.screens[0] === win.screenInfo);
         }
         readonly property bool appsGridShown: ui.pop === "spot" && ui.spMode === "apps"
         property bool appsGridOwned: false
-        function syncAppsGridFlag(shown) {
+        function syncAppsGridFlag(shown: bool): void {
             if (shown === appsGridOwned) return;
             appsGridOwned = shown;
             var sock = Hyprland.requestSocketPath;
@@ -402,15 +511,15 @@ PanelWindow {
         onAppsGridShownChanged: syncAppsGridFlag(appsGridShown)
         Component.onDestruction: if (appsGridOwned) syncAppsGridFlag(false)
         readonly property bool menuKeys: pop === "system" || pop === "app" || pop === "tray"
-        readonly property bool toastsShown: toastScreen && host.notifToasts.count > 0 && pop !== "cc" && !(cc && cc.visible)
+        readonly property bool toastsShown: toastScreen && win.host.notifToasts.count > 0 && pop !== "cc" && !(ccItem && ccItem.visible)
 
         Connections {
-            target: host
-            function onPopoverOpened(screenName, popName) {
-                if (screenName !== screenInfo.name && ui.pop !== "") ui.pop = "";
+            target: win.host
+            function onPopoverOpened(screenName: string, popName: string): void {
+                if (screenName !== win.screenInfo.name && ui.pop !== "") ui.pop = "";
             }
-            function onCcRequest(open) {
-                if (!host.ccEnabled) {
+            function onCcRequest(open: bool): void {
+                if (!win.host.ccEnabled) {
                     if (ui.pop === "cc") ui.pop = "";
                     return;
                 }
@@ -419,19 +528,19 @@ PanelWindow {
                     return;
                 }
                 if (open && ui.pop !== "cc") {
-                    host.popoverOpened(screenInfo.name, "cc");
+                    win.host.popoverOpened(win.screenInfo.name, "cc");
                     ui.pop = "cc";
                 } else {
                     ui.pop = "";
                 }
             }
-            function onActiveWinChanged() { if (ui.isMenu) ui.menuModel = host.menuModelFor(ui.pop); }
-            function onSpotRequestChanged() {
+            function onActiveWinChanged(): void { if (ui.isMenu) ui.menuModel = win.host.menuModelFor(ui.pop); }
+            function onSpotRequestChanged(): void {
                 if (!ui.toastScreen) {
                     if (ui.pop === "spot") ui.pop = "";
                     return;
                 }
-                var want = host.spotWant;
+                var want = win.host.spotWant;
                 if (ui.pop === "spot") {
                     if (want === "home" || want === ui.spMode) ui.pop = "";
                     else ui.spSetMode(want);
@@ -442,7 +551,7 @@ PanelWindow {
                     if (want !== "home") ui.spSetMode(want);
                 }
             }
-            function onSpotQueryRequested(q) {
+            function onSpotQueryRequested(q: string): void {
                 if (!ui.toastScreen) {
                     if (ui.pop === "spot") ui.pop = "";
                     return;
@@ -450,19 +559,19 @@ PanelWindow {
                 if (ui.pop !== "spot") { ui.spReqCalm = false; ui.spReqDirect = false; ui.openPop("spot", 0); }
                 ui.spDirect = false;
                 ui.spMode = "home";
-                if (spotWin) spotWin.setText(q);
+                if (win.spotWin) win.spotWin.setText(q);
                 ui.spSetQuery(q);
                 ui.spFlushQuery();
                 ui.spSel = 0;
             }
-            function onNotifPopRequest(open) {
+            function onNotifPopRequest(open: bool): void {
                 if (!ui.toastScreen) {
                     if (ui.pop === "notif") ui.pop = "";
                     return;
                 }
                 if (open) ui.openPop("notif", win.screenW - 60); else if (ui.pop === "notif") ui.pop = "";
             }
-            function onNotifPopToggleRequested() {
+            function onNotifPopToggleRequested(): void {
                 if (!ui.toastScreen) {
                     if (ui.pop === "notif") ui.pop = "";
                     return;
@@ -470,64 +579,64 @@ PanelWindow {
                 if (ui.pop === "notif") ui.pop = "";
                 else ui.openPop("notif", win.screenW - 60);
             }
-            function onSpotCloseAppsRequested() {
+            function onSpotCloseAppsRequested(): void {
                 if (ui.pop === "spot" && ui.spMode === "apps") ui.pop = "";
             }
-            function onWifiJoinRequested(ssid) {
+            function onWifiJoinRequested(ssid: string): void {
                 if (!ui.toastScreen) return;
                 ui.requestWifiJoin(ssid);
             }
-            function onWifiNetsChanged() { ui.applyPendingWifiJoin(); }
+            function onWifiNetsChanged(): void { ui.applyPendingWifiJoin(); }
         }
 
-        function openTray(item, x) {
+        function openTray(item: SystemTrayItem, x: real): void {
             if (!item || !item.hasMenu) return;
             if (pop === "tray" && trayItem === item) { pop = ""; return; }
             trayStack = [];
             trayItem = item;
             menuX = x; trayX = x;
             win.syncLatchedW(x);
-            host.popoverOpened(screenInfo.name, "tray");
+            win.host.popoverOpened(win.screenInfo.name, "tray");
             pop = "tray";
         }
 
-        function wifiPick(n) {
-            if (host.wifiBusy !== "" || host.wifiDisconnecting) return;
-            if (n.inUse) { host.disconnectWifi(); return; }
+        function wifiPick(n: var): void {
+            if (win.host.wifiBusy !== "" || win.host.wifiDisconnecting) return;
+            if (n.inUse) { win.host.disconnectWifi(); return; }
             if (n.secure && !n.saved) { wifiPrompt = (wifiPrompt === n.ssid) ? "" : n.ssid; return; }
             wifiPrompt = "";
-            host.connectWifi(n.ssid, "");
+            win.host.connectWifi(n.ssid, "");
         }
-        function wifiSubmit(ssid, pw) {
-            if (pw === "") { host.setWifiError(I18n.tr("Enter the password.")); return; }
+        function wifiSubmit(ssid: string, pw: string): void {
+            if (pw === "") { win.host.setWifiError(I18n.tr("Enter the password.")); return; }
             wifiPrompt = "";
-            host.connectWifi(ssid, pw);
+            win.host.connectWifi(ssid, pw);
         }
         // Pending join requested by Settings waits until the scan lists the SSID.
-        function applyPendingWifiJoin() {
+        function applyPendingWifiJoin(): void {
             if (pendingWifiJoin === "") return;
-            for (var i = 0; i < host.wifiNets.length; i++) {
-                if (host.wifiNets[i].ssid !== pendingWifiJoin) continue;
-                var n = host.wifiNets[i];
+            for (var i = 0; i < win.host.wifiNets.length; i++) {
+                if (win.host.wifiNets[i].ssid !== pendingWifiJoin) continue;
+                var n = win.host.wifiNets[i];
                 pendingWifiJoin = "";
                 if (n.inUse) return;
                 if (n.secure && !n.saved) { wifiPrompt = n.ssid; return; }
                 wifiPrompt = "";
-                host.connectWifi(n.ssid, "");
+                win.host.connectWifi(n.ssid, "");
                 return;
             }
         }
-        function requestWifiJoin(ssid) {
+        function requestWifiJoin(ssid: var): void {
             var s = String(ssid === undefined || ssid === null ? "" : ssid).trim();
             if (s === "") return;
-            if (!host.wifiPresent) return;
-            if (!host.barEnabled && !host.ccEnabled) return;
-            host.clearWifiError();
-            host.scanWifi();
-            var useCc = (!host.barEnabled || pop === "cc") && host.ccEnabled;
+            if (!win.host.wifiPresent) return;
+            if (!win.host.barEnabled && !win.host.ccEnabled) return;
+            win.host.clearWifiError();
+            win.host.scanWifi();
+            var useCc = (!win.host.barEnabled || pop === "cc") && win.host.ccEnabled;
             if (useCc) {
                 if (pop !== "cc") {
-                    host.popoverOpened(screenInfo.name, "cc");
+                    win.host.popoverOpened(win.screenInfo.name, "cc");
                     pop = "cc";
                 }
                 ccPage = "wifi";
@@ -555,11 +664,11 @@ PanelWindow {
         property bool spHover: false
         readonly property int emCols: 12
         readonly property bool spFull: spMode === "apps" || spMode === "actions" || spMode === "clip" || spMode === "emoji"
-        property var spResults: spMode === "apps" ? host.appItems(spQuery, 200)
-                                : (spMode === "actions" ? host.actionItems(spQuery)
-                                : (spMode === "clip" ? host.clipFiltered(spQuery)
-                                : (spMode === "emoji" ? host.emojiItems(spQuery, emCat)
-                                : (spQuery.trim() === "" ? [] : host.homeItems(spQuery).concat(host.pluginSearchItems(spQuery))))))
+        property var spResults: spMode === "apps" ? win.host.appItems(spQuery, 200)
+                                : (spMode === "actions" ? win.host.actionItems(spQuery)
+                                : (spMode === "clip" ? win.host.clipFiltered(spQuery)
+                                : (spMode === "emoji" ? win.host.emojiItems(spQuery, emCat)
+                                : (spQuery.trim() === "" ? [] : win.host.homeItems(spQuery).concat(win.host.pluginSearchItems(spQuery))))))
         // Coalesce rapid typing before querying providers; key actions flush immediately.
         Timer {
             id: spQueryTimer
@@ -567,14 +676,14 @@ PanelWindow {
             repeat: false
             onTriggered: ui.spFlushQuery()
         }
-        function spFlushQuery() {
+        function spFlushQuery(): void {
             spQueryTimer.stop();
             if (spQuery === spQueryPending) return;
             spQuery = spQueryPending;
             spSel = 0;
             armed = "";
         }
-        function spSetQuery(q) {
+        function spSetQuery(q: string): void {
             spQueryPending = q;
             spHoverLabel = "";
             spSel = 0;
@@ -582,52 +691,52 @@ PanelWindow {
             if (q.trim() === "") { spQueryTimer.stop(); if (spQuery !== "") spQuery = ""; return; }
             spQueryTimer.restart();
         }
-        function spSetMode(m) {
+        function spSetMode(m: string): void {
             spQueryTimer.stop(); spMode = m; spQuery = ""; spQueryPending = ""; spHoverLabel = ""; spSel = 0; armed = ""; clipMenu = false;
-            if (spotWin) spotWin.clearInputs();
-            if (m === "clip") host.clipRefresh();
+            if (win.spotWin) win.spotWin.clearInputs();
+            if (m === "clip") win.host.clipRefresh();
             if (m === "emoji") {
-                host.emojiEnsure();
-                emCat = host.emojiRecent.length > 0 ? 0 : 1;
+                win.host.emojiEnsure();
+                emCat = win.host.emojiRecent.length > 0 ? 0 : 1;
             }
-            if (spotWin) spotWin.restartFocus();
+            if (win.spotWin) win.spotWin.restartFocus();
         }
         // Reset after Spotlight finishes closing without grabbing focus, so the next open starts in home layout.
-        function spResetClosed() {
-            var curText = spotWin ? spotWin.inputText : "";
+        function spResetClosed(): void {
+            var curText = win.spotWin ? win.spotWin.inputText : "";
             if (spMode === "home" && !spDirect && spQuery === "" && spQueryPending === "" && curText === "" && !clipMenu && armed === "" && spHoverLabel === "") return;
             spQueryTimer.stop(); spMode = "home"; spDirect = false; spQuery = ""; spQueryPending = ""; spHoverLabel = ""; spSel = 0; spExpanded = ({}); armed = ""; clipMenu = false;
-            if (spotWin) spotWin.clearInputs();
+            if (win.spotWin) win.spotWin.clearInputs();
         }
-        function spEscape() {
+        function spEscape(): void {
             if (clipMenu) clipMenu = false;
-            else if (spotWin && spotWin.dismissModeOverlay()) return;
-            else if (spQuery !== "" || spQueryPending !== "") { if (spotWin) spotWin.clearInputs(); spQueryTimer.stop(); spQuery = ""; spQueryPending = ""; }
+            else if (win.spotWin && win.spotWin.dismissModeOverlay()) return;
+            else if (spQuery !== "" || spQueryPending !== "") { if (win.spotWin) win.spotWin.clearInputs(); spQueryTimer.stop(); spQuery = ""; spQueryPending = ""; }
             else if (spDirect) pop = "";
             else if (spMode !== "home") spSetMode("home");
             else pop = "";
         }
-        function spMove(d) {
+        function spMove(d: int): void {
             var n = spResults.length;
             if (n > 0) spSel = (Math.min(spSel, n - 1) + d + n) % n;
         }
-        function spActivate(i) {
+        function spActivate(i: int): void {
             var it = spResults[i];
             if (!it) return;
             if (it.confirm === true && armed !== it.title) { armed = it.title; return; }
             pop = "";
             if (it.run) it.run();
         }
-        function spEnter() {
+        function spEnter(): void {
             var n = spResults.length;
             if (n === 0) return;
             var i = Math.max(0, Math.min(spSel, n - 1));
             if (spMode === "emoji") {
                 var em = spResults[i];
-                if (em) { pop = ""; host.emojiPick(em); }
+                if (em) { pop = ""; win.host.emojiPick(em); }
             } else spActivate(i);
         }
-        function spKey(ev) {
+        function spKey(ev: KeyEvent): void {
             var k = ev.key;
             // Return / arrows must see the query that is in the field,
             // not the debounced one from the previous keystroke.
@@ -646,19 +755,19 @@ PanelWindow {
             else if (k === Qt.Key_Down) { spMove(1); ev.accepted = true; }
             else if (k === Qt.Key_Up) { spMove(-1); ev.accepted = true; }
             else if (spMode === "clip" && k === Qt.Key_Delete) {
-                if (n > 0) host.clipDelete(spResults[Math.min(spSel, n - 1)]);
+                if (n > 0) win.host.clipDelete(spResults[Math.min(spSel, n - 1)]);
                 ev.accepted = true;
             }
             else if (k === Qt.Key_Return || k === Qt.Key_Enter) {
                 if (spMode === "clip" && (ev.modifiers & Qt.ShiftModifier) && n > 0) {
                     var it = spResults[Math.min(spSel, n - 1)];
                     pop = "";
-                    host.clipPick(it, false);       // Shift+Return: copy only, don't paste
+                    win.host.clipPick(it, false);       // Shift+Return: copy only, don't paste
                 } else spEnter();
                 ev.accepted = true;
             }
         }
-        function spToggleSection(name) {
+        function spToggleSection(name: string): void {
             var o = {};
             for (var k in spExpanded) o[k] = spExpanded[k];
             o[name] = !o[name];
@@ -668,18 +777,24 @@ PanelWindow {
             for (var i = 0; i < menuModel.length; i++) if (menuModel[i].checked !== undefined || menuModel[i].glyph !== undefined) return true;
             return false;
         }
-        readonly property bool isMenu: ["system", "app"].indexOf(pop) >= 0
-        readonly property bool anyVisible: (cc && cc.visible) || (cal && cal.visible) || (wifiPop && wifiPop.visible) || (btPop && btPop.visible) || (trayPop && trayPop.visible) || (notifPop && notifPop.visible) || toastArea.visible || (volPop && volPop.visible) || (kbPop && kbPop.visible)
+        readonly property bool isMenu: pop === "system" || pop === "app"
+        readonly property bool anyVisible: (ccItem && ccItem.visible) || (cal && cal.visible) || (wifiPop && wifiPop.visible) || (btPop && btPop.visible) || (trayPop && trayPop.visible) || (notifItem && notifItem.visible) || toastArea.visible || (volPop && volPop.visible) || (kbPop && kbPop.visible)
+        function _popBottom(it: Item, b: real): real {
+            if (!it || !it.visible) return b;
+            if (it.x < toastArea.x + toastArea.width && it.x + it.width > toastArea.x)
+                return Math.max(b, it.y + it.height);
+            return b;
+        }
         // Bottom edge of any open popover overlapping the toast column so toasts slide beneath it.
         readonly property real toastPopBottom: {
             if (pop === "" || pop === "spot" || pop === "cc" || isMenu) return 0;
-            var items = [cal, wifiPop, btPop, trayPop, volPop, kbPop], b = 0;
-            for (var i = 0; i < items.length; i++) {
-                var it = items[i];
-                if (!it || !it.visible) continue;
-                if (it.x < toastArea.x + toastArea.width && it.x + it.width > toastArea.x)
-                    b = Math.max(b, it.y + it.height);
-            }
+            var b = 0;
+            b = _popBottom(cal, b);
+            b = _popBottom(wifiPop, b);
+            b = _popBottom(btPop, b);
+            b = _popBottom(trayPop, b);
+            b = _popBottom(volPop, b);
+            b = _popBottom(kbPop, b);
             return b;
         }
         onPopChanged: {
@@ -689,25 +804,25 @@ PanelWindow {
             spHoverLabel = "";
             if (pop !== "cc") { ccEdit = false; ccPage = ""; }
             var notifShown = pop === "notif";
-            host.notifSetOpen(notifShown);
-            if (notifShown) host.notifMarkRead();
+            win.host.notifSetOpen(notifShown);
+            if (notifShown) win.host.notifMarkRead();
             if (pop === "vol") AudioService.audioTick++;
-            if (pop === "wifi") { host.clearWifiError(); host.scanWifi(); }
-            if (pop === "bt") { host.clearBtError(); host.scanBt(); host.refreshBt(); }
-            if (pop !== "bt" && !(pop === "cc" && ccPage === "bt")) host.stopBtScan();
-            if (pop !== "wifi" && !(pop === "cc" && ccPage === "wifi")) host.stopWifiScan();
+            if (pop === "wifi") { win.host.clearWifiError(); win.host.scanWifi(); }
+            if (pop === "bt") { win.host.clearBtError(); win.host.scanBt(); win.host.refreshBt(); }
+            if (pop !== "bt" && !(pop === "cc" && ccPage === "bt")) win.host.stopBtScan();
+            if (pop !== "wifi" && !(pop === "cc" && ccPage === "wifi")) win.host.stopWifiScan();
             if (pop === "spot") {
                 spQueryTimer.stop(); spMode = "home"; spQuery = ""; spQueryPending = ""; spSel = 0; spExpanded = ({}); clipMenu = false;
-                if (spotWin) {
-                    spotWin.clearInputs();
-                    spotWin.restartFocus();
+                if (win.spotWin) {
+                    win.spotWin.clearInputs();
+                    win.spotWin.restartFocus();
                 }
             }
         }
-        function hasHardwareFor(name) {
-            return (name !== "wifi" || host.wifiPresent) && (name !== "bt" || host.btPresent);
+        function hasHardwareFor(name: string): bool {
+            return (name !== "wifi" || Boolean(win.host.wifiPresent)) && (name !== "bt" || Boolean(win.host.btPresent));
         }
-        function openPop(name, x) {
+        function openPop(name: string, x: real): void {
             if (!hasHardwareFor(name))
                 return;
             if (pop === name) {
@@ -720,25 +835,27 @@ PanelWindow {
                 spDirect = spReqDirect; spReqDirect = false;
             }
             menuX = x;
-            if (["wifi", "bt", "vol", "kb"].indexOf(name) >= 0) win.syncLatchedW(x);
-            else if (["cc", "cal", "notif"].indexOf(name) >= 0) win.syncLatchedW(win.screenW);
-            if (["system", "app"].indexOf(name) >= 0) menuDropX = x;
-            if (["system", "app"].indexOf(name) >= 0) host.refreshActive();
-            if (["system", "app"].indexOf(name) >= 0) menuModel = host.menuModelFor(name);
+            if (name === "wifi" || name === "bt" || name === "vol" || name === "kb") win.syncLatchedW(x);
+            else if (name === "cc" || name === "cal" || name === "notif") win.syncLatchedW(win.screenW);
+            if (name === "system" || name === "app") {
+                menuDropX = x;
+                win.host.refreshActive();
+                menuModel = win.host.menuModelFor(name);
+            }
             if (name === "cal") { var d = new Date(); calYear = d.getFullYear(); calMonth = d.getMonth(); }
             if (name === "kb") KeyboardLayoutService.refresh();
-            if (name !== "") host.popoverOpened(screenInfo.name, name);
+            if (name !== "") win.host.popoverOpened(win.screenInfo.name, name);
             pop = name;
         }
-        function hoverPop(name, x) {
+        function hoverPop(name: string, x: real): void {
             if (!isMenu || name === pop) return;
             menuX = x; menuDropX = x;
-            menuModel = host.menuModelFor(name);
+            menuModel = win.host.menuModelFor(name);
             pop = name;
         }
-        function calCells() {
+        function calCells(): var {
             var first = new Date(calYear, calMonth, 1);
-            var off = (first.getDay() - (host.weekStartsMonday ? 1 : 0) + 7) % 7;
+            var off = (first.getDay() - (win.host.weekStartsMonday ? 1 : 0) + 7) % 7;
             var today = new Date(), out = [];
             for (var i = 0; i < 42; i++) {
                 var d = new Date(calYear, calMonth, 1 - off + i);
@@ -747,28 +864,30 @@ PanelWindow {
             }
             return out;
         }
-        function shiftMonth(delta) {
+        function shiftMonth(delta: int): void {
             var d = new Date(calYear, calMonth + delta, 1);
             calYear = d.getFullYear(); calMonth = d.getMonth();
         }
-        readonly property var calData: { host.currentDate; return calLoader.active ? calCells() : []; }
+        readonly property var calData: { void win.host.currentDate; return calLoader.active ? calCells() : []; }
 
         PopoverLoader {
             id: volPopLoader
             wantOpen: ui.pop === "vol"
             unloadMs: 30000
-            sourceComponent: Component { VolumePopover { host: win.host; panel: ui; barPal: pal } }
+            popSource: Qt.resolvedUrl("VolumePopover.qml")
+            popHost: win.host; popPanel: ui; popPal: win.pal
         }
         PopoverLoader {
             id: kbPopLoader
             wantOpen: ui.pop === "kb"
             unloadMs: 30000
-            sourceComponent: Component { KeyboardPopover { host: win.host; panel: ui; barPal: pal } }
+            popSource: Qt.resolvedUrl("KeyboardPopover.qml")
+            popHost: win.host; popPanel: ui; popPal: win.pal
         }
 
         // Target-bound masks avoid updating the Wayland input region mid-animation.
         component PopoverMask: Item {
-            property var target: null
+            property Item target: null
             property int pad: 0
             readonly property bool active: !!(target && target.visible)
             readonly property real ps: win.barPopupScale
@@ -793,50 +912,56 @@ PanelWindow {
         Item {
             id: notifMask
             readonly property var np: ui.notifPop
-            readonly property bool active: !!(np && np.visible)
+            readonly property bool active: !!(ui.notifItem && ui.notifItem.visible)
             x: active ? Math.round(np.dstX) : 0
             y: active ? Math.round(np.dstY) : 0
             width: active ? Math.ceil(ui.width - np.dstX) : 0
             height: active ? Math.ceil(Math.max(np.fullH, np.targetH) * np.ps) : 0
         }
-        PopoverMask { id: ccMask; target: ui.cc; pad: 12 }
+        PopoverMask { id: ccMask; target: ui.ccItem; pad: 12 }
         PopoverMask { id: calMask; target: ui.cal }
-        NotificationToasts { id: toastArea; host: win.host; panel: ui; barPal: pal }
+        NotificationToasts { id: toastArea; host: win.host; panel: ui; barPal: win.pal }
         PopoverLoader {
             id: notifPopLoader
             wantOpen: ui.pop === "notif"
             unloadMs: 30000
-            sourceComponent: Component { NotificationCenter { host: win.host; panel: ui; barPal: pal } }
+            popSource: Qt.resolvedUrl("NotificationCenter.qml")
+            popHost: win.host; popPanel: ui; popPal: win.pal
         }
         PopoverLoader {
             id: trayPopLoader
             wantOpen: ui.pop === "tray"
             unloadMs: 30000
-            sourceComponent: Component { TrayMenuPopover { host: win.host; panel: ui; barPal: panelPal } }
+            popSource: Qt.resolvedUrl("TrayMenuPopover.qml")
+            popHost: win.host; popPanel: ui; popPal: win.panelPal
         }
         PopoverLoader {
             id: wifiPopLoader
             wantOpen: ui.pop === "wifi"
             unloadMs: 30000
-            sourceComponent: Component { WifiPopover { host: win.host; panel: ui; barPal: pal } }
+            popSource: Qt.resolvedUrl("WifiPopover.qml")
+            popHost: win.host; popPanel: ui; popPal: win.pal
         }
         PopoverLoader {
             id: btPopLoader
             wantOpen: ui.pop === "bt"
             unloadMs: 30000
-            sourceComponent: Component { BluetoothPopover { host: win.host; panel: ui; barPal: pal } }
+            popSource: Qt.resolvedUrl("BluetoothPopover.qml")
+            popHost: win.host; popPanel: ui; popPal: win.pal
         }
         PopoverLoader {
             id: calLoader
             wantOpen: ui.pop === "cal"
             unloadMs: 30000
-            sourceComponent: Component { CalendarPopover { host: win.host; panel: ui; barPal: pal } }
+            popSource: Qt.resolvedUrl("CalendarPopover.qml")
+            popHost: win.host; popPanel: ui; popPal: win.pal
         }
         PopoverLoader {
             id: ccLoader
             wantOpen: ui.pop === "cc"
             unloadMs: 30000
-            sourceComponent: Component { ControlCenter { host: win.host; panel: ui; barPal: ccPal } }
+            popSource: Qt.resolvedUrl("ControlCenter.qml")
+            popHost: win.host; popPanel: ui; popPal: win.ccPal
         }
     }
 }
