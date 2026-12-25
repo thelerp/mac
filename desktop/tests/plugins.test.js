@@ -361,8 +361,11 @@ function functionBlock(source, name) {
 // mounted for a service without that property.
 {
   const svcSrc = read('services/PluginService.qml');
-  const box = { console, entry: { loadFailed: false, startFailed: false, descriptor: { id: 's' } },
-                loader: { item: null } };
+  const loader = { item: null };
+  const box = { console,
+                entry: { loadFailed: false, startFailed: false, descriptor: { id: 's' },
+                         get mountedItem() { return loader.item; } },
+                loader };
   vm.createContext(box);
   vm.runInContext(functionBlock(svcSrc, 'statusText'), box);
   eq(box.statusText(), 'loading', 'unloaded service status');

@@ -47,7 +47,13 @@ if [ -n "$QMLLINT" ]; then
     out="$tmp/out"
     mkdir -p "$tmp/qml/Look"
     ln -s "$SURFACE_KIT" "$tmp/qml/Look/Surface"
-    set -- "$QMLLINT" -I "$tmp/qml"
+    set -- "$QMLLINT"
+    if [ -d "${HOME:-}/.local/lib/qt6/qml" ]; then
+        set -- "$@" --bare -I "${HOME}/.local/lib/qt6/qml"
+        [ -d "${HOME}/.local/lib/lerp/qml" ] && set -- "$@" -I "${HOME}/.local/lib/lerp/qml"
+        [ -d /usr/lib/qt6/qml ] && set -- "$@" -I /usr/lib/qt6/qml
+    fi
+    set -- "$@" -I "$tmp/qml"
     [ -d "$GREETER_BACKEND/qml" ] && set -- "$@" -I "$GREETER_BACKEND/qml"
     find "$SURFACE_KIT" "$GREETER_UI" -maxdepth 1 -name '*.qml' -type f -exec "$@" {} + >"$out" 2>&1 || true
     if grep -Eq '^Error|error:' "$out"; then

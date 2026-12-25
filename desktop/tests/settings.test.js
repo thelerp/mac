@@ -281,8 +281,11 @@ if (defaultsDoc.schemaVersion !== 1) {
   fail('settings/schema/defaults.json schemaVersion is not 1');
 }
 const hasLegacyPersist = /QJsonObject SettingsStore::buildObject\(\) const[\s\S]*?_version[\s\S]*?Defaults::instance\(\)\.schemaVersion\(\)/.test(coreSrc);
+const hasGlassGetter = /QVariantMap SettingsStore::glass\(\) const[\s\S]*?LerpSchema::Glass::Section/.test(coreSrc)
+  || (/X\(\s*glass\s*,\s*Glass\s*\)/.test(coreSrc)
+      && /QVariantMap SettingsStore::name\(\) const[\s\S]*?LerpSchema::Pascal::Section/.test(coreSrc));
 const hasDaemonGlass = /int SettingsStore::schemaVersion\(\) const[\s\S]*?Defaults::instance\(\)\.schemaVersion\(\)/.test(coreSrc)
-  && /QVariantMap SettingsStore::glass\(\) const[\s\S]*?LerpSchema::Glass::Section/.test(coreSrc);
+  && hasGlassGetter;
 if (!hasLegacyPersist && !hasDaemonGlass) {
   fail('the C++ SettingsStore does not expose the glass section with schemaVersion');
 }

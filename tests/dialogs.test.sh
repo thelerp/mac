@@ -54,7 +54,13 @@ if [ -n "$QMLLINT" ]; then
     mkdir -p "$tmp/Lerp"
     [ -d "$core_dir/qml/Lerp/Core" ] && ln -s "$core_dir/qml/Lerp/Core" "$tmp/Lerp/Core"
     out="$tmp/out"
-    "$QMLLINT" -I "$tmp" \
+    set -- "$QMLLINT"
+    if [ -d "${HOME:-}/.local/lib/qt6/qml" ]; then
+        set -- "$@" --bare -I "${HOME}/.local/lib/qt6/qml"
+        [ -d "${HOME}/.local/lib/lerp/qml" ] && set -- "$@" -I "${HOME}/.local/lib/lerp/qml"
+        [ -d /usr/lib/qt6/qml ] && set -- "$@" -I /usr/lib/qt6/qml
+    fi
+    "$@" -I "$tmp" \
         "$COMP_DIR/SystemModal.qml" \
         "$COMP_DIR/DialogButton.qml" \
         "$COMP_DIR/ScreenShareDialog.qml" \
