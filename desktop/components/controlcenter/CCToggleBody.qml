@@ -26,17 +26,18 @@ Item {
     signal detailClicked
 
     readonly property bool wide: width > 110
+    readonly property bool large: width > 110 && height > 100
 
     anchors.fill: parent
 
     HoverHandler {
         id: hov
-        enabled: body.hasDetail
+        enabled: body.hasDetail && !body.editing
     }
 
     CCBtn {
         x: body.wide ? 14 : (parent.width - width) / 2
-        anchors.verticalCenter: parent.verticalCenter
+        y: body.large ? 14 : (parent.height - height) / 2
         plain: true
         t: body.t
         gx: body.gx
@@ -48,31 +49,34 @@ Item {
     }
 
     MouseArea {
-        visible: body.hasDetail && body.wide
-        x: 54
-        width: parent.width - 54
-        height: parent.height
+        visible: body.hasDetail && body.wide && !body.editing
+        x: body.large ? 0 : 54
+        y: body.large ? 58 : 0
+        width: body.large ? parent.width : parent.width - 54
+        height: body.large ? Math.max(0, parent.height - 58) : parent.height
         cursorShape: Qt.PointingHandCursor
         onClicked: body.detailClicked()
     }
 
     Column {
         visible: body.wide
-        x: 57
-        anchors.verticalCenter: parent.verticalCenter
-        width: Math.max(0, parent.width - 57 - (body.hasDetail && hov.hovered ? 22 : 10))
-        spacing: body.wrapTitle ? 1 : 2
+        x: body.large ? 14 : 57
+        y: body.large ? Math.max(58, parent.height - height - 14) : (parent.height - height) / 2
+        width: body.large
+            ? Math.max(0, parent.width - 28)
+            : Math.max(0, parent.width - 57 - (body.hasDetail && hov.hovered ? 22 : 10))
+        spacing: body.large ? 2 : (body.wrapTitle ? 1 : 2)
 
         Text {
             width: parent.width
             text: body.title
             color: body.fg
             font.family: body.demiFont
-            font.pixelSize: 12
+            font.pixelSize: body.large ? 13 : 12
             font.weight: Font.DemiBold
-            wrapMode: body.wrapTitle ? Text.WordWrap : Text.NoWrap
-            maximumLineCount: body.wrapTitle ? 2 : 1
-            lineHeight: body.wrapTitle ? 1.05 : 1.0
+            wrapMode: body.wrapTitle || body.large ? Text.WordWrap : Text.NoWrap
+            maximumLineCount: body.wrapTitle || body.large ? 2 : 1
+            lineHeight: body.wrapTitle || body.large ? 1.08 : 1.0
             elide: Text.ElideRight
         }
 
@@ -92,8 +96,8 @@ Item {
     CCTileChevron {
         visible: body.hasDetail && body.wide
         anchors.right: parent.right
-        anchors.rightMargin: 12
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.rightMargin: body.large ? 14 : 12
+        y: body.large ? 26 : (parent.height - height) / 2
         active: hov.hovered && !body.editing
         color: body.fg2
     }

@@ -3,6 +3,7 @@ import QtQuick.Effects
 import UI
 import Lerp.Core
 import "controlcenter"
+import "ControlCenterLayout.js" as CCLayout
 
 Item {
     id: cc
@@ -38,7 +39,20 @@ Item {
     property real srcR: 20
     property real pageT: 0
 
+    // Live edit-mode drag/resize/add state (previewed without writing until release).
+    property var previewControls: null
+    property string movingId: ""
+    property string resizingId: ""
+    property var resizingRect: null
+    property string addingId: ""
+    property var addingItem: null
+    property var dropSlot: null
+    property string sizeMenuTileId: ""
+
+    readonly property bool anyDragActive: movingId !== "" || resizingId !== "" || addingId !== ""
     readonly property real popupScale: panel.barPopupScale !== undefined ? panel.barPopupScale : host.barPopupScale
+    readonly property real maxPanelH: Math.max(320, (panel.height - y - 16) / Math.max(0.5, popupScale))
+
     visible: opening || openT > 0.001
     enabled: opening
     opacity: Math.max(0.0, Math.min(1.0, openT))
@@ -47,11 +61,16 @@ Item {
 
     // Whole-panel blur during open/close morph when native compositor material is off.
     layer.enabled: !GlassPolicy.nativeMaterial && cc.visible && cc.openT < 0.995
-    layer.effect: MultiEffect {
-        blurEnabled: true
-        blur: Math.max(0.0, 1.0 - cc.openT) * 0.42
-        blurMax: 24
-        autoPaddingEnabled: false
+    layer.effect: !GlassPolicy.nativeMaterial ? ccBlurFx : null
+
+    Component {
+        id: ccBlurFx
+        MultiEffect {
+            blurEnabled: true
+            blur: Math.max(0.0, 1.0 - cc.openT) * 0.42
+            blurMax: 24
+            autoPaddingEnabled: false
+        }
     }
 
     Behavior on openT {
@@ -59,6 +78,17 @@ Item {
             duration: cc.opening ? Theme.slow : Theme.fast
             easing.type: cc.opening ? Easing.OutExpo : Easing.OutCubic
         }
+    }
+
+    function clearEditPreview() {
+        previewControls = null;
+        movingId = "";
+        resizingId = "";
+        resizingRect = null;
+        addingId = "";
+        addingItem = null;
+        dropSlot = null;
+        sizeMenuTileId = "";
     }
 
     Component.onCompleted: {
@@ -87,6 +117,7 @@ Item {
             pageCloseAnim.stop();
             activePage = "";
             pageT = 0;
+            clearEditPreview();
             if (panel.ccPage !== "") panel.ccPage = "";
             if (panel.ccEdit) panel.ccEdit = false;
         }
@@ -94,38 +125,72 @@ Item {
 
     Keys.onPressed: function (event) {
         if (event.key !== Qt.Key_Escape) return;
-        if (panel.ccPage !== "") panel.ccPage = "";
+        if (cc.sizeMenuTileId !== "") cc.sizeMenuTileId = "";
+        else if (cc.anyDragActive) cc.clearEditPreview();
+        else if (panel.ccPage !== "") panel.ccPage = "";
+        else if (panel.ccEdit) panel.ccEdit = false;
         else panel.pop = "";
         event.accepted = true;
     }
 
-    function planItemFor(id) {
-        var items = (host.ccPlan && host.ccPlan.items) ? host.ccPlan.items : [];
-        for (var i = 0; i < items.length; i++) {
-            if (items[i].id === id) return items[i];
+    readonly property var pluginDataMap: {
+        void Plugins.generation;
+        void cc.pluginTileTick;
+        var m = {};
+        if (Plugins.controlTiles.length === 0) return m;
+        var h = Plugins.controlTileHost;
+        var rows = (h && typeof h.list === "function") ? (h.list() || []) : [];
+        for (var i = 0; i < rows.length; i++) {
+            if (rows[i] && rows[i].pluginId) m[String(rows[i].pluginId)] = rows[i];
         }
-        return null;
+        return m;
+    }
+
+    function pluginDataFor(tileId) {
+        var pid = CCLayout.pluginIdOf(tileId);
+        return pid !== "" ? (pluginDataMap[pid] || null) : null;
+    }
+
+    readonly property var activePlan: {
+        if (previewControls !== null) {
+            var vis = previewControls.filter(function (entry) {
+                return host.ccHasHardware(CCLayout.entryId(entry));
+            });
+            return CCLayout.layout(vis, host.ccCellH, host.ccGap, host.ccSliderGap, host.ccCatalog);
+        }
+        return host.ccPlan;
+    }
+
+    readonly property var planMap: {
+        var m = {};
+        var items = (activePlan && activePlan.items) ? activePlan.items : [];
+        for (var i = 0; i < items.length; i++) m[items[i].id] = items[i];
+        return m;
+    }
+
+    readonly property var committedPlanMap: {
+        var m = {};
+        var items = (host.ccPlan && host.ccPlan.items) ? host.ccPlan.items : [];
+        for (var i = 0; i < items.length; i++) m[items[i].id] = items[i];
+        return m;
+    }
+
+    function planItemFor(id) {
+        return planMap[id] || null;
     }
 
     function planRows() {
-        if (host.ccPlan && host.ccPlan.rows !== undefined) return host.ccPlan.rows;
-        var items = (host.ccPlan && host.ccPlan.items) ? host.ccPlan.items : [];
-        var maxR = 0;
-        for (var i = 0; i < items.length; i++) {
-            var r = items[i].row !== undefined ? items[i].row : (items[i].y !== undefined ? items[i].y : 0);
-            var h = items[i].h !== undefined ? items[i].h : 1;
-            if (r + h > maxR) maxR = r + h;
-        }
-        return maxR;
+        return (activePlan && activePlan.rows !== undefined) ? activePlan.rows : 0;
     }
 
-    function availableControls() {
-        var cat = host.ccCatalog || [];
-        var out = [];
-        for (var i = 0; i < cat.length; i++) {
-            if (!planItemFor(cat[i].id)) out.push(cat[i]);
+    function cornerRadiusFor(id, w, h) {
+        if (id === "nowplaying") return (w === 4 && h === 1) ? 26 : 28;
+        if (id === "display" || id === "sound") return (w === 4 && h === 1) ? 26 : 32;
+        if (CCLayout.isPluginControlId(id)) {
+            var pd = pluginDataFor(id);
+            if (pd && pd.kind === "slider") return (w === 4 && h === 1) ? 26 : 32;
         }
-        return out;
+        return (w > 1 && h > 1) ? 28 : 32;
     }
 
     function tileRectFor(pageId) {
@@ -140,23 +205,46 @@ Item {
         return { x: 0, y: 0, w: cc.width, h: 64, r: 22 };
     }
 
-    function dropTargetAt(fromId, gx, gy) {
-        var bestId = "";
-        var bestDist = 1e9;
-        for (var i = 0; i < ccRep.count; i++) {
-            var it = ccRep.itemAt(i);
-            if (!it || !it.inPlan) continue;
-            if (gx >= it.x && gx <= it.x + it.width && gy >= it.y && gy <= it.y + it.height)
-                return it.tileId;
-            var cx = it.x + it.width * 0.5;
-            var cy = it.y + it.height * 0.5;
-            var d = (gx - cx) * (gx - cx) + (gy - cy) * (gy - cy);
-            if (d < bestDist) { bestDist = d; bestId = it.tileId; }
+    function startExternalAddDrag(item, gx, gy) {
+        sizeMenuTileId = "";
+        addingItem = item;
+        addingId = item ? item.id : "";
+        updateAddDrag(gx, gy);
+    }
+
+    function endExternalAddDrag(id, gx, gy) {
+        updateAddDrag(gx, gy);
+        var slot = dropSlot;
+        clearEditPreview();
+        if (slot) host.ccAddAt(id, slot.col, slot.row);
+    }
+
+    function updateAddDrag(gx, gy) {
+        if (!addingItem) return;
+        var pt = cc.mapToItem(ccGrid, gx, gy);
+        var step = ccGrid.unitW + ccGrid.gap;
+        var overGrid = pt.x >= -28 && pt.x <= ccGrid.width + 28
+            && pt.y >= -28 && pt.y <= ccGrid.height + 28;
+        if (!overGrid) {
+            previewControls = null;
+            dropSlot = null;
+            return;
         }
-        return bestId;
+        var w = addingItem.w || 1;
+        var h = addingItem.h || 1;
+        var tw = w * ccGrid.unitW + Math.max(0, w - 1) * ccGrid.gap;
+        var th = h * ccGrid.unitW + Math.max(0, h - 1) * ccGrid.gap;
+        var tCol = Math.max(0, Math.min(ccGrid.cols - w, Math.round((pt.x - tw * 0.5) / step)));
+        var tRow = Math.max(0, Math.min(ccGrid.rows - 1, Math.round((pt.y - th * 0.5) / step)));
+        if (dropSlot && dropSlot.col === tCol && dropSlot.row === tRow && dropSlot.w === w && dropSlot.h === h)
+            return;
+        var next = CCLayout.addAt(host.ccControls, addingItem.id, tCol, tRow, host.ccHasHardware, host.ccCatalog);
+        previewControls = next;
+        dropSlot = { col: tCol, row: tRow, w: w, h: h, id: addingItem.id };
     }
 
     function ccComp(id) {
+        if (CCLayout.isPluginControlId(id)) return cPlugin;
         switch (id) {
         case "wifi": return cWifi;
         case "bluetooth": return cBt;
@@ -188,6 +276,9 @@ Item {
 
     Connections {
         target: cc.panel
+        function onCcEditChanged() {
+            if (!cc.panel.ccEdit) cc.clearEditPreview();
+        }
         function onCcPageChanged() {
             if (cc.panel.ccPage !== "") {
                 pageCloseAnim.stop();
@@ -240,8 +331,11 @@ Item {
             enabled: cc.activePage === ""
 
             readonly property real innerW: width - leftPadding - rightPadding
+            readonly property real chromeH: (privacyPill.visible ? privacyPill.height + spacing : 0) + (editRow.visible ? editRow.height + spacing : 0) + topPadding + bottomPadding
+            readonly property real maxScrollH: Math.max(180, cc.maxPanelH - chromeH)
 
             CCPrivacyPill {
+                id: privacyPill
                 anchors.horizontalCenter: parent.horizontalCenter
                 host: cc.host
                 t: barPal
@@ -250,231 +344,402 @@ Item {
                 demiFont: cc.demiFont
             }
 
-            Item {
-                id: ccGrid
+            Flickable {
+                id: ccScroll
                 width: ccCol.innerW
-                height: rows > 0 ? (rows * unitW + (rows - 1) * gap) : 0
+                height: Math.min(ccGrid.height, ccCol.maxScrollH)
+                contentWidth: width
+                contentHeight: ccGrid.height
+                boundsBehavior: Flickable.StopAtBounds
+                interactive: contentHeight > height && !cc.anyDragActive
+                clip: contentHeight > height
 
-                readonly property int cols: 4
-                readonly property real gap: 12
-                readonly property real unitW: (width - (cols - 1) * gap) / cols
-                readonly property int rows: cc.planRows()
+                Item {
+                    id: ccGrid
+                    width: ccScroll.width
+                    height: rows > 0 ? (rows * unitW + (rows - 1) * gap) : 0
 
-                Repeater {
-                    id: ccRep
-                    model: host.ccCatalog || []
+                    readonly property int cols: 4
+                    readonly property real gap: 12
+                    readonly property real unitW: (width - (cols - 1) * gap) / cols
+                    readonly property int occupiedRows: cc.planRows()
+                    // Keep at least one empty circular slot row at the bottom while customizing.
+                    readonly property int rows: panel.ccEdit ? Math.max(2, occupiedRows + 1) : occupiedRows
 
-                    Item {
-                        id: tileWrap
-                        required property var modelData
+                    Behavior on height {
+                        enabled: panel.ccEdit && cc.mounted
+                        NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
+                    }
 
-                        readonly property string tileId: modelData.id || ""
-                        readonly property var planItem: cc.planItemFor(tileId)
-                        readonly property bool inPlan: planItem !== null
-                        readonly property int pCol: planItem ? (planItem.col !== undefined ? planItem.col : (planItem.x !== undefined ? planItem.x : 0)) : 0
-                        readonly property int pRow: planItem ? (planItem.row !== undefined ? planItem.row : (planItem.y !== undefined ? planItem.y : 0)) : 0
-                        readonly property int pW: planItem ? (planItem.w !== undefined ? planItem.w : (modelData.w || 1)) : (modelData.w || 1)
-                        readonly property int pH: planItem ? (planItem.h !== undefined ? planItem.h : (modelData.h || 1)) : (modelData.h || 1)
-                        readonly property bool resizable: !!(modelData.sizes && modelData.sizes.length > 1)
+                    // Circular slot guide shown behind unoccupied cells and at the bottom in edit mode.
+                    Repeater {
+                        model: panel.ccEdit ? (ccGrid.rows * ccGrid.cols) : 0
 
-                        property real tileInT: 1
-                        property bool dragActive: false
-                        property real dragOffX: 0
-                        property real dragOffY: 0
-
-                        visible: inPlan
-                        z: dragActive ? 40 : 1
-                        x: pCol * (ccGrid.unitW + ccGrid.gap) + dragOffX
-                        y: pRow * (ccGrid.unitW + ccGrid.gap) + dragOffY
-                        width: pW * ccGrid.unitW + Math.max(0, pW - 1) * ccGrid.gap
-                        height: pH * ccGrid.unitW + Math.max(0, pH - 1) * ccGrid.gap
-                        opacity: inPlan ? tileInT : 0
-                        scale: (0.94 + 0.06 * tileInT) * (dragActive ? 1.04 : (panel.ccEdit ? 0.985 : 1.0))
-
-                        Behavior on scale {
-                            enabled: panel.ccEdit
-                            NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic }
-                        }
-                        Behavior on x {
-                            enabled: !tileWrap.dragActive && panel.ccEdit
-                            NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
-                        }
-                        Behavior on y {
-                            enabled: !tileWrap.dragActive && panel.ccEdit
-                            NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
-                        }
-                        Behavior on width {
-                            enabled: panel.ccEdit
-                            NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
-                        }
-                        Behavior on height {
-                            enabled: panel.ccEdit
-                            NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
-                        }
-
-                        SequentialAnimation {
-                            id: tileIn
-                            PauseAnimation { duration: Theme.reduceMotion ? 0 : Math.min(Theme.fast, tileWrap.pRow * 14) }
-                            NumberAnimation { target: tileWrap; property: "tileInT"; from: 0; to: 1; duration: 460; easing.type: Easing.OutExpo }
-                        }
-
-                        Connections {
-                            target: cc
-                            function onOpenSeqChanged() {
-                                if (tileWrap.inPlan) { tileWrap.tileInT = 0; tileIn.restart(); }
+                        Rectangle {
+                            id: slotDot
+                            required property int index
+                            readonly property int sCol: index % ccGrid.cols
+                            readonly property int sRow: Math.floor(index / ccGrid.cols)
+                            readonly property bool covered: {
+                                if (cc.resizingRect) {
+                                    var rx = sCol * (ccGrid.unitW + ccGrid.gap);
+                                    var ry = sRow * (ccGrid.unitW + ccGrid.gap);
+                                    var rr = cc.resizingRect;
+                                    if (rx + ccGrid.unitW * 0.8 > rr.x && rx + ccGrid.unitW * 0.2 < rr.x + rr.w
+                                        && ry + ccGrid.unitW * 0.8 > rr.y && ry + ccGrid.unitW * 0.2 < rr.y + rr.h)
+                                        return true;
+                                }
+                                var items = (cc.activePlan && cc.activePlan.items) ? cc.activePlan.items : [];
+                                for (var i = 0; i < items.length; i++) {
+                                    var it = items[i];
+                                    if (it.id === cc.movingId || it.id === cc.addingId) continue;
+                                    if (sCol >= it.col && sCol < it.col + it.w && sRow >= it.row && sRow < it.row + it.h)
+                                        return true;
+                                }
+                                return false;
                             }
-                        }
 
-                        Loader { anchors.fill: parent; active: tileWrap.inPlan; sourceComponent: cc.ccComp(tileWrap.tileId) }
-
-                        MouseArea {
-                            id: editDragMa
-                            anchors.fill: parent; z: 10
-                            visible: panel.ccEdit && tileWrap.inPlan
-                            cursorShape: tileWrap.dragActive ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                            property real pressX: 0
-                            property real pressY: 0
-
-                            onPressed: function (mouse) {
-                                var pt = mapToItem(ccGrid, mouse.x, mouse.y);
-                                pressX = pt.x; pressY = pt.y;
-                                tileWrap.dragActive = true;
-                            }
-                            onPositionChanged: function (mouse) {
-                                if (!tileWrap.dragActive) return;
-                                var pt = mapToItem(ccGrid, mouse.x, mouse.y);
-                                tileWrap.dragOffX = pt.x - pressX;
-                                tileWrap.dragOffY = pt.y - pressY;
-                            }
-                            function finishDrag() {
-                                if (!tileWrap.dragActive) return;
-                                var cx = tileWrap.x + tileWrap.width * 0.5;
-                                var cy = tileWrap.y + tileWrap.height * 0.5;
-                                var targetId = cc.dropTargetAt(tileWrap.tileId, cx, cy);
-                                tileWrap.dragOffX = 0; tileWrap.dragOffY = 0;
-                                tileWrap.dragActive = false;
-                                if (targetId !== "" && targetId !== tileWrap.tileId) host.ccDrop(tileWrap.tileId, targetId);
-                            }
-                            onReleased: finishDrag()
-                            onCanceled: finishDrag()
-                        }
-
-                        CCTileEditChrome {
-                            visible: panel.ccEdit && tileWrap.inPlan
-                            dark: host.effDark
-                            resizable: tileWrap.resizable
-                            onRemoveClicked: host.ccRemove(tileWrap.tileId)
-                            onResizeClicked: host.ccResize(tileWrap.tileId)
+                            z: 0
+                            x: sCol * (ccGrid.unitW + ccGrid.gap)
+                            y: sRow * (ccGrid.unitW + ccGrid.gap)
+                            width: ccGrid.unitW
+                            height: ccGrid.unitW
+                            radius: ccGrid.unitW * 0.5
+                            color: ccg.dark ? Qt.rgba(0, 0, 0, 0.24) : Qt.rgba(0, 0, 0, 0.08)
+                            border.width: 0.8
+                            border.color: ccg.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05)
+                            opacity: covered ? 0 : 1
+                            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
                         }
                     }
-                }
-            }
 
-            Flow {
-                id: pluginTileRow
-                width: ccCol.innerW
-                spacing: 12
-                visible: Plugins.controlTiles.length > 0
-                height: visible ? implicitHeight : 0
+                    // Snapped drop footprint indicator while moving or dragging from the Controls Gallery.
+                    Rectangle {
+                        id: dropGuide
+                        z: 2
+                        visible: cc.dropSlot !== null && cc.resizingId === ""
+                        readonly property int dCol: cc.dropSlot ? cc.dropSlot.col : 0
+                        readonly property int dRow: cc.dropSlot ? cc.dropSlot.row : 0
+                        readonly property int dW: cc.dropSlot ? cc.dropSlot.w : 1
+                        readonly property int dH: cc.dropSlot ? cc.dropSlot.h : 1
+                        readonly property string dId: cc.dropSlot && cc.dropSlot.id ? cc.dropSlot.id : ""
 
-                readonly property var tileItems: {
-                    void Plugins.generation;
-                    void cc.pluginTileTick;
-                    if (Plugins.controlTiles.length === 0) return [];
-                    var h = Plugins.controlTileHost;
-                    return h && typeof h.list === "function" ? h.list() : [];
-                }
+                        x: dCol * (ccGrid.unitW + ccGrid.gap)
+                        y: dRow * (ccGrid.unitW + ccGrid.gap)
+                        width: dW * ccGrid.unitW + Math.max(0, dW - 1) * ccGrid.gap
+                        height: dH * ccGrid.unitW + Math.max(0, dH - 1) * ccGrid.gap
+                        radius: cc.cornerRadiusFor(dId, dW, dH)
+                        color: ccg.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.08)
+                        border.width: 1.5
+                        border.color: ccg.dark ? Qt.rgba(1, 1, 1, 0.42) : Qt.rgba(0, 0, 0, 0.24)
 
-                Repeater {
-                    model: pluginTileRow.tileItems
+                        Behavior on x { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
+                        Behavior on y { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
+                        Behavior on width { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
+                        Behavior on height { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
+                        Behavior on radius { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
+                    }
 
-                    Item {
-                        id: pluginTile
-                        required property var modelData
-                        readonly property string tileSize: modelData && modelData.size ? String(modelData.size) : "1x1"
-                        readonly property string tileKind: modelData && modelData.kind ? String(modelData.kind) : "toggle"
-                        readonly property string tileIcon: (modelData && modelData.icon && String(modelData.icon) !== "")
-                            ? String(modelData.icon)
-                            : "bolt"
-                        readonly property string tileTitle: (modelData && modelData.title) ? String(modelData.title) : ""
-                        readonly property bool isSlider: tileKind === "slider"
-                        readonly property bool isWide: isSlider || tileSize === "2x1" || tileSize === "2x2"
-                        readonly property bool isTall: tileSize === "2x2"
+                    Repeater {
+                        id: ccRep
+                        model: host.ccCatalog || []
 
-                        width: isWide ? ccCol.innerW : Math.floor((ccCol.innerW - 12) / 2)
-                        height: isTall ? (ccGrid.unitW * 2 + ccGrid.gap) : ccGrid.unitW
+                        Item {
+                            id: tileWrap
+                            required property var modelData
 
-                        Loader {
-                            anchors.fill: parent
-                            active: pluginTile.isSlider
-                            sourceComponent: CCSliderTile {
-                                t: barPal
-                                gx: ccg
-                                demiFont: cc.demiFont
-                                openable: false
-                                title: pluginTile.tileTitle
-                                value: (pluginTile.modelData && typeof pluginTile.modelData.value === "number") ? pluginTile.modelData.value : 0
-                                leftKind: pluginTile.tileIcon
-                                rightKind: pluginTile.tileIcon
-                                onMoved: function (v) {
-                                    var h = Plugins.controlTileHost;
-                                    if (h && typeof h.setValue === "function" && pluginTile.modelData && pluginTile.modelData.pluginId) {
-                                        h.setValue(pluginTile.modelData.pluginId, v);
-                                        cc.pluginTileTick += 1;
+                            readonly property string tileId: modelData.id || ""
+                            readonly property var planItem: cc.planItemFor(tileId)
+                            readonly property bool inPlan: planItem !== null && cc.addingId !== tileId
+                            readonly property int pCol: planItem ? (planItem.col || 0) : 0
+                            readonly property int pRow: planItem ? (planItem.row || 0) : 0
+                            readonly property int pW: planItem ? (planItem.w !== undefined ? planItem.w : (modelData.w || 1)) : (modelData.w || 1)
+                            readonly property int pH: planItem ? (planItem.h !== undefined ? planItem.h : (modelData.h || 1)) : (modelData.h || 1)
+                            readonly property bool resizable: !!(modelData.sizes && modelData.sizes.length > 1)
+                            readonly property real gridX: pCol * (ccGrid.unitW + ccGrid.gap)
+                            readonly property real gridY: pRow * (ccGrid.unitW + ccGrid.gap)
+                            readonly property real gridW: pW * ccGrid.unitW + Math.max(0, pW - 1) * ccGrid.gap
+                            readonly property real gridH: pH * ccGrid.unitW + Math.max(0, pH - 1) * ccGrid.gap
+
+                            property real tileInT: inPlan ? 1 : 0
+                            property bool dragActive: false
+                            property real dragStartX: 0
+                            property real dragStartY: 0
+                            property real dragOffX: 0
+                            property real dragOffY: 0
+                            property var dragBaseControls: null
+                            property int lastDropCol: -1
+                            property int lastDropRow: -1
+
+                            property bool resizeActive: false
+                            property real resizeStartW: 0
+                            property real resizeStartH: 0
+                            property real resizeW: 0
+                            property real resizeH: 0
+                            property var resizeBaseControls: null
+                            property int resizeSnapW: 1
+                            property int resizeSnapH: 1
+
+                            // Latch last rect so a removed tile fades out in place instead of snapping to (0,0).
+                            property real lastX: 0
+                            property real lastY: 0
+                            property real lastW: ccGrid.unitW
+                            property real lastH: ccGrid.unitW
+
+                            visible: inPlan || tileInT > 0.01
+                            z: (dragActive || resizeActive) ? 40 : (inPlan ? 5 : 3)
+                            x: dragActive ? (dragStartX + dragOffX) : (inPlan ? gridX : lastX)
+                            y: dragActive ? (dragStartY + dragOffY) : (inPlan ? gridY : lastY)
+                            width: resizeActive ? resizeW : (inPlan ? gridW : lastW)
+                            height: resizeActive ? resizeH : (inPlan ? gridH : lastH)
+                            opacity: tileInT
+                            scale: (0.94 + 0.06 * tileInT) * (dragActive ? 1.04 : (panel.ccEdit ? 0.985 : 1.0))
+
+                            onInPlanChanged: {
+                                if (inPlan) {
+                                    tileOut.stop();
+                                    if (cc.opening && cc.mounted && cc.addingId !== tileId) {
+                                        tileInT = 0;
+                                        tileIn.restart();
+                                    } else {
+                                        tileInT = 1;
+                                    }
+                                } else {
+                                    tileIn.stop();
+                                    if (cc.opening && cc.mounted && cc.addingId !== tileId) {
+                                        tileOut.restart();
+                                    } else {
+                                        tileInT = 0;
                                     }
                                 }
                             }
-                        }
+                            onGridXChanged: if (inPlan) lastX = gridX
+                            onGridYChanged: if (inPlan) lastY = gridY
+                            onGridWChanged: if (inPlan) lastW = gridW
+                            onGridHChanged: if (inPlan) lastH = gridH
+                            Component.onCompleted: {
+                                if (inPlan) { lastX = gridX; lastY = gridY; lastW = gridW; lastH = gridH; }
+                            }
 
-                        Loader {
-                            anchors.fill: parent
-                            active: !pluginTile.isSlider
-                            sourceComponent: CCTile {
-                                id: toggleTile
+                            Behavior on scale {
+                                enabled: panel.ccEdit
+                                NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic }
+                            }
+                            Behavior on x {
+                                enabled: !tileWrap.dragActive && panel.ccEdit && tileWrap.inPlan
+                                NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
+                            }
+                            Behavior on y {
+                                enabled: !tileWrap.dragActive && panel.ccEdit && tileWrap.inPlan
+                                NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
+                            }
+                            Behavior on width {
+                                enabled: !tileWrap.resizeActive && panel.ccEdit && tileWrap.inPlan
+                                NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
+                            }
+                            Behavior on height {
+                                enabled: !tileWrap.resizeActive && panel.ccEdit && tileWrap.inPlan
+                                NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
+                            }
+
+                            SequentialAnimation {
+                                id: tileIn
+                                PauseAnimation { duration: Theme.reduceMotion ? 0 : Math.min(Theme.fast, tileWrap.pRow * 14) }
+                                NumberAnimation { target: tileWrap; property: "tileInT"; from: 0; to: 1; duration: 460; easing.type: Easing.OutExpo }
+                            }
+
+                            NumberAnimation {
+                                id: tileOut
+                                target: tileWrap
+                                property: "tileInT"
+                                to: 0
+                                duration: Theme.fast
+                                easing.type: Easing.OutCubic
+                            }
+
+                            Connections {
+                                target: cc
+                                function onOpenSeqChanged() {
+                                    if (tileWrap.inPlan) { tileWrap.tileInT = 0; tileIn.restart(); }
+                                }
+                            }
+
+                            function sizeBounds() {
+                                var list = tileWrap.modelData.sizes || [[tileWrap.pW, tileWrap.pH]];
+                                var minW = 4, maxW = 1, minH = 2, maxH = 1;
+                                for (var i = 0; i < list.length; i++) {
+                                    if (list[i][0] < minW) minW = list[i][0];
+                                    if (list[i][0] > maxW) maxW = list[i][0];
+                                    if (list[i][1] < minH) minH = list[i][1];
+                                    if (list[i][1] > maxH) maxH = list[i][1];
+                                }
+                                return {
+                                    minPxW: minW * ccGrid.unitW + Math.max(0, minW - 1) * ccGrid.gap,
+                                    maxPxW: maxW * ccGrid.unitW + Math.max(0, maxW - 1) * ccGrid.gap,
+                                    minPxH: minH * ccGrid.unitW + Math.max(0, minH - 1) * ccGrid.gap,
+                                    maxPxH: maxH * ccGrid.unitW + Math.max(0, maxH - 1) * ccGrid.gap
+                                };
+                            }
+
+                            function rubberClamp(v, lo, hi) {
+                                if (v < lo) return lo + (v - lo) * 0.2;
+                                if (v > hi) return hi + (v - hi) * 0.2;
+                                return v;
+                            }
+
+                            Loader {
+                                id: tileLoader
                                 anchors.fill: parent
-                                radius: 32
-                                t: barPal
-                                gx: ccg
-                                clickable: true
-                                on: !!(pluginTile.modelData && pluginTile.modelData.active)
-                                onClicked: {
-                                    var h = Plugins.controlTileHost;
-                                    if (h && typeof h.toggle === "function" && pluginTile.modelData && pluginTile.modelData.pluginId) {
-                                        h.toggle(pluginTile.modelData.pluginId);
-                                        cc.pluginTileTick += 1;
+                                active: tileWrap.inPlan || tileWrap.tileInT > 0.01
+                                sourceComponent: cc.ccComp(tileWrap.tileId)
+                                onLoaded: {
+                                    if (item && item.hasOwnProperty("pluginTileId"))
+                                        item.pluginTileId = tileWrap.tileId;
+                                }
+                            }
+
+                            MouseArea {
+                                id: editDragMa
+                                anchors.fill: parent; z: 10
+                                visible: panel.ccEdit && tileWrap.inPlan
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                preventStealing: true
+                                cursorShape: tileWrap.dragActive ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+
+                                property real pressX: 0
+                                property real pressY: 0
+                                property bool leftDown: false
+
+                                onPressed: function (mouse) {
+                                    if (mouse.button === Qt.RightButton) {
+                                        cc.sizeMenuTileId = (cc.sizeMenuTileId === tileWrap.tileId) ? "" : tileWrap.tileId;
+                                        leftDown = false;
+                                        return;
+                                    }
+                                    cc.sizeMenuTileId = "";
+                                    var pt = mapToItem(ccGrid, mouse.x, mouse.y);
+                                    pressX = pt.x; pressY = pt.y;
+                                    tileWrap.dragStartX = tileWrap.gridX;
+                                    tileWrap.dragStartY = tileWrap.gridY;
+                                    tileWrap.dragOffX = 0;
+                                    tileWrap.dragOffY = 0;
+                                    tileWrap.dragBaseControls = host.ccControls.slice();
+                                    tileWrap.lastDropCol = tileWrap.pCol;
+                                    tileWrap.lastDropRow = tileWrap.pRow;
+                                    leftDown = true;
+                                }
+                                onPositionChanged: function (mouse) {
+                                    if (!leftDown) return;
+                                    var pt = mapToItem(ccGrid, mouse.x, mouse.y);
+                                    var dx = pt.x - pressX;
+                                    var dy = pt.y - pressY;
+                                    if (!tileWrap.dragActive) {
+                                        if (dx * dx + dy * dy <= 16) return;
+                                        tileWrap.dragActive = true;
+                                        cc.movingId = tileWrap.tileId;
+                                    }
+                                    tileWrap.dragOffX = dx;
+                                    tileWrap.dragOffY = dy;
+                                    var step = ccGrid.unitW + ccGrid.gap;
+                                    var tCol = Math.max(0, Math.min(ccGrid.cols - tileWrap.pW, Math.round((tileWrap.dragStartX + dx) / step)));
+                                    var tRow = Math.max(0, Math.min(ccGrid.rows - 1, Math.round((tileWrap.dragStartY + dy) / step)));
+                                    if (tCol !== tileWrap.lastDropCol || tRow !== tileWrap.lastDropRow || !cc.dropSlot) {
+                                        tileWrap.lastDropCol = tCol;
+                                        tileWrap.lastDropRow = tRow;
+                                        var next = CCLayout.moveTo(tileWrap.dragBaseControls, tileWrap.tileId, tCol, tRow, host.ccHasHardware, host.ccCatalog);
+                                        cc.previewControls = next;
+                                        cc.dropSlot = { col: tCol, row: tRow, w: tileWrap.pW, h: tileWrap.pH, id: tileWrap.tileId };
                                     }
                                 }
-                                CCToggleBody {
-                                    t: barPal
-                                    gx: ccg
-                                    fg: toggleTile.fg
-                                    fg2: toggleTile.fg2
-                                    demiFont: cc.demiFont
-                                    medFont: cc.medFont
-                                    kind: pluginTile.tileIcon
-                                    on: toggleTile.on
-                                    title: pluginTile.tileTitle
-                                    subtitle: (pluginTile.modelData && pluginTile.modelData.subtitle) ? String(pluginTile.modelData.subtitle) : ""
+                                function finishDrag(commit) {
+                                    leftDown = false;
+                                    if (!tileWrap.dragActive) return;
+                                    var toSave = commit ? cc.previewControls : null;
+                                    tileWrap.dragOffX = 0; tileWrap.dragOffY = 0;
+                                    tileWrap.dragActive = false;
+                                    tileWrap.dragBaseControls = null;
+                                    cc.clearEditPreview();
+                                    if (toSave) host.ccSetControls(CCLayout.compactEmptyRows(toSave, host.ccHasHardware, host.ccCatalog));
+                                }
+                                onReleased: finishDrag(true)
+                                onCanceled: finishDrag(false)
+                            }
+
+                            Loader {
+                                anchors.fill: parent
+                                z: 20
+                                active: panel.ccEdit && tileWrap.inPlan && !tileWrap.dragActive
+                                sourceComponent: Component {
+                                    CCTileEditChrome {
+                                        lightSurface: (tileLoader.item && tileLoader.item.onLightSurface !== undefined)
+                                            ? tileLoader.item.onLightSurface : !barPal.dark
+                                        resizable: tileWrap.resizable
+                                        cornerRadius: cc.cornerRadiusFor(tileWrap.tileId, tileWrap.pW, tileWrap.pH)
+                                        gridItem: ccGrid
+                                        onRemoveClicked: {
+                                            cc.sizeMenuTileId = "";
+                                            host.ccRemove(tileWrap.tileId);
+                                        }
+                                        onResizeClicked: {
+                                            cc.sizeMenuTileId = "";
+                                            host.ccResize(tileWrap.tileId);
+                                        }
+                                        onResizeStarted: {
+                                            cc.sizeMenuTileId = "";
+                                            tileWrap.resizeStartW = tileWrap.gridW;
+                                            tileWrap.resizeStartH = tileWrap.gridH;
+                                            tileWrap.resizeW = tileWrap.gridW;
+                                            tileWrap.resizeH = tileWrap.gridH;
+                                            tileWrap.resizeBaseControls = host.ccControls.slice();
+                                            tileWrap.resizeSnapW = tileWrap.pW;
+                                            tileWrap.resizeSnapH = tileWrap.pH;
+                                        }
+                                        onResizeMoved: function (dx, dy) {
+                                            if (!tileWrap.resizeActive) {
+                                                tileWrap.resizeActive = true;
+                                                cc.resizingId = tileWrap.tileId;
+                                            }
+                                            var b = tileWrap.sizeBounds();
+                                            tileWrap.resizeW = Math.max(52, tileWrap.rubberClamp(tileWrap.resizeStartW + dx, b.minPxW, b.maxPxW));
+                                            tileWrap.resizeH = Math.max(52, tileWrap.rubberClamp(tileWrap.resizeStartH + dy, b.minPxH, b.maxPxH));
+                                            var step = ccGrid.unitW + ccGrid.gap;
+                                            var biasC = dx > 12 ? 0.18 : (dx < -12 ? -0.18 : 0);
+                                            var biasR = dy > 12 ? 0.18 : (dy < -12 ? -0.18 : 0);
+                                            var desiredCols = (tileWrap.resizeStartW + dx + ccGrid.gap) / step + biasC;
+                                            var desiredRows = (tileWrap.resizeStartH + dy + ccGrid.gap) / step + biasR;
+                                            var snapped = CCLayout.nearestSize(tileWrap.tileId, desiredCols, desiredRows, host.ccCatalog);
+                                            if (snapped[0] !== tileWrap.resizeSnapW || snapped[1] !== tileWrap.resizeSnapH) {
+                                                tileWrap.resizeSnapW = snapped[0];
+                                                tileWrap.resizeSnapH = snapped[1];
+                                                cc.previewControls = CCLayout.setSize(tileWrap.resizeBaseControls, tileWrap.tileId, snapped[0], snapped[1], host.ccHasHardware, host.ccCatalog);
+                                            }
+                                            cc.resizingRect = { x: tileWrap.gridX, y: tileWrap.gridY, w: tileWrap.resizeW, h: tileWrap.resizeH };
+                                        }
+                                        onResizeEnded: function (dragged) {
+                                            var toSave = dragged ? cc.previewControls : null;
+                                            tileWrap.resizeActive = false;
+                                            tileWrap.resizeBaseControls = null;
+                                            cc.clearEditPreview();
+                                            if (toSave) host.ccSetControls(CCLayout.compactEmptyRows(toSave, host.ccHasHardware, host.ccCatalog));
+                                        }
+                                        onResizeCanceled: {
+                                            tileWrap.resizeActive = false;
+                                            tileWrap.resizeBaseControls = null;
+                                            cc.clearEditPreview();
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-
-            CCAddControlsSection {
-                width: ccCol.innerW
-                editing: panel.ccEdit
-                controls: panel.ccEdit ? cc.availableControls() : []
-                t: barPal
-                gx: ccg
-                demiFont: cc.demiFont
-                onControlAdded: function (id) { host.ccAdd(id); }
             }
 
             Item {
                 id: editRow
-                width: ccCol.innerW; height: 28
+                visible: !panel.ccEdit
+                width: ccCol.innerW
+                height: visible ? 28 : 0
 
                 property real editInT: 1
                 opacity: editInT
@@ -491,12 +756,58 @@ Item {
                     function onOpenSeqChanged() { editRow.editInT = 0; editIn.restart(); }
                 }
 
-                Row {
+                CCPill {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    spacing: 8
-                    CCPill { visible: panel.ccEdit; t: barPal; gx: ccg; text: I18n.tr("Reset"); strong: false; onClicked: host.ccReset() }
-                    CCPill { t: barPal; gx: ccg; text: panel.ccEdit ? I18n.tr("Done") : I18n.tr("Edit Controls"); strong: panel.ccEdit; onClicked: panel.ccEdit = !panel.ccEdit }
+                    t: barPal
+                    gx: ccg
+                    text: I18n.tr("Edit Controls")
+                    strong: false
+                    onClicked: {
+                        cc.clearEditPreview();
+                        panel.ccEdit = true;
+                    }
+                }
+            }
+        }
+
+        // Dismiss scrim + right-click size menu for tiles in edit mode.
+        MouseArea {
+            visible: cc.sizeMenuTileId !== ""
+            anchors.fill: parent
+            z: 75
+            onClicked: cc.sizeMenuTileId = ""
+        }
+
+        Loader {
+            id: sizeMenuLoader
+            z: 80
+            active: panel.ccEdit && cc.sizeMenuTileId !== "" && cc.planItemFor(cc.sizeMenuTileId) !== null
+            sourceComponent: Component {
+                CCSizeMenu {
+                    readonly property var spec: CCLayout.findDef(cc.sizeMenuTileId, host.ccCatalog)
+                    readonly property var pItem: cc.planItemFor(cc.sizeMenuTileId)
+                    readonly property var anchorRect: cc.tileRectFor(cc.sizeMenuTileId)
+
+                    t: barPal
+                    gx: ccg
+                    demiFont: cc.demiFont
+                    sizes: spec && spec.sizes ? spec.sizes : []
+                    currentW: pItem ? pItem.w : 1
+                    currentH: pItem ? pItem.h : 1
+                    x: Math.max(4, Math.min(cc.width - width - 4, anchorRect.x + anchorRect.w * 0.5 - width * 0.5))
+                    y: Math.max(4, Math.min(cc.height - height - 4, anchorRect.y + anchorRect.h + 4 > cc.height - height ? anchorRect.y - height - 4 : anchorRect.y + anchorRect.h + 4))
+
+                    onSizePicked: function (w, h) {
+                        var tid = cc.sizeMenuTileId;
+                        cc.sizeMenuTileId = "";
+                        host.ccSetSize(tid, w, h);
+                    }
+                    onRemovePicked: {
+                        var tid = cc.sizeMenuTileId;
+                        cc.sizeMenuTileId = "";
+                        host.ccRemove(tid);
+                    }
                 }
             }
         }
@@ -542,6 +853,86 @@ Item {
     Component { id: pSound; SoundContent { host: cc.host; panel: cc.panel; pp: cc.barPal; gx: ccg } }
 
     Component {
+        id: cPlugin
+        Item {
+            id: plugRoot
+            property string pluginTileId: ""
+            readonly property var tileData: cc.pluginDataFor(pluginTileId)
+            readonly property string pid: tileData && tileData.pluginId ? String(tileData.pluginId) : CCLayout.pluginIdOf(pluginTileId)
+            readonly property string pKind: tileData && tileData.kind ? String(tileData.kind) : "toggle"
+            readonly property string pIcon: tileData && tileData.icon && String(tileData.icon) !== "" ? String(tileData.icon) : "bolt"
+            readonly property string pTitle: tileData && tileData.title ? String(tileData.title) : pid
+            readonly property string pSub: tileData && tileData.subtitle ? String(tileData.subtitle) : ""
+            readonly property bool pActive: !!(tileData && tileData.active)
+            readonly property real pValue: (tileData && typeof tileData.value === "number") ? tileData.value : 0
+            readonly property bool onLightSurface: plugSliderLoader.item
+                ? plugSliderLoader.item.onLightSurface
+                : (plugToggleLoader.item ? plugToggleLoader.item.onLightSurface : !barPal.dark)
+
+            anchors.fill: parent
+
+            Loader {
+                id: plugSliderLoader
+                anchors.fill: parent
+                active: plugRoot.pKind === "slider"
+                sourceComponent: CCSliderTile {
+                    t: barPal
+                    gx: ccg
+                    demiFont: cc.demiFont
+                    editing: panel.ccEdit
+                    openable: false
+                    title: plugRoot.pTitle
+                    value: plugRoot.pValue
+                    leftKind: plugRoot.pIcon
+                    rightKind: plugRoot.pIcon
+                    onMoved: function (v) {
+                        var h = Plugins.controlTileHost;
+                        if (h && typeof h.setValue === "function" && plugRoot.pid !== "") {
+                            h.setValue(plugRoot.pid, v);
+                            cc.pluginTileTick += 1;
+                        }
+                    }
+                }
+            }
+
+            Loader {
+                id: plugToggleLoader
+                anchors.fill: parent
+                active: plugRoot.pKind !== "slider"
+                sourceComponent: CCTile {
+                    id: plugToggle
+                    anchors.fill: parent
+                    t: barPal
+                    gx: ccg
+                    clickable: true
+                    on: plugRoot.pActive
+                    onClicked: {
+                        var h = Plugins.controlTileHost;
+                        if (h && typeof h.toggle === "function" && plugRoot.pid !== "") {
+                            h.toggle(plugRoot.pid);
+                            cc.pluginTileTick += 1;
+                        }
+                    }
+                    CCToggleBody {
+                        t: barPal
+                        gx: ccg
+                        fg: plugToggle.fg
+                        fg2: plugToggle.fg2
+                        demiFont: cc.demiFont
+                        medFont: cc.medFont
+                        editing: panel.ccEdit
+                        kind: plugRoot.pIcon
+                        on: plugToggle.on
+                        compactOnTint: "#121216"
+                        title: plugRoot.pTitle
+                        subtitle: plugRoot.pSub
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
         id: cWifi
         CCTile {
             id: wifiTile
@@ -576,19 +967,20 @@ Item {
         }
     }
 
-    component QuickToggleTile: CCTile {
-        id: qt
-        required property string iconKind
-        anchors.fill: parent
-        clickable: true
-        t: barPal
-        gx: ccg
-        CCBtn { plain: true; t: barPal; gx: ccg; anchors.centerIn: parent; kind: qt.iconKind; on: qt.on; onTint: "#121216" }
-    }
-
     Component {
         id: cAirplane
-        QuickToggleTile { iconKind: "airplane"; on: host.airplane; onClicked: host.toggleAirplane() }
+        CCTile {
+            id: airplaneTile
+            anchors.fill: parent; clickable: true; t: barPal; gx: ccg; on: host.airplane; fillWhole: true
+            onClicked: host.toggleAirplane()
+            CCToggleBody {
+                t: barPal; gx: ccg; fg: airplaneTile.fg; fg2: airplaneTile.fg2
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
+                kind: "airplane"; on: host.airplane; wideOnTint: "#FF9F0A"; compactOnTint: "#121216"
+                title: I18n.tr("Airplane Mode")
+                subtitle: host.airplane ? I18n.tr("On") : I18n.tr("Off")
+            }
+        }
     }
 
     Component {
@@ -599,7 +991,7 @@ Item {
             onClicked: host.toggleDnd()
             CCToggleBody {
                 t: barPal; gx: ccg; fg: focusTile.fg; fg2: focusTile.fg2
-                demiFont: cc.demiFont; medFont: cc.medFont
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
                 kind: "moon"; on: host.dnd; wideOnTint: "#5E5CE6"; compactOnTint: "#121216"
                 title: I18n.tr("Do Not Disturb")
                 subtitle: host.dnd ? I18n.tr("On") : I18n.tr("Off")
@@ -609,17 +1001,50 @@ Item {
 
     Component {
         id: cNight
-        QuickToggleTile { iconKind: "nightshift"; on: host.nightOn; onClicked: host.toggleNight() }
+        CCTile {
+            id: nightTile
+            anchors.fill: parent; clickable: true; t: barPal; gx: ccg; on: host.nightOn; fillWhole: true
+            onClicked: host.toggleNight()
+            CCToggleBody {
+                t: barPal; gx: ccg; fg: nightTile.fg; fg2: nightTile.fg2
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
+                kind: "nightshift"; on: host.nightOn; wideOnTint: "#FF9F0A"; compactOnTint: "#121216"
+                title: I18n.tr("Night Shift")
+                subtitle: host.nightOn ? I18n.tr("On") : I18n.tr("Off")
+            }
+        }
     }
 
     Component {
         id: cAwake
-        QuickToggleTile { iconKind: "coffee"; on: host.keepAwake; onClicked: host.toggleKeepAwake() }
+        CCTile {
+            id: awakeTile
+            anchors.fill: parent; clickable: true; t: barPal; gx: ccg; on: host.keepAwake; fillWhole: true
+            onClicked: host.toggleKeepAwake()
+            CCToggleBody {
+                t: barPal; gx: ccg; fg: awakeTile.fg; fg2: awakeTile.fg2
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
+                kind: "coffee"; on: host.keepAwake; wideOnTint: "#FF9F0A"; compactOnTint: "#121216"
+                title: I18n.tr("Keep Awake")
+                subtitle: host.keepAwake ? I18n.tr("On") : I18n.tr("Off")
+            }
+        }
     }
 
     Component {
         id: cDark
-        QuickToggleTile { iconKind: "contrast"; on: host.darkMode; onClicked: host.setAppearance(host.darkMode ? "light" : "dark") }
+        CCTile {
+            id: darkTile
+            anchors.fill: parent; clickable: true; t: barPal; gx: ccg; on: host.darkMode; fillWhole: true
+            onClicked: host.setAppearance(host.darkMode ? "light" : "dark")
+            CCToggleBody {
+                t: barPal; gx: ccg; fg: darkTile.fg; fg2: darkTile.fg2
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
+                kind: "contrast"; on: host.darkMode; wideOnTint: "#121216"; compactOnTint: "#121216"
+                title: I18n.tr("Dark Mode")
+                subtitle: host.darkMode ? I18n.tr("On") : I18n.tr("Off")
+            }
+        }
     }
 
     Component {
@@ -681,7 +1106,7 @@ Item {
             onClicked: host.toggleRecording()
             CCToggleBody {
                 t: barPal; gx: ccg; fg: recordTile.fg; fg2: recordTile.fg2
-                demiFont: cc.demiFont; medFont: cc.medFont
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
                 kind: host.recording ? "stoprec" : "record"; on: host.recording
                 wideOnTint: "#FF453A"; compactOnTint: "#FF453A"
                 title: I18n.tr("Record Screen")
@@ -697,7 +1122,7 @@ Item {
             anchors.fill: parent; clickable: true; t: barPal; gx: ccg
             onClicked: { panel.pop = ""; host.shot(""); }
             CCToggleBody {
-                t: barPal; gx: ccg; fg: capTile.fg; demiFont: cc.demiFont
+                t: barPal; gx: ccg; fg: capTile.fg; demiFont: cc.demiFont; editing: panel.ccEdit
                 kind: "monitor"; title: I18n.tr("Capture Screen")
             }
         }
@@ -710,7 +1135,7 @@ Item {
             anchors.fill: parent; clickable: true; t: barPal; gx: ccg
             onClicked: { panel.pop = ""; host.shot("sel"); }
             CCToggleBody {
-                t: barPal; gx: ccg; fg: capSelTile.fg; demiFont: cc.demiFont
+                t: barPal; gx: ccg; fg: capSelTile.fg; demiFont: cc.demiFont; editing: panel.ccEdit
                 kind: "photo"; title: I18n.tr("Capture Selection")
             }
         }
@@ -724,7 +1149,7 @@ Item {
             onClicked: host.setGamingMode(!host.gaming)
             CCToggleBody {
                 t: barPal; gx: ccg; fg: gamingTile.fg; fg2: gamingTile.fg2
-                demiFont: cc.demiFont; medFont: cc.medFont
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
                 kind: "gamepad"; on: host.gaming; wideOnTint: "#30D158"; compactOnTint: "#121216"
                 wrapTitle: false
                 title: I18n.tr("Game Mode")

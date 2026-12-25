@@ -18,24 +18,27 @@ CCTile {
 
     default property alias controls: transportRow.data
 
+    readonly property bool isStrip: width > 180 && height <= 100
+    readonly property bool isLarge: width > 180 && height > 100
+
     anchors.fill: parent
     clickable: false
-    radius: 32
+    radius: isStrip ? 26 : 28
 
     Rectangle {
         id: artBox
-        x: 16
-        y: 16
-        width: 44
-        height: 44
-        radius: 12
+        x: np.isStrip ? 12 : (np.isLarge ? 16 : 14)
+        y: np.isStrip ? Math.round((parent.height - height) / 2) : (np.isLarge ? 16 : 14)
+        width: np.isStrip ? 40 : (np.isLarge ? 62 : 44)
+        height: width
+        radius: np.isLarge ? 12 : 10
         color: np.t.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.07)
 
         Item {
             id: artMask
             anchors.fill: parent
             visible: false
-            layer.enabled: true
+            layer.enabled: npArt.status === Image.Ready
             layer.smooth: true
             Rectangle {
                 anchors.fill: parent
@@ -56,7 +59,12 @@ CCTile {
             smooth: true
             layer.enabled: npArt.status === Image.Ready
             layer.smooth: true
-            layer.effect: MultiEffect {
+            layer.effect: npArt.status === Image.Ready ? artMaskFx : null
+        }
+
+        Component {
+            id: artMaskFx
+            MultiEffect {
                 maskEnabled: true
                 maskSource: artMask
                 maskThresholdMin: 0.5
@@ -75,9 +83,11 @@ CCTile {
     }
 
     Column {
-        x: 16
-        y: 70
-        width: parent.width - 32
+        x: np.isStrip ? 62 : (np.isLarge ? 90 : 14)
+        y: np.isStrip ? Math.round((parent.height - height) / 2) : (np.isLarge ? 26 : 70)
+        width: np.isStrip
+            ? Math.max(0, parent.width - 62 - transportRow.width - 14)
+            : (np.isLarge ? Math.max(0, parent.width - 106) : Math.max(0, parent.width - 28))
         spacing: 2
 
         Text {
@@ -85,7 +95,7 @@ CCTile {
             text: np.title
             color: np.fg
             font.family: np.demiFont
-            font.pixelSize: 12
+            font.pixelSize: np.isLarge ? 14 : 12
             font.weight: Font.DemiBold
             elide: Text.ElideRight
         }
@@ -97,16 +107,16 @@ CCTile {
             color: np.fg2
             font.family: np.medFont
             font.weight: Font.Medium
-            font.pixelSize: 11
+            font.pixelSize: np.isLarge ? 12 : 11
             elide: Text.ElideRight
         }
     }
 
     Row {
         id: transportRow
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: parent.height - 41
-        spacing: 8
+        x: np.isStrip ? Math.max(0, parent.width - width - 10) : Math.round((parent.width - width) / 2)
+        y: np.isStrip ? Math.round((parent.height - height) / 2) : (np.isLarge ? parent.height - 44 : parent.height - 41)
+        spacing: np.isStrip ? 2 : (np.isLarge ? 24 : 8)
         opacity: np.hasPlayer ? 1 : 0.36
     }
 }
