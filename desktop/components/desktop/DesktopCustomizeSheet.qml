@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import UI
 import Lerp.Core
@@ -9,12 +10,18 @@ DesktopSheetBase {
 
     z: 60
     property color accent: "#0A84FF"
-    property var paths: []
+    property list<string> paths: []
     property bool emojiMode: false
     property bool showExtraColors: false
     property string hoverColorLabel: ""
 
     signal placementNeeded(var targetPaths)
+
+    readonly property list<var> appItems: app ? app.items : []
+    readonly property list<var> swatches: app ? app.folderSwatches : []
+    readonly property list<var> extraSwatches: app ? app.extraFolderSwatches : []
+    readonly property list<var> symSections: app ? app.symbolSections : []
+    readonly property list<var> emSections: app ? app.emojiSections : []
 
     readonly property string firstPath: paths.length > 0 ? paths[0] : ""
     readonly property string tint: firstPath !== "" ? (app.folderColors[firstPath] || "") : ""
@@ -24,8 +31,10 @@ DesktopSheetBase {
     readonly property string folderLabel: {
         if (paths.length > 1) return paths.length + " " + I18n.tr("Folders");
         if (paths.length === 1) {
-            for (var i = 0; i < app.items.length; i++) if (app.items[i].path === paths[0]) return app.items[i].name;
-            return paths[0].split("/").pop();
+            var p0 = paths[0];
+            var list = appItems;
+            for (var i = 0; i < list.length; i++) if (list[i].path === p0) return String(list[i].name);
+            return p0.split("/").pop();
         }
         return "";
     }
@@ -36,24 +45,24 @@ DesktopSheetBase {
     width: Math.round(316 * k)
     height: Math.round(456 * k)
 
-    function begin(p) {
+    function begin(p: list<string>): void {
         if (!p || p.length === 0) return;
         paths = p;
         hoverColorLabel = "";
         showExtraColors = false;
-        var g = app.folderGlyphs[p[0]] || "";
+        var g = String(app.folderGlyphs[p[0]] || "");
         emojiMode = g.indexOf("emoji:") === 0;
         placementNeeded(p);
         open = true;
     }
-    function pickColor(name) {
+    function pickColor(name: string): void {
         app.setFolderColor(paths, (name === "none" || tint === name) ? "none" : name);
     }
-    function pickBadge(prefix, value) {
+    function pickBadge(prefix: string, value: string): void {
         var val = prefix + value;
         app.setFolderGlyph(paths, curGlyph === val ? "" : val);
     }
-    function clearAll() {
+    function clearAll(): void {
         app.setFolderColor(paths, "none");
         app.setFolderGlyph(paths, "");
     }
@@ -118,7 +127,7 @@ DesktopSheetBase {
             }
         }
         Repeater {
-            model: glyphSheet.app.folderSwatches
+            model: glyphSheet.swatches
             delegate: DesktopColorDot {
                 required property var modelData
                 swatchColor: modelData.color
@@ -160,7 +169,7 @@ DesktopSheetBase {
         y: Math.round(159 * glyphSheet.k)
         spacing: Math.round(8 * glyphSheet.k)
         Repeater {
-            model: glyphSheet.app.extraFolderSwatches
+            model: glyphSheet.extraSwatches
             delegate: DesktopColorDot {
                 required property var modelData
                 swatchColor: modelData.color
@@ -208,7 +217,7 @@ DesktopSheetBase {
             spacing: Math.round(10 * glyphSheet.k)
 
             Repeater {
-                model: glyphSheet.emojiMode ? glyphSheet.app.emojiSections : glyphSheet.app.symbolSections
+                model: glyphSheet.emojiMode ? glyphSheet.emSections : glyphSheet.symSections
                 delegate: Column {
                     id: secCol
                     required property var modelData

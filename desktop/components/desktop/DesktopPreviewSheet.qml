@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import Lerp.Core
 import "../.."
@@ -7,6 +8,11 @@ DesktopSheet {
     required property var app
     z: 60
     property var item: null
+    readonly property bool itemIsDir: Boolean(item && item.isDir)
+    readonly property string itemPath: item ? String(item.path) : ""
+    readonly property string itemKind: item ? String(item.kind) : ""
+    readonly property var curInfo: app ? app.info : ({})
+    readonly property string curDir: app ? String(app.dir) : ""
     title: item ? app.itemDisplayName(item) : I18n.tr("Quick Look")
     centerTitle: true
     showHeaderDivider: true
@@ -27,14 +33,14 @@ DesktopSheet {
         app.openItem(target);
     }
 
-    function begin(it) {
+    function begin(it: var): void {
         item = it;
         pending = true;
         pvWait.restart();
         app.loadInfo(it);
     }
 
-    function openNow() {
+    function openNow(): void {
         if (!pending) return;
         pending = false; pvWait.stop();
         lockedRows = pvRows.length;
@@ -45,23 +51,29 @@ DesktopSheet {
     Timer { id: pvWait; interval: 400; onTriggered: previewSheet.openNow() }
     Connections {
         target: previewSheet.app
-        function onInfoChanged() {
-            if (previewSheet.pending && previewSheet.app.info && previewSheet.app.info.ready)
+        function onInfoChanged(): void {
+            var f = previewSheet.curInfo;
+            if (previewSheet.pending && f && f.ready)
                 previewSheet.openNow();
         }
     }
 
-    readonly property var pvRows: {
-        var it = item, f = app.info, r = [];
+    readonly property list<var> pvRows: {
+        var it = item, f = curInfo, r = [];
         if (!it) return r;
         r.push([I18n.tr("Kind"), app.kindOf(it, f)]);
-        r.push([I18n.tr("Size"), it.isDir ? (f.ready ? app.dirCountText(f) : "\u2014") : app.humanSize(f.size)]);
+        r.push([I18n.tr("Size"), itemIsDir ? (f.ready ? app.dirCountText(f) : "\u2014") : app.humanSize(f.size)]);
         r.push([I18n.tr("Created"), app.fmtDate(f.birth)]);
         r.push([I18n.tr("Modified"), app.fmtDate(f.mod)]);
-        if (it.kind === "Image" && probe.status === Image.Ready) r.push([I18n.tr("Dimensions"), probe.implicitWidth + " \u00D7 " + probe.implicitHeight]);
-        r.push([I18n.tr("Where"), app.dir]);
-        if (f.link) r.push([I18n.tr("Links to"), f.link]);
-        if (f.perms) r.push([I18n.tr("Permissions"), f.perms + (f.owner ? "  \u2022  " + f.owner : "")]);
+        if (itemKind === "Image" && probe.status === Image.Ready) r.push([I18n.tr("Dimensions"), probe.implicitWidth + " \u00D7 " + probe.implicitHeight]);
+        r.push([I18n.tr("Where"), curDir]);
+        var link = f.link;
+        if (link) r.push([I18n.tr("Links to"), link]);
+        var perms = f.perms;
+        if (perms) {
+            var owner = f.owner;
+            r.push([I18n.tr("Permissions"), perms + (owner ? "  \u2022  " + owner : "")]);
+        }
         return r;
     }
 
@@ -70,8 +82,8 @@ DesktopSheet {
         visible: false
         asynchronous: true
         cache: false
-        source: (previewSheet.open || previewSheet.pending) && previewSheet.item && previewSheet.item.kind === "Image"
-            ? Paths.fileUrl(previewSheet.item.path) : ""
+        source: (previewSheet.open || previewSheet.pending) && previewSheet.itemKind === "Image"
+            ? Paths.fileUrl(previewSheet.itemPath) : ""
     }
 
     Item {
@@ -84,15 +96,15 @@ DesktopSheet {
                 id: pvIcon
                 anchors.fill: parent
                 smooth: true; mipmap: true
-                fillMode: previewSheet.item && previewSheet.item.kind === "Image" ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                fillMode: previewSheet.itemKind === "Image" ? Image.PreserveAspectCrop : Image.PreserveAspectFit
                 sourceSize: Qt.size(256, 256)
                 source: previewSheet.item ? previewSheet.app.iconSourceFor(previewSheet.item) : ""
             }
             DesktopFolderBadge {
                 anchors.fill: parent
-                emoji: previewSheet.item && previewSheet.item.isDir ? previewSheet.app.folderBadgeEmoji(previewSheet.item.path) : ""
-                symbol: previewSheet.item && previewSheet.item.isDir ? previewSheet.app.folderBadgeKind(previewSheet.item.path) : ""
-                badgeColor: previewSheet.item ? previewSheet.app.folderBadgeColor(previewSheet.item.path) : Qt.rgba(0, 0, 0, 0.34)
+                emoji: previewSheet.itemIsDir ? previewSheet.app.folderBadgeEmoji(previewSheet.itemPath) : ""
+                symbol: previewSheet.itemIsDir ? previewSheet.app.folderBadgeKind(previewSheet.itemPath) : ""
+                badgeColor: previewSheet.itemPath !== "" ? previewSheet.app.folderBadgeColor(previewSheet.itemPath) : Qt.rgba(0, 0, 0, 0.34)
                 emojiPx: Math.max(18, Math.round(34 * previewSheet.k))
                 symbolSize: Math.round(32 * previewSheet.k)
             }
@@ -112,10 +124,10 @@ DesktopSheet {
             Text {
                 width: parent.width
                 text: {
-                    var it = previewSheet.item, f = previewSheet.app.info;
+                    var it = previewSheet.item, f = previewSheet.curInfo;
                     if (!it) return "";
                     var kind = previewSheet.app.kindOf(it, f);
-                    var sz = it.isDir ? (f.ready ? previewSheet.app.dirCountText(f) : "") : previewSheet.app.humanSize(f.size);
+                    var sz = previewSheet.itemIsDir ? (f.ready ? previewSheet.app.dirCountText(f) : "") : previewSheet.app.humanSize(f.size);
                     return sz ? (kind + " \u2014 " + sz) : kind;
                 }
                 color: previewSheet.fg2
@@ -123,7 +135,7 @@ DesktopSheet {
                 elide: Text.ElideRight
             }
             Row {
-                readonly property var sw: previewSheet.item && previewSheet.item.isDir ? previewSheet.app.folderSwatchByName(previewSheet.app.folderColors[previewSheet.item.path]) : null
+                readonly property var sw: previewSheet.itemIsDir ? previewSheet.app.folderSwatchByName(previewSheet.app.folderColors[previewSheet.itemPath]) : null
                 visible: sw !== null
                 spacing: Math.round(6 * previewSheet.k)
                 Rectangle {

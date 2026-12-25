@@ -1,40 +1,96 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import UI
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import Lerp.Core
-import "../.."
 
 Scope {
     id: screenScope
 
     required property var app
-    required property var screenInfo
+    required property ShellScreen screenInfo
+
+    readonly property bool darkMode: app ? Boolean(app.darkMode) : true
+    readonly property string fam: app ? String(app.fam) : "Open Runde"
+    readonly property color accent: app ? app.accent : "#0A84FF"
+    readonly property real labelK: (app && app.dock) ? Number(app.dock.labelK) : 1
+    readonly property bool picking: app ? Boolean(app.picking) : false
+    readonly property int selectionCount: app ? Number(app.selectionCount) : 0
+    readonly property list<var> desktopItems: app ? app.items : []
 
     property bool ctxActive: false
-    property var ctxPending: null
-    readonly property bool ctxOpen: ctxLoader.item ? ctxLoader.item.open : false
+    property bool ctxHasPending: false
+    property var ctxPendingItem: null
+    property real ctxPendingX: 0
+    property real ctxPendingY: 0
+    property bool ctxOpen: false
+    readonly property var ctxObj: ctxLoader.item
 
-    function showCtx(targetItem, x, y) {
-        ctxPending = { item: targetItem, x: x, y: y };
+    function extractPaths(list: list<var>): list<string> {
+        var out = [];
+        if (!list) return out;
+        for (var i = 0; i < list.length; i++) out.push(String(list[i].path));
+        return out;
+    }
+
+    function showCtx(targetItem: var, x: real, y: real): void {
+        ctxPendingItem = targetItem;
+        ctxPendingX = x;
+        ctxPendingY = y;
+        ctxHasPending = true;
         ctxActive = true;
-        if (ctxLoader.item && ctxPending) {
-            var p = ctxPending;
-            ctxPending = null;
-            ctxLoader.item.show(p.item, p.x, p.y);
+        if (ctxObj && ctxHasPending) {
+            var it = ctxPendingItem;
+            var px = ctxPendingX;
+            var py = ctxPendingY;
+            ctxHasPending = false;
+            ctxPendingItem = null;
+            ctxObj.show(it, px, py);
+            ctxOpen = Boolean(ctxObj.open);
         }
     }
 
-    function closeCtx() {
-        ctxPending = null;
-        if (ctxLoader.item) ctxLoader.item.item = undefined;
-        if (!ctxLoader.item || !ctxLoader.item.visible) ctxActive = false;
+    function closeCtx(): void {
+        ctxHasPending = false;
+        ctxPendingItem = null;
+        if (ctxObj) ctxObj.item = undefined;
+        if (!ctxObj || !ctxObj.visible) ctxActive = false;
+    }
+
+    function maybeUnloadCtx(): void {
+        if (!ctxObj || (!ctxObj.visible && !ctxOpen && !ctxHasPending))
+            ctxActive = false;
+    }
+
+    function handleCtxAction(actionKey: string, item: var, sel: list<var>): void {
+        switch (actionKey) {
+        case "open":
+            if (item && sel) {
+                for (var i = 0; i < sel.length; i++) app.openItem(sel[i]);
+            }
+            break;
+        case "info":      if (item) w.openPreview(item); break;
+        case "ql":        if (item) { if (item.kind === "Image") w.openPic(item); else w.openPreview(item); } break;
+        case "rename":    if (item) w.openRename(item); break;
+        case "compress":  if (item) app.compressItems(sel); break;
+        case "duplicate": if (item) app.duplicateItems(sel); break;
+        case "alias":     if (item) app.makeAliases(sel); break;
+        case "link":      w.openLink(); break;
+        case "settings":  Surfaces.openSettings("dock"); break;
+        case "glyph":     w.openGlyph(app.dirPaths(sel)); break;
+        case "copy":      if (item) app.copyItems(sel); break;
+        case "share":     if (item) app.shareItems(sel); break;
+        case "trash":     if (item) app.trashMany(extractPaths(sel)); break;
+        case "newfolder": app.newFolder(); break;
+        case "wallpaper": Surfaces.openSettings("wallpaper"); break;
+        }
     }
 
     PanelWindow {
         id: w
-        readonly property var modelData: screenScope.screenInfo
+        readonly property ShellScreen modelData: screenScope.screenInfo
         screen: screenScope.screenInfo
         readonly property var metrics: screenScope.app.screenSettings(modelData.name)
         readonly property int iconSize: metrics.iconSize
@@ -46,132 +102,231 @@ Scope {
             return Quickshell.screens.length > 0 && modelData.name === Quickshell.screens[0].name;
         }
         property var layoutMap: {
-            var _items = screenScope.app.items.length, _places = screenScope.app.places;
+            var _items = screenScope.desktopItems.length, _places = screenScope.app.places;
             return screenScope.app.computeLayout(modelData.name, width, height);
         }
+        property int hyprMonitorRev: 0
+        readonly property HyprlandMonitor hyprMonitor: {
+            void hyprMonitorRev;
+            return Hyprland.monitorFor(screenScope.screenInfo);
+        }
+        readonly property HyprlandWorkspace activeWs: hyprMonitor ? hyprMonitor.activeWorkspace : null
+        readonly property bool workspaceFullscreen: activeWs !== null && activeWs.hasFullscreen === true
+        readonly property bool occluded: GamingService.gaming || workspaceFullscreen
+        readonly property bool dragging: dragActive || marqueeActive
+        readonly property bool interactiveOpen: sheetOpen
+            || renameActive || previewActive || picActive || glyphActive || linkActive
+            || screenScope.ctxOpen || screenScope.ctxHasPending
+            || dragging
+
+        visible: !occluded || interactiveOpen
         anchors { top: true; bottom: true; left: true; right: true }
+
+        Connections {
+            target: Hyprland.monitors
+            function onValuesChanged(): void { w.hyprMonitorRev += 1; }
+        }
         exclusionMode: ExclusionMode.Ignore
         color: "transparent"
         WlrLayershell.namespace: "lerp-desktop"
         WlrLayershell.layer: WlrLayer.Bottom
-        WlrLayershell.keyboardFocus: (w.sheetOpen && !screenScope.app.picking) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: (w.sheetOpen && !screenScope.picking) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+
+        readonly property var renameObj: renameLoader.item
+        readonly property var previewObj: previewLoader.item
+        readonly property var picObj: picLoader.item
+        readonly property var glyphObj: glyphLoader.item
+        readonly property var linkObj: linkLoader.item
+
+        readonly property real picMaxW: Math.round(w.width * 0.54) - 2 * Math.round(14 * screenScope.labelK)
+        readonly property real picMaxH: Math.round(w.height * 0.58) - Math.round(44 * screenScope.labelK) - Math.round(26 * screenScope.labelK) - Math.round(14 * screenScope.labelK) - Math.round(4 * screenScope.labelK)
 
         property bool renameActive: false
         property var renamePending: null
-        readonly property bool renameOpen: renameLoader.item ? renameLoader.item.sheet.open : false
-        readonly property var renameItem: renameLoader.item ? renameLoader.item.sheet.item : null
+        property bool renameOpen: false
+        property var renameItem: null
 
         property bool previewActive: false
         property var previewPending: null
-        readonly property bool previewOpen: previewLoader.item ? previewLoader.item.sheet.open : false
+        property bool previewOpen: false
 
         property bool picActive: false
         property var picPending: null
-        readonly property bool picOpen: picLoader.item ? picLoader.item.sheet.open : false
+        property bool picWaiting: false
+        property bool picOpen: false
 
         property bool glyphActive: false
         property var glyphPending: null
-        readonly property bool glyphOpen: glyphLoader.item ? glyphLoader.item.sheet.open : false
+        property bool glyphOpen: false
 
         property bool linkActive: false
         property bool linkPending: false
-        readonly property bool linkOpen: linkLoader.item ? linkLoader.item.sheet.open : false
+        property bool linkOpen: false
 
         readonly property bool sheetOpen: renameOpen || previewOpen || picOpen || linkOpen || glyphOpen
-        readonly property bool sheetNeedsLayerFocus: (previewOpen || picOpen || glyphOpen) && !renameOpen && !linkOpen && !screenScope.app.picking
+        readonly property bool sheetNeedsLayerFocus: (previewOpen || picOpen || glyphOpen) && !renameOpen && !linkOpen && !screenScope.picking
         onSheetNeedsLayerFocusChanged: if (sheetNeedsLayerFocus) iconLayer.forceActiveFocus()
 
-        function openRename(it) {
+        function openRename(it: var): void {
             if (!it || !layoutMap[it.name]) return;
             renamePending = it;
             renameActive = true;
-            if (renameLoader.item && renamePending) {
+            if (renameObj && renamePending) {
                 var target = renamePending;
                 renamePending = null;
-                renameLoader.item.sheet.begin(target);
+                renameObj.begin(target);
+                renameOpen = Boolean(renameObj.open);
+                renameItem = renameObj.item;
             }
         }
-        function commitRename() {
+        function commitRename(): void {
             renamePending = null;
-            if (renameLoader.item) renameLoader.item.sheet.commit();
+            if (renameObj) renameObj.commit();
             else renameActive = false;
         }
-        function cancelRename() {
+        function cancelRename(): void {
             renamePending = null;
-            if (renameLoader.item) renameLoader.item.sheet.cancel();
+            if (renameObj) renameObj.cancel();
             renameActive = false;
         }
+        function maybeUnloadRename(): void {
+            if (!renameLoader.item || (!renameOpen && !renamePending))
+                renameActive = false;
+        }
 
-        function openPreview(it) {
+        function openPreview(it: var): void {
             if (!it) return;
             previewPending = it;
             previewActive = true;
-            if (previewLoader.item && previewPending) {
+            if (previewObj && previewPending) {
                 var target = previewPending;
                 previewPending = null;
-                previewLoader.item.sheet.begin(target);
+                previewObj.begin(target);
+                previewOpen = Boolean(previewObj.open);
             }
         }
+        function maybeUnloadPreview(): void {
+            if (!previewObj || (!previewObj.visible && !previewOpen && !previewObj.pending && !previewPending))
+                previewActive = false;
+        }
 
-        function openPic(it) {
+        function openPic(it: var): void {
             if (!it) return;
             picPending = it;
             picActive = true;
-            if (picLoader.item && picPending) {
+            if (picObj && picPending) {
                 var target = picPending;
                 picPending = null;
-                picLoader.item.sheet.begin(target);
+                beginPic(target);
             }
         }
+        function beginPic(it: var): void {
+            var sh = picObj;
+            if (!sh || !it) return;
+            sh.item = it;
+            var url = Paths.fileUrl(String(it.path));
+            picWaiting = true;
+            picPendTimer.restart();
+            picFreeTimer.stop();
+            var curSrc = String(sh.source);
+            if (curSrc === url && sh.loaded) { openPicNow(); return; }
+            if (curSrc === url && sh.status === Image.Error) { fallbackPic(); return; }
+            sh.source = url;
+        }
+        function openPicNow(): void {
+            var sh = picObj;
+            picWaiting = false;
+            picPendTimer.stop();
+            if (!sh) return;
+            placeSheet(sh);
+            sh.open = true;
+            picOpen = true;
+        }
+        function fallbackPic(): void {
+            var sh = picObj;
+            var it = sh ? sh.item : null;
+            picWaiting = false;
+            picPendTimer.stop();
+            if (it) openPreview(it);
+            if (!sh || (!picOpen && !sh.visible && !picPending))
+                Qt.callLater(maybeUnloadPic);
+        }
+        function maybeUnloadPic(): void {
+            if (!picObj || (!picObj.visible && !picOpen && !picWaiting && !picPending))
+                picActive = false;
+        }
 
-        function openGlyph(paths) {
+        function openGlyph(paths: list<string>): void {
             if (!paths || paths.length === 0) return;
             glyphPending = paths;
             glyphActive = true;
-            if (glyphLoader.item && glyphPending) {
+            if (glyphObj && glyphPending) {
                 var target = glyphPending;
                 glyphPending = null;
-                glyphLoader.item.sheet.begin(target);
+                glyphObj.begin(target);
+                glyphOpen = Boolean(glyphObj.open);
             }
         }
+        function maybeUnloadGlyph(): void {
+            if (!glyphObj || (!glyphObj.visible && !glyphOpen && !glyphPending))
+                glyphActive = false;
+        }
 
-        function openLink() {
+        function openLink(): void {
             linkPending = true;
             linkActive = true;
-            if (linkLoader.item && linkPending) {
+            if (linkObj && linkPending) {
                 linkPending = false;
-                linkLoader.item.sheet.begin();
+                linkObj.begin();
+                linkOpen = Boolean(linkObj.open);
             }
         }
-        function closeLink() {
+        function closeLink(): void {
             linkPending = false;
-            if (linkLoader.item) linkLoader.item.sheet.open = false;
-            if (!linkLoader.item || !linkLoader.item.sheet.visible) linkActive = false;
+            if (linkObj) linkObj.open = false;
+            if (!linkObj || !linkObj.visible) linkActive = false;
+        }
+        function maybeUnloadLink(): void {
+            if (!linkObj || (!linkObj.visible && !linkOpen && !linkPending))
+                linkActive = false;
         }
 
-        function closeSheets() {
+        function closeSheets(): void {
             cancelRename();
             previewPending = null;
-            if (previewLoader.item) {
-                previewLoader.item.sheet.pending = false;
-                previewLoader.item.sheet.open = false;
+            if (previewObj) {
+                previewObj.pending = false;
+                previewObj.open = false;
             }
-            if (!previewLoader.item || !previewLoader.item.sheet.visible) previewActive = false;
+            if (!previewObj || !previewObj.visible) previewActive = false;
             picPending = null;
-            if (picLoader.item) {
-                picLoader.item.sheet.pending = false;
-                picLoader.item.sheet.open = false;
-            }
-            if (!picLoader.item || !picLoader.item.sheet.visible) picActive = false;
+            picWaiting = false;
+            picPendTimer.stop();
+            if (picObj) picObj.open = false;
+            if (!picObj || !picObj.visible) picActive = false;
             closeLink();
             glyphPending = null;
-            if (glyphLoader.item) glyphLoader.item.sheet.open = false;
-            if (!glyphLoader.item || !glyphLoader.item.sheet.visible) glyphActive = false;
+            if (glyphObj) glyphObj.open = false;
+            if (!glyphObj || !glyphObj.visible) glyphActive = false;
+        }
+
+        Timer {
+            id: picPendTimer
+            interval: 3000
+            onTriggered: w.fallbackPic()
+        }
+        Timer {
+            id: picFreeTimer
+            interval: 600
+            onTriggered: {
+                if (w.picObj && !w.picOpen && !w.picWaiting)
+                    w.picObj.source = "";
+            }
         }
 
         Connections {
             target: Hyprland
-            function onRawEvent(ev) {
+            function onRawEvent(ev: HyprlandEvent): void {
                 if (!ev) return;
                 var n = ev.name;
                 var wsSwitch = (n === "workspace" || n === "workspacev2" || n === "activespecial");
@@ -179,29 +334,31 @@ Scope {
                 if (!wsSwitch && !winFocus) return;
                 if (screenScope.ctxOpen) screenScope.closeCtx();
                 if (w.renameOpen) w.cancelRename();
-                if (w.linkOpen && !screenScope.app.picking) w.closeLink();
+                if (w.linkOpen && !screenScope.picking) w.closeLink();
                 if (wsSwitch && w.sheetOpen) w.closeSheets();
             }
         }
 
-        function placeSheet(sh) {
+        function placeSheet(sh: var): void {
             var top = screenScope.app.barBottom() + 8;
             var bottom = screenScope.app.freeBottom(modelData.name, width, height, (width - sh.width) / 2, (width + sh.width) / 2) - 8;
             var p = screenScope.app.placeNear(sh.width, sh.height, (width - sh.width) / 2, top + Math.max(0, (bottom - top - sh.height) / 2) - 16, modelData.name, width, height);
             sh.x = p.x; sh.y = p.y;
         }
 
-        function placeCustomize(sh, paths) {
+        function placeCustomize(sh: var, paths: list<string>): void {
             var name = "";
+            var list = screenScope.desktopItems;
             if (paths && paths.length > 0) {
-                for (var i = 0; i < screenScope.app.items.length; i++) {
-                    if (screenScope.app.items[i].path === paths[0]) { name = screenScope.app.items[i].name; break; }
+                var targetPath = paths[0];
+                for (var i = 0; i < list.length; i++) {
+                    if (list[i].path === targetPath) { name = String(list[i].name); break; }
                 }
             }
             var anchor = name !== "" ? layoutMap[name] : null;
             if (!anchor) { placeSheet(sh); return; }
             var W = width, H = height, n = modelData.name;
-            var gap = Math.round(12 * (screenScope.app.dock ? screenScope.app.dock.labelK : 1));
+            var gap = Math.round(12 * screenScope.labelK);
             var leftOpt = screenScope.app.placeNear(sh.width, sh.height, anchor.x - sh.width - gap, anchor.y - 4, n, W, H);
             var rightOpt = screenScope.app.placeNear(sh.width, sh.height, anchor.x + w.cellW + gap, anchor.y - 4, n, W, H);
             var chosen = (anchor.x - sh.width - gap >= 8 && leftOpt.score <= rightOpt.score) ? leftOpt : rightOpt;
@@ -218,21 +375,25 @@ Scope {
         property real mqX1: 0
         property real mqY1: 0
 
-        function iconAt(x, y) {
-            for (var i = 0; i < screenScope.app.items.length; i++) {
-                var p = layoutMap[screenScope.app.items[i].name];
-                if (p && x >= p.x + 4 && x <= p.x + w.cellW - 4 && y >= p.y + 2 && y <= p.y + w.cellH - 2) return screenScope.app.items[i];
+        function iconAt(x: real, y: real): var {
+            var list = screenScope.desktopItems;
+            for (var i = 0; i < list.length; i++) {
+                var it = list[i];
+                var p = layoutMap[it.name];
+                if (p && x >= p.x + 4 && x <= p.x + w.cellW - 4 && y >= p.y + 2 && y <= p.y + w.cellH - 2) return it;
             }
             return null;
         }
 
-        function itemsInRect(x0, y0, x1, y1) {
+        function itemsInRect(x0: real, y0: real, x1: real, y1: real): list<var> {
             var l = Math.min(x0, x1), r = Math.max(x0, x1), t = Math.min(y0, y1), b = Math.max(y0, y1), out = [];
-            for (var i = 0; i < screenScope.app.items.length; i++) {
-                var p = layoutMap[screenScope.app.items[i].name];
+            var list = screenScope.desktopItems;
+            for (var i = 0; i < list.length; i++) {
+                var it = list[i];
+                var p = layoutMap[it.name];
                 if (!p) continue;
                 var bx = p.x + (w.cellW - (w.iconSize + 16)) / 2, bw = w.iconSize + 16;
-                if (bx < r && bx + bw > l && p.y < b && p.y + w.cellH - 8 > t) out.push(screenScope.app.items[i]);
+                if (bx < r && bx + bw > l && p.y < b && p.y + w.cellH - 8 > t) out.push(it);
             }
             return out;
         }
@@ -241,9 +402,9 @@ Scope {
         property bool gridKeys: false
         property int iconFocus: -1
 
-        function focusIcon(i) {
-            if (i < 0 || i >= screenScope.app.items.length) return;
-            var d = iconRepeater.itemAt(i);
+        function focusIcon(i: int): void {
+            if (i < 0 || i >= screenScope.desktopItems.length) return;
+            var d = iconRepeater.itemAt(i) as DesktopIcon;
             if (!d || !d.item) return;
             iconFocus = i;
             screenScope.app.selectOnly(d.item.path);
@@ -251,7 +412,7 @@ Scope {
         }
 
         // Drop delegate focus so Return cannot reactivate after Escape.
-        function clearIconFocus() {
+        function clearIconFocus(): void {
             if (iconFocus >= 0) {
                 var d = iconRepeater.itemAt(iconFocus);
                 if (d) d.focus = false;
@@ -260,16 +421,17 @@ Scope {
             gridKeys = false;
         }
 
-        function stepIcon(dx, dy) {
-            var n = screenScope.app.items.length;
+        function stepIcon(dx: int, dy: int): void {
+            var list = screenScope.desktopItems;
+            var n = list.length;
             if (n === 0) return;
             if (iconFocus < 0 || iconFocus >= n) { focusIcon(0); return; }
-            var p = layoutMap[screenScope.app.items[iconFocus].name];
+            var p = layoutMap[list[iconFocus].name];
             if (!p) { focusIcon(0); return; }
             var best = -1, bestScore = Infinity;
             for (var i = 0; i < n; i++) {
                 if (i === iconFocus) continue;
-                var q = layoutMap[screenScope.app.items[i].name];
+                var q = layoutMap[list[i].name];
                 if (!q) continue;
                 var along = dx !== 0 ? q.x - p.x : q.y - p.y;
                 if (dx > 0 ? along <= 1 : dx < 0 ? along >= -1 : false) continue;
@@ -281,25 +443,38 @@ Scope {
             if (best >= 0) focusIcon(best);
         }
 
-        function itemIndex(path) {
-            for (var i = 0; i < screenScope.app.items.length; i++)
-                if (screenScope.app.items[i].path === path) return i;
+        function itemIndex(path: string): int {
+            var list = screenScope.desktopItems;
+            for (var i = 0; i < list.length; i++)
+                if (list[i].path === path) return i;
             return -1;
         }
 
-        function finishDrag(px, py) {
-            var moved = screenScope.app.selectedItems().filter(function (it) { return !!layoutMap[it.name]; });
+        function finishDrag(px: real, py: real): void {
+            var sel = screenScope.app.selectedItems();
+            var moved = [];
+            for (var m = 0; m < sel.length; m++) {
+                if (layoutMap[sel[m].name]) moved.push(sel[m]);
+            }
             var dx = dragDX, dy = dragDY;
             dragActive = false; dragDX = 0; dragDY = 0; dropPath = "";
             if (moved.length === 0) return;
             var target = iconAt(px, py);
             if (target && screenScope.app.isSelected(target.path)) target = null;
-            if (target && target.isDir) { screenScope.app.moveMany(moved.map(function (it) { return it.path; }), target.path); return; }
+            if (target && target.isDir) { screenScope.app.moveMany(screenScope.extractPaths(moved), target.path); return; }
             if (target && moved.length === 1) { screenScope.app.combine(moved[0].path, target.path); return; }
 
-            var layout = screenScope.app.cloneObj(layoutMap);
+            var movedSet = {};
             var start = {};
-            for (var i = 0; i < moved.length; i++) { start[moved[i].name] = layout[moved[i].name]; delete layout[moved[i].name]; }
+            for (var i = 0; i < moved.length; i++) {
+                var nm = moved[i].name;
+                movedSet[nm] = true;
+                start[nm] = layoutMap[nm];
+            }
+            var layout = {};
+            for (var k in layoutMap) {
+                if (!movedSet[k]) layout[k] = layoutMap[k];
+            }
             var result = {}, any = false;
             for (var j = 0; j < moved.length; j++) {
                 var n = moved[j].name, o = start[n];
@@ -313,8 +488,9 @@ Scope {
         Item {
             id: iconLayer
             anchors.fill: parent
-            opacity: screenScope.app.revealFor(w.modelData.name)
+            opacity: w.interactiveOpen ? 1 : (w.visible ? screenScope.app.revealFor(w.modelData.name) : 0)
             Behavior on opacity {
+                enabled: w.visible
                 NumberAnimation { duration: Settings.bar.reduceMotion === true ? 0 : 120; easing.type: Easing.OutCubic }
             }
             focus: w.gridKeys || w.sheetNeedsLayerFocus
@@ -352,7 +528,7 @@ Scope {
                     e.accepted = true;
                 }
                 else if ((e.key === Qt.Key_Delete || (ctrl && e.key === Qt.Key_Backspace)) && sel.length > 0) {
-                    screenScope.app.trashMany(sel.map(function (s) { return s.path; }));
+                    screenScope.app.trashMany(screenScope.extractPaths(sel));
                     w.clearIconFocus();
                     e.accepted = true;
                 }
@@ -387,12 +563,12 @@ Scope {
                 }
             }
             Keys.onTabPressed: (e) => {
-                var n = screenScope.app.items.length;
+                var n = screenScope.desktopItems.length;
                 w.focusIcon(n === 0 ? -1 : (w.iconFocus >= 0 ? (w.iconFocus + 1) % n : 0));
                 e.accepted = true;
             }
             Keys.onBacktabPressed: (e) => {
-                var n = screenScope.app.items.length;
+                var n = screenScope.desktopItems.length;
                 w.focusIcon(n === 0 ? -1 : (w.iconFocus >= 0 ? (w.iconFocus - 1 + n) % n : n - 1));
                 e.accepted = true;
             }
@@ -405,6 +581,7 @@ Scope {
                 property real py: 0
                 property bool addMode: false
                 property var pressedItem: null
+                property string pressedPath: ""
                 property string collapseTo: ""
                 property var baseSel: ({})
                 property bool moved: false
@@ -412,23 +589,25 @@ Scope {
                 onPressed: mouse => {
                     px = mouse.x; py = mouse.y; moved = false; collapseTo = "";
                     addMode = (mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)) !== 0;
-                    pressedItem = w.iconAt(mouse.x, mouse.y);
+                    var hit = w.iconAt(mouse.x, mouse.y);
+                    pressedItem = hit;
+                    pressedPath = hit ? String(hit.path) : "";
                     if (mouse.button === Qt.LeftButton) {
                         w.gridKeys = true;
                         iconLayer.forceActiveFocus();
-                        w.iconFocus = pressedItem ? w.itemIndex(pressedItem.path) : -1;
+                        w.iconFocus = pressedPath !== "" ? w.itemIndex(pressedPath) : -1;
                     }
                     if (mouse.button === Qt.RightButton) {
-                        if (pressedItem) { if (!screenScope.app.isSelected(pressedItem.path)) screenScope.app.selectOnly(pressedItem.path); }
+                        if (pressedPath !== "") { if (!screenScope.app.isSelected(pressedPath)) screenScope.app.selectOnly(pressedPath); }
                         else screenScope.app.clearSelection();
                         screenScope.showCtx(pressedItem, mouse.x, mouse.y);
                         return;
                     }
                     screenScope.closeCtx();
-                    if (pressedItem) {
-                        if (addMode) screenScope.app.toggleSelect(pressedItem.path);
-                        else if (!screenScope.app.isSelected(pressedItem.path)) screenScope.app.selectOnly(pressedItem.path);
-                        else if (screenScope.app.selectionCount > 1) collapseTo = pressedItem.path;
+                    if (pressedPath !== "") {
+                        if (addMode) screenScope.app.toggleSelect(pressedPath);
+                        else if (!screenScope.app.isSelected(pressedPath)) screenScope.app.selectOnly(pressedPath);
+                        else if (screenScope.selectionCount > 1) collapseTo = pressedPath;
                     } else {
                         baseSel = addMode ? screenScope.app.selection : ({});
                         if (!addMode) screenScope.app.clearSelection();
@@ -438,13 +617,14 @@ Scope {
                     if (!pressed || !(mouse.buttons & Qt.LeftButton)) return;
                     if (!moved && Math.abs(mouse.x - px) + Math.abs(mouse.y - py) < 6) return;
                     moved = true;
-                    if (pressedItem) {
-                        if (!screenScope.app.isSelected(pressedItem.path)) return;
+                    if (pressedPath !== "") {
+                        if (!screenScope.app.isSelected(pressedPath)) return;
                         w.dragActive = true;
                         w.dragDX = mouse.x - px;
                         w.dragDY = mouse.y - py;
                         var t = w.iconAt(mouse.x, mouse.y);
-                        w.dropPath = (t && !screenScope.app.isSelected(t.path) && (t.isDir || screenScope.app.selectionCount === 1)) ? t.path : "";
+                        var tPath = t ? String(t.path) : "";
+                        w.dropPath = (tPath !== "" && !screenScope.app.isSelected(tPath) && (t.isDir || screenScope.selectionCount === 1)) ? tPath : "";
                     } else {
                         w.marqueeActive = true;
                         w.mqX0 = px; w.mqY0 = py; w.mqX1 = mouse.x; w.mqY1 = mouse.y;
@@ -458,8 +638,9 @@ Scope {
                     else if (!moved && collapseTo !== "") screenScope.app.selectOnly(collapseTo);
                     w.marqueeActive = false;
                     pressedItem = null;
+                    pressedPath = "";
                 }
-                onCanceled: { w.dragActive = false; w.dragDX = 0; w.dragDY = 0; w.dropPath = ""; w.marqueeActive = false; pressedItem = null; }
+                onCanceled: { w.dragActive = false; w.dragDX = 0; w.dragDY = 0; w.dropPath = ""; w.marqueeActive = false; pressedItem = null; pressedPath = ""; }
                 onDoubleClicked: mouse => {
                     if (mouse.button !== Qt.LeftButton || addMode) return;
                     var it = w.iconAt(mouse.x, mouse.y);
@@ -469,7 +650,7 @@ Scope {
 
             Repeater {
                 id: iconRepeater
-                model: screenScope.app.items
+                model: screenScope.desktopItems
                 delegate: DesktopIcon {
                     required property var modelData
                     readonly property var place: w.layoutMap[modelData.name] || null
@@ -480,8 +661,8 @@ Scope {
                     width: w.cellW; height: w.cellH
                     z: moving ? 10 : 1
                     item: modelData
-                    fam: screenScope.app.fam
-                    accent: screenScope.app.accent
+                    fam: screenScope.fam
+                    accent: screenScope.accent
                     iconSize: w.iconSize
                     selected: screenScope.app.isSelected(modelData.path)
                     renaming: w.renameOpen && w.renameItem !== null && w.renameItem.path === modelData.path
@@ -529,7 +710,7 @@ Scope {
                 anchors.fill: parent
                 z: 55
                 visible: w.sheetOpen
-                enabled: w.sheetOpen && !screenScope.app.picking
+                enabled: w.sheetOpen && !screenScope.picking
                 acceptedButtons: Qt.AllButtons
                 onPressed: {
                     if (w.renameOpen) w.commitRename();
@@ -539,199 +720,254 @@ Scope {
 
             Loader {
                 id: renameLoader
-                anchors.fill: parent
                 z: 60
                 active: w.renameActive
-                sourceComponent: Item {
-                    readonly property alias sheet: inlineRename
-                    DesktopInlineRename {
-                        id: inlineRename
-                        app: screenScope.app
-                        surface: w
-                        onCommitRequested: (path, newName) => screenScope.app.renameItem(path, newName)
-                        Component.onCompleted: {
-                            if (w.renamePending) {
-                                var target = w.renamePending;
-                                w.renamePending = null;
-                                begin(target);
-                            }
-                        }
-                        onOpenChanged: {
-                            if (!open && !w.renamePending)
-                                Qt.callLater(function () {
-                                    if (!renameLoader.item || (!renameLoader.item.sheet.open && !w.renamePending))
-                                        w.renameActive = false;
-                                });
-                        }
+                onActiveChanged: {
+                    if (active)
+                        setSource(Qt.resolvedUrl("DesktopInlineRename.qml"), {
+                            app: screenScope.app,
+                            surface: w
+                        });
+                    else {
+                        w.renameOpen = false;
+                        w.renameItem = null;
+                        setSource("");
                     }
+                }
+                onLoaded: {
+                    if (w.renamePending && w.renameObj) {
+                        var target = w.renamePending;
+                        w.renamePending = null;
+                        w.renameObj.begin(target);
+                        w.renameOpen = Boolean(w.renameObj.open);
+                        w.renameItem = w.renameObj.item;
+                    }
+                }
+            }
+            Connections {
+                target: renameLoader.item
+                ignoreUnknownSignals: true
+                function onCommitRequested(path: string, newName: string): void {
+                    screenScope.app.renameItem(path, newName);
+                }
+                function onOpenChanged(): void {
+                    var sh = w.renameObj;
+                    var isOpen = Boolean(sh && sh.open);
+                    w.renameOpen = isOpen;
+                    if (sh && !isOpen && !w.renamePending)
+                        Qt.callLater(w.maybeUnloadRename);
+                }
+                function onItemChanged(): void {
+                    var sh = w.renameObj;
+                    w.renameItem = sh ? sh.item : null;
                 }
             }
 
             Loader {
                 id: previewLoader
-                anchors.fill: parent
                 z: 60
                 active: w.previewActive
-                sourceComponent: Item {
-                    readonly property alias sheet: previewSheet
-                    DesktopPreviewSheet {
-                        id: previewSheet
-                        app: screenScope.app
-                        dark: screenScope.app.darkMode
-                        fam: screenScope.app.fam
-                        k: screenScope.app.dock ? screenScope.app.dock.labelK : 1
-                        onPlacementNeeded: w.placeSheet(previewSheet)
-                        Component.onCompleted: {
-                            if (w.previewPending) {
-                                var target = w.previewPending;
-                                w.previewPending = null;
-                                begin(target);
-                            }
-                        }
-                        onVisibleChanged: {
-                            if (!visible && !open && !pending && !w.previewPending)
-                                Qt.callLater(function () {
-                                    if (!previewLoader.item || (!previewLoader.item.sheet.visible && !previewLoader.item.sheet.open && !previewLoader.item.sheet.pending && !w.previewPending))
-                                        w.previewActive = false;
-                                });
-                        }
+                onActiveChanged: {
+                    if (active)
+                        setSource(Qt.resolvedUrl("DesktopPreviewSheet.qml"), {
+                            app: screenScope.app,
+                            dark: screenScope.darkMode,
+                            fam: screenScope.fam,
+                            k: screenScope.labelK
+                        });
+                    else {
+                        w.previewOpen = false;
+                        setSource("");
                     }
+                }
+                onLoaded: {
+                    if (w.previewPending && w.previewObj) {
+                        var target = w.previewPending;
+                        w.previewPending = null;
+                        w.previewObj.begin(target);
+                        w.previewOpen = Boolean(w.previewObj.open);
+                    }
+                }
+            }
+            Binding { target: previewLoader.item; property: "dark"; value: screenScope.darkMode; when: previewLoader.item !== null }
+            Binding { target: previewLoader.item; property: "fam"; value: screenScope.fam; when: previewLoader.item !== null }
+            Binding { target: previewLoader.item; property: "k"; value: screenScope.labelK; when: previewLoader.item !== null }
+            Connections {
+                target: previewLoader.item
+                ignoreUnknownSignals: true
+                function onPlacementNeeded(): void {
+                    if (w.previewObj) w.placeSheet(w.previewObj);
+                }
+                function onOpenChanged(): void {
+                    var sh = w.previewObj;
+                    w.previewOpen = Boolean(sh && sh.open);
+                }
+                function onVisibleChanged(): void {
+                    var sh = w.previewObj;
+                    if (sh && !sh.visible && !w.previewOpen && !sh.pending && !w.previewPending)
+                        Qt.callLater(w.maybeUnloadPreview);
                 }
             }
 
             Loader {
                 id: picLoader
-                anchors.fill: parent
                 z: 60
                 active: w.picActive
-                sourceComponent: Item {
-                    readonly property alias sheet: picSheet
-                    PictureSheet {
-                        id: picSheet
-                        z: 60
-                        dark: screenScope.app.darkMode
-                        fam: screenScope.app.fam
-                        k: screenScope.app.dock ? screenScope.app.dock.labelK : 1
-                        maxW: Math.round(w.width * 0.54) - 2 * pad
-                        maxH: Math.round(w.height * 0.58) - headH - footH - pad - Math.round(4 * k)
-                        property bool pending: false
-                        onCloseRequested: open = false
-                        onOpenRequested: {
-                            if (!item) return;
-                            var target = item;
-                            open = false;
-                            screenScope.app.openItem(target);
-                        }
-                        function begin(it) {
-                            item = it;
-                            var url = Paths.fileUrl(it.path);
-                            pending = true;
-                            pendTimer.restart();
-                            freeTimer.stop();
-                            if (source === url && loaded) { openNow(); return; }
-                            if (source === url && status === Image.Error) { fallback(); return; }
-                            source = url;
-                        }
-                        function openNow() {
-                            pending = false; pendTimer.stop();
-                            w.placeSheet(picSheet);
-                            open = true;
-                        }
-                        function fallback() {
-                            var it = item;
-                            pending = false; pendTimer.stop();
-                            if (it) w.openPreview(it);
-                            if (!open && !visible && !w.picPending)
-                                Qt.callLater(function () {
-                                    if (!picLoader.item || (!picLoader.item.sheet.visible && !picLoader.item.sheet.open && !picLoader.item.sheet.pending && !w.picPending))
-                                        w.picActive = false;
-                                });
-                        }
-                        onPictureReady: if (pending) openNow()
-                        onPictureFailed: if (pending) fallback()
-                        Timer { id: pendTimer; interval: 3000; onTriggered: picSheet.fallback() }
-                        Timer { id: freeTimer; interval: 600; onTriggered: if (!picSheet.open && !picSheet.pending) picSheet.source = "" }
-                        onOpenChanged: { if (open) freeTimer.stop(); else freeTimer.restart(); }
-                        Component.onCompleted: {
-                            if (w.picPending) {
-                                var target = w.picPending;
-                                w.picPending = null;
-                                begin(target);
-                            }
-                        }
-                        onVisibleChanged: {
-                            if (!visible && !open && !pending && !w.picPending)
-                                Qt.callLater(function () {
-                                    if (!picLoader.item || (!picLoader.item.sheet.visible && !picLoader.item.sheet.open && !picLoader.item.sheet.pending && !w.picPending))
-                                        w.picActive = false;
-                                });
-                        }
+                onActiveChanged: {
+                    if (active)
+                        setSource(Qt.resolvedUrl("../../PictureSheet.qml"), {
+                            dark: screenScope.darkMode,
+                            fam: screenScope.fam,
+                            k: screenScope.labelK,
+                            maxW: w.picMaxW,
+                            maxH: w.picMaxH
+                        });
+                    else {
+                        w.picOpen = false;
+                        w.picWaiting = false;
+                        picPendTimer.stop();
+                        picFreeTimer.stop();
+                        setSource("");
                     }
+                }
+                onLoaded: {
+                    if (w.picPending) {
+                        var target = w.picPending;
+                        w.picPending = null;
+                        w.beginPic(target);
+                    }
+                }
+            }
+            Binding { target: picLoader.item; property: "dark"; value: screenScope.darkMode; when: picLoader.item !== null }
+            Binding { target: picLoader.item; property: "fam"; value: screenScope.fam; when: picLoader.item !== null }
+            Binding { target: picLoader.item; property: "k"; value: screenScope.labelK; when: picLoader.item !== null }
+            Binding { target: picLoader.item; property: "maxW"; value: w.picMaxW; when: picLoader.item !== null }
+            Binding { target: picLoader.item; property: "maxH"; value: w.picMaxH; when: picLoader.item !== null }
+            Connections {
+                target: picLoader.item
+                ignoreUnknownSignals: true
+                function onCloseRequested(): void {
+                    if (w.picObj) w.picObj.open = false;
+                }
+                function onOpenRequested(): void {
+                    var sh = w.picObj;
+                    var target = sh ? sh.item : null;
+                    if (!target) return;
+                    sh.open = false;
+                    screenScope.app.openItem(target);
+                }
+                function onPictureReady(): void {
+                    if (w.picWaiting) w.openPicNow();
+                }
+                function onPictureFailed(): void {
+                    if (w.picWaiting) w.fallbackPic();
+                }
+                function onOpenChanged(): void {
+                    var sh = w.picObj;
+                    var isOpen = Boolean(sh && sh.open);
+                    w.picOpen = isOpen;
+                    if (isOpen) picFreeTimer.stop();
+                    else picFreeTimer.restart();
+                }
+                function onVisibleChanged(): void {
+                    var sh = w.picObj;
+                    if (sh && !sh.visible && !w.picOpen && !w.picWaiting && !w.picPending)
+                        Qt.callLater(w.maybeUnloadPic);
                 }
             }
 
             Loader {
                 id: glyphLoader
-                anchors.fill: parent
                 z: 60
                 active: w.glyphActive
-                sourceComponent: Item {
-                    readonly property alias sheet: glyphSheet
-                    DesktopCustomizeSheet {
-                        id: glyphSheet
-                        app: screenScope.app
-                        dark: screenScope.app.darkMode
-                        fam: screenScope.app.fam
-                        accent: screenScope.app.accent
-                        k: screenScope.app.dock ? screenScope.app.dock.labelK : 1
-                        onPlacementNeeded: paths => w.placeCustomize(glyphSheet, paths)
-                        Component.onCompleted: {
-                            if (w.glyphPending) {
-                                var target = w.glyphPending;
-                                w.glyphPending = null;
-                                begin(target);
-                            }
-                        }
-                        onVisibleChanged: {
-                            if (!visible && !open && !w.glyphPending)
-                                Qt.callLater(function () {
-                                    if (!glyphLoader.item || (!glyphLoader.item.sheet.visible && !glyphLoader.item.sheet.open && !w.glyphPending))
-                                        w.glyphActive = false;
-                                });
-                        }
+                onActiveChanged: {
+                    if (active)
+                        setSource(Qt.resolvedUrl("DesktopCustomizeSheet.qml"), {
+                            app: screenScope.app,
+                            dark: screenScope.darkMode,
+                            fam: screenScope.fam,
+                            accent: screenScope.accent,
+                            k: screenScope.labelK
+                        });
+                    else {
+                        w.glyphOpen = false;
+                        setSource("");
                     }
+                }
+                onLoaded: {
+                    if (w.glyphPending && w.glyphObj) {
+                        var target = w.glyphPending;
+                        w.glyphPending = null;
+                        w.glyphObj.begin(target);
+                        w.glyphOpen = Boolean(w.glyphObj.open);
+                    }
+                }
+            }
+            Binding { target: glyphLoader.item; property: "dark"; value: screenScope.darkMode; when: glyphLoader.item !== null }
+            Binding { target: glyphLoader.item; property: "fam"; value: screenScope.fam; when: glyphLoader.item !== null }
+            Binding { target: glyphLoader.item; property: "accent"; value: screenScope.accent; when: glyphLoader.item !== null }
+            Binding { target: glyphLoader.item; property: "k"; value: screenScope.labelK; when: glyphLoader.item !== null }
+            Connections {
+                target: glyphLoader.item
+                ignoreUnknownSignals: true
+                function onPlacementNeeded(targetPaths: list<string>): void {
+                    if (w.glyphObj) w.placeCustomize(w.glyphObj, targetPaths);
+                }
+                function onOpenChanged(): void {
+                    var sh = w.glyphObj;
+                    w.glyphOpen = Boolean(sh && sh.open);
+                }
+                function onVisibleChanged(): void {
+                    var sh = w.glyphObj;
+                    if (sh && !sh.visible && !w.glyphOpen && !w.glyphPending)
+                        Qt.callLater(w.maybeUnloadGlyph);
                 }
             }
 
             Loader {
                 id: linkLoader
-                anchors.fill: parent
                 z: 60
                 active: w.linkActive
-                sourceComponent: Item {
-                    readonly property alias sheet: linkSheet
-                    DesktopLinkSheet {
-                        id: linkSheet
-                        app: screenScope.app
-                        dark: screenScope.app.darkMode
-                        fam: screenScope.app.fam
-                        accent: screenScope.app.accent
-                        k: screenScope.app.dock ? screenScope.app.dock.labelK : 1
-                        onPlacementNeeded: w.placeSheet(linkSheet)
-                        Component.onCompleted: {
-                            if (w.linkPending) {
-                                w.linkPending = false;
-                                begin();
-                            }
-                        }
-                        onVisibleChanged: {
-                            if (!visible && !open && !w.linkPending)
-                                Qt.callLater(function () {
-                                    if (!linkLoader.item || (!linkLoader.item.sheet.visible && !linkLoader.item.sheet.open && !w.linkPending))
-                                        w.linkActive = false;
-                                });
-                        }
+                onActiveChanged: {
+                    if (active)
+                        setSource(Qt.resolvedUrl("DesktopLinkSheet.qml"), {
+                            app: screenScope.app,
+                            dark: screenScope.darkMode,
+                            fam: screenScope.fam,
+                            accent: screenScope.accent,
+                            k: screenScope.labelK
+                        });
+                    else {
+                        w.linkOpen = false;
+                        setSource("");
                     }
+                }
+                onLoaded: {
+                    if (w.linkPending && w.linkObj) {
+                        w.linkPending = false;
+                        w.linkObj.begin();
+                        w.linkOpen = Boolean(w.linkObj.open);
+                    }
+                }
+            }
+            Binding { target: linkLoader.item; property: "dark"; value: screenScope.darkMode; when: linkLoader.item !== null }
+            Binding { target: linkLoader.item; property: "fam"; value: screenScope.fam; when: linkLoader.item !== null }
+            Binding { target: linkLoader.item; property: "accent"; value: screenScope.accent; when: linkLoader.item !== null }
+            Binding { target: linkLoader.item; property: "k"; value: screenScope.labelK; when: linkLoader.item !== null }
+            Connections {
+                target: linkLoader.item
+                ignoreUnknownSignals: true
+                function onPlacementNeeded(): void {
+                    if (w.linkObj) w.placeSheet(w.linkObj);
+                }
+                function onOpenChanged(): void {
+                    var sh = w.linkObj;
+                    w.linkOpen = Boolean(sh && sh.open);
+                }
+                function onVisibleChanged(): void {
+                    var sh = w.linkObj;
+                    if (sh && !sh.visible && !w.linkOpen && !w.linkPending)
+                        Qt.callLater(w.maybeUnloadLink);
                 }
             }
         }
@@ -740,45 +976,43 @@ Scope {
     LazyLoader {
         id: ctxLoader
         active: screenScope.ctxActive
-
-        DesktopContextOverlay {
-            id: ctxWin
-            app: screenScope.app
-            surface: w
+        source: Qt.resolvedUrl("DesktopContextOverlay.qml").toString()
+        initialProperties: ({
+            app: screenScope.app,
+            surface: w,
             screenInfo: screenScope.screenInfo
-            Component.onCompleted: {
-                if (screenScope.ctxPending) {
-                    var p = screenScope.ctxPending;
-                    screenScope.ctxPending = null;
-                    show(p.item, p.x, p.y);
-                }
+        })
+        onItemChanged: {
+            var c = screenScope.ctxObj;
+            if (!c) {
+                screenScope.ctxOpen = false;
+                return;
             }
-            onVisibleChanged: {
-                if (!visible && !open && !screenScope.ctxPending)
-                    Qt.callLater(function () {
-                        if (!ctxLoader.item || (!ctxLoader.item.visible && !ctxLoader.item.open && !screenScope.ctxPending))
-                            screenScope.ctxActive = false;
-                    });
+            if (screenScope.ctxHasPending) {
+                var it = screenScope.ctxPendingItem;
+                var px = screenScope.ctxPendingX;
+                var py = screenScope.ctxPendingY;
+                screenScope.ctxHasPending = false;
+                screenScope.ctxPendingItem = null;
+                c.show(it, px, py);
             }
-            onActionRequested: (actionKey, item, sel) => {
-                switch (actionKey) {
-                case "open":      if (item) for (var i = 0; i < sel.length; i++) screenScope.app.openItem(sel[i]); break;
-                case "info":      if (item) w.openPreview(item); break;
-                case "ql":        if (item) { if (item.kind === "Image") w.openPic(item); else w.openPreview(item); } break;
-                case "rename":    if (item) w.openRename(item); break;
-                case "compress":  if (item) screenScope.app.compressItems(sel); break;
-                case "duplicate": if (item) screenScope.app.duplicateItems(sel); break;
-                case "alias":     if (item) screenScope.app.makeAliases(sel); break;
-                case "link":      w.openLink(); break;
-                case "settings":  Surfaces.openSettings("dock"); break;
-                case "glyph":     w.openGlyph(screenScope.app.dirPaths(sel)); break;
-                case "copy":      if (item) screenScope.app.copyItems(sel); break;
-                case "share":     if (item) screenScope.app.shareItems(sel); break;
-                case "trash":     if (item) screenScope.app.trashMany(sel.map(function (s) { return s.path; })); break;
-                case "newfolder": screenScope.app.newFolder(); break;
-                case "wallpaper": Surfaces.openSettings("wallpaper"); break;
-                }
-            }
+            screenScope.ctxOpen = Boolean(c.open);
+        }
+    }
+    Connections {
+        target: ctxLoader.item
+        ignoreUnknownSignals: true
+        function onOpenChanged(): void {
+            var c = screenScope.ctxObj;
+            screenScope.ctxOpen = Boolean(c && c.open);
+        }
+        function onVisibleChanged(): void {
+            var c = screenScope.ctxObj;
+            if (c && !c.visible && !screenScope.ctxOpen && !screenScope.ctxHasPending)
+                Qt.callLater(screenScope.maybeUnloadCtx);
+        }
+        function onActionRequested(actionKey: string, targetItem: var, sel: list<var>): void {
+            screenScope.handleCtxAction(actionKey, targetItem, sel);
         }
     }
 }

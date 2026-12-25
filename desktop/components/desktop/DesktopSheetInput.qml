@@ -14,7 +14,7 @@ Rectangle {
     signal escapePressed()
     signal edited()
 
-    function focusInput(selectAllText) {
+    function focusInput(selectAllText: bool): void {
         inp.forceActiveFocus();
         if (selectAllText) inp.selectAll();
     }

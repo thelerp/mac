@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Lerp.Files
 import Quickshell
@@ -17,23 +19,29 @@ Scope {
     readonly property string home: Quickshell.env("HOME")
     readonly property string dir: XdgDirs.desktopDir
 
-    function cloneObj(src) { return DesktopFormat.cloneObj(src); }
-    function itemDisplayName(it) { return DesktopFormat.itemDisplayName(it); }
-    function dirCountText(f) { return DesktopFormat.dirCountText(f, I18n.tr); }
-    function dirPaths(sel) { return DesktopFormat.dirPaths(sel); }
-    function humanSize(n) { return DesktopFormat.humanSize(n); }
-    function fmtDate(sec) { return DesktopFormat.fmtDate(sec); }
-    function kindOf(it, f) { return DesktopFormat.kindOf(it, f, I18n.tr); }
+    function cloneObj(src: var): var { return DesktopFormat.cloneObj(src); }
+    function itemDisplayName(it: var): string { return DesktopFormat.itemDisplayName(it); }
+    function dirCountText(f: var): string { return DesktopFormat.dirCountText(f, I18n.tr); }
+    function dirPaths(sel: var): var { return DesktopFormat.dirPaths(sel); }
+    function humanSize(n: real): string { return DesktopFormat.humanSize(n); }
+    function fmtDate(sec: real): string { return DesktopFormat.fmtDate(sec); }
+    function kindOf(it: var, f: var): string { return DesktopFormat.kindOf(it, f, I18n.tr); }
 
     DesktopFiles { id: filesModel; path: root.dir }
 
     readonly property bool enabled: dock ? dock.desktopIcons : true
     function screenSettings(name) { return DesktopLayout.screenMetrics(dock, name); }
-    readonly property var enabledScreens: Quickshell.screens.filter(function (s) {
-        return root.screenSettings(s.name).enabled;
-    })
+    readonly property list<ShellScreen> enabledScreens: {
+        var list = Quickshell.screens;
+        var out = [];
+        for (var i = 0; i < list.length; i++) {
+            var s = list[i];
+            if (root.screenSettings(s.name).enabled) out.push(s);
+        }
+        return out;
+    }
 
-    readonly property var items: filesModel.entries
+    readonly property list<var> items: filesModel.entries
     onItemsChanged: {
         fileOps.requestThumbs(items);
         selectionStore.pruneForItems(items);
@@ -42,12 +50,12 @@ Scope {
     DesktopSelection { id: selectionStore; items: root.items }
     property alias selection: selectionStore.selection
     readonly property alias selectionCount: selectionStore.selectionCount
-    function isSelected(path) { return selectionStore.isSelected(path); }
-    function selectOnly(path) { selectionStore.selectOnly(path); }
-    function selectAll() { selectionStore.selectAll(); }
-    function clearSelection() { selectionStore.clearSelection(); }
-    function toggleSelect(path) { selectionStore.toggleSelect(path); }
-    function selectedItems() { return selectionStore.selectedItems(); }
+    function isSelected(path: string): bool { return selectionStore.isSelected(path); }
+    function selectOnly(path: string): void { selectionStore.selectOnly(path); }
+    function selectAll(): void { selectionStore.selectAll(); }
+    function clearSelection(): void { selectionStore.clearSelection(); }
+    function toggleSelect(path: string): void { selectionStore.toggleSelect(path); }
+    function selectedItems(): var { return selectionStore.selectedItems(); }
 
     readonly property int cellW: Math.max(108, iconSize + 48)
     readonly property int cellH: iconSize + 52
@@ -55,18 +63,18 @@ Scope {
     readonly property int gridBottom: DesktopLayout.gridBottom
     readonly property int gridSide: DesktopLayout.gridSide
 
-    function layoutContext() {
+    function layoutContext(): var {
         return { dock: dock, bar: bar, screens: Quickshell.screens };
     }
-    function positionKey(screenName, name) { return DesktopLayout.positionKey(screenName, name); }
+    function positionKey(screenName: string, name: string): string { return DesktopLayout.positionKey(screenName, name); }
     function rectanglesOverlap(x, y, width, height, r, gap) {
         return DesktopLayout.rectanglesOverlap(x, y, width, height, r, gap);
     }
     function dockRect(screenName, screenW, screenH) {
         return DesktopLayout.dockRect(layoutContext(), screenName, screenW, screenH);
     }
-    function barBottom() { return DesktopLayout.barBottom(layoutContext()); }
-    function freeBottom(screenName, screenW, screenH, x0, x1) {
+    function barBottom(): real { return DesktopLayout.barBottom(layoutContext()); }
+    function freeBottom(screenName: string, screenW: real, screenH: real, x0: real, x1: real): real {
         return DesktopLayout.freeBottom(layoutContext(), screenName, screenW, screenH, x0, x1);
     }
     function blockers(screenName, screenW, screenH) {
@@ -102,24 +110,24 @@ Scope {
     readonly property alias cacheHome: folderTheme.cacheHome
     readonly property alias folderDir: folderTheme.folderDir
     property alias folderIconsReady: folderTheme.folderIconsReady
-    function folderSwatchByName(name) { return folderTheme.folderSwatchByName(name); }
-    function folderTagColor(path) { return folderTheme.folderTagColor(path); }
-    function folderBadgeKind(path) { return folderTheme.folderBadgeKind(path); }
-    function folderBadgeEmoji(path) { return folderTheme.folderBadgeEmoji(path); }
-    function folderBadgeColor(path) { return folderTheme.folderBadgeColor(path); }
-    function folderPackColor(c) { return folderTheme.folderPackColor(c); }
-    function folderSvg(c) { return folderTheme.folderSvg(c); }
-    function writeFolderSvgs() { folderTheme.writeFolderSvgs(); }
-    function setFolderGlyph(paths, name) { folderTheme.setFolderGlyph(paths, name); }
-    function glyphIcon(color, glyph) { return folderTheme.glyphIcon(color, glyph); }
-    function folderBaseIcon(color, px) { return folderTheme.folderBaseIcon(color, px); }
-    function setFolderColor(paths, name) { folderTheme.setFolderColor(paths, name); }
+    function folderSwatchByName(name: string): var { return folderTheme.folderSwatchByName(name); }
+    function folderTagColor(path: string): string { return folderTheme.folderTagColor(path); }
+    function folderBadgeKind(path: string): string { return folderTheme.folderBadgeKind(path); }
+    function folderBadgeEmoji(path: string): string { return folderTheme.folderBadgeEmoji(path); }
+    function folderBadgeColor(path: string): color { return folderTheme.folderBadgeColor(path); }
+    function folderPackColor(c: string): string { return folderTheme.folderPackColor(c); }
+    function folderSvg(c: var): string { return folderTheme.folderSvg(c); }
+    function writeFolderSvgs(): void { folderTheme.writeFolderSvgs(); }
+    function setFolderGlyph(paths: var, name: string): void { folderTheme.setFolderGlyph(paths, name); }
+    function glyphIcon(color: var, glyph: var): string { return folderTheme.glyphIcon(color, glyph); }
+    function folderBaseIcon(color: var, px: real): string { return folderTheme.folderBaseIcon(color, px); }
+    function setFolderColor(paths: var, name: string): void { folderTheme.setFolderColor(paths, name); }
 
     DesktopPlaceStore { id: placeStore; app: root }
     property alias places: placeStore.places
-    function savePlaces() { placeStore.savePlaces(); }
-    function setPlace(name, screenName, x, y) { placeStore.setPlace(name, screenName, x, y); }
-    function setPlaces(screenName, byName) { placeStore.setPlaces(screenName, byName); }
+    function savePlaces(): void { placeStore.savePlaces(); }
+    function setPlace(name: string, screenName: string, x: real, y: real): void { placeStore.setPlace(name, screenName, x, y); }
+    function setPlaces(screenName: string, byName: var): void { placeStore.setPlaces(screenName, byName); }
 
     signal linkFinished(int code)
     signal pathPicked(string path)
@@ -137,40 +145,42 @@ Scope {
     property alias info: fileOps.info
     property alias appIconNames: fileOps.appIconNames
     readonly property alias picking: fileOps.picking
-    function requestThumbs(list) { fileOps.requestThumbs(list); }
-    function loadInfo(it) { fileOps.loadInfo(it); }
-    function linkFolder(path) { fileOps.linkFolder(path); }
-    function pickFolder() { fileOps.pickFolder(); }
-    function iconSourceFor(m) { return fileOps.iconSourceFor(m); }
-    function appIcon(path) { return fileOps.appIcon(path); }
-    function scan() { filesModel.refresh(); }
-    function openItem(it) { fileOps.openItem(it); }
-    function newFolder() { fileOps.newFolder(); }
-    function combine(aPath, bPath) { fileOps.combine(aPath, bPath); }
-    function moveInto(srcPath, folderPath) { fileOps.moveInto(srcPath, folderPath); }
-    function moveMany(paths, folderPath) { fileOps.moveMany(paths, folderPath); }
-    function trash(path) { fileOps.trash(path); }
-    function trashMany(paths) { fileOps.trashMany(paths); }
-    function renameItem(path, newName) { fileOps.renameItem(path, newName); }
-    function compressItems(sel) { fileOps.compressItems(sel); }
-    function duplicateItems(sel) { fileOps.duplicateItems(sel); }
-    function makeAliases(sel) { fileOps.makeAliases(sel); }
-    function copyItems(sel) { fileOps.copyItems(sel); }
-    function shareItems(sel) { fileOps.shareItems(sel); }
+    function requestThumbs(list: var): void { fileOps.requestThumbs(list); }
+    function loadInfo(it: var): void { fileOps.loadInfo(it); }
+    function linkFolder(path: string): void { fileOps.linkFolder(path); }
+    function pickFolder(): void { fileOps.pickFolder(); }
+    function iconSourceFor(m: var): string { return fileOps.iconSourceFor(m); }
+    function appIcon(path: string): string { return fileOps.appIcon(path); }
+    function scan(): void { filesModel.refresh(); }
+    function openItem(it: var): void { fileOps.openItem(it); }
+    function newFolder(): void { fileOps.newFolder(); }
+    function combine(aPath: string, bPath: string): void { fileOps.combine(aPath, bPath); }
+    function moveInto(srcPath: string, folderPath: string): void { fileOps.moveInto(srcPath, folderPath); }
+    function moveMany(paths: var, folderPath: string): void { fileOps.moveMany(paths, folderPath); }
+    function trash(path: string): void { fileOps.trash(path); }
+    function trashMany(paths: var): void { fileOps.trashMany(paths); }
+    function renameItem(path: string, newName: string): void { fileOps.renameItem(path, newName); }
+    function compressItems(sel: var): void { fileOps.compressItems(sel); }
+    function duplicateItems(sel: var): void { fileOps.duplicateItems(sel); }
+    function makeAliases(sel: var): void { fileOps.makeAliases(sel); }
+    function copyItems(sel: var): void { fileOps.copyItems(sel); }
+    function shareItems(sel: var): void { fileOps.shareItems(sel); }
 
-    // Keep desktop layers mapped across workspace switches; fade per screen on fullscreen transitions only.
+    readonly property bool gaming: GamingService.gaming
     readonly property var fullscreenNow: root.bar ? root.bar.screenFullscreen : ({})
     readonly property var hiddenScreens: {
         var now = root.fullscreenNow || ({}), out = {};
         for (var name in now) if (now[name] === true) out[name] = true;
         return out;
     }
-    function revealFor(screenName) { return root.hiddenScreens[screenName] === true ? 0 : 1; }
+    function revealFor(screenName: string): real {
+        return (root.gaming || root.hiddenScreens[screenName] === true) ? 0 : 1;
+    }
 
     Variants {
         model: root.enabledScreens
         DesktopSurface {
-            required property var modelData
+            required property ShellScreen modelData
             app: root
             screenInfo: modelData
         }

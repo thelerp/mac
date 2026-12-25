@@ -33,20 +33,20 @@ Scope {
         }
     }
 
-    function savePlaces() {
+    function savePlaces(): void {
         placeFile.writingPlaces = true;
         placeFile.setText(JSON.stringify(places, null, 2));
         placeWriteGuard.restart();
     }
 
-    function setPlace(name, screenName, x, y) {
+    function setPlace(name: string, screenName: string, x: real, y: real): void {
         var m = DesktopFormat.cloneObj(places);
         m[app.positionKey(screenName, name)] = { x: x, y: y };
         places = m;
         savePlaces();
     }
 
-    function setPlaces(screenName, byName) {
+    function setPlaces(screenName: string, byName: var): void {
         var m = DesktopFormat.cloneObj(places);
         for (var n in byName) m[app.positionKey(screenName, n)] = byName[n];
         places = m;

@@ -17,15 +17,19 @@ DesktopSheet {
 
     onCloseRequested: open = false
 
-    function begin() {
+    function focusPathInput(): void {
+        pathIn.focusInput(false);
+    }
+
+    function begin(): void {
         error = "";
         pathIn.text = "";
         placementNeeded();
         open = true;
-        Qt.callLater(function () { pathIn.focusInput(false); });
+        Qt.callLater(focusPathInput);
     }
 
-    function commit() {
+    function commit(): void {
         var t = pathIn.text.trim();
         if (t === "") { error = I18n.tr("Type or choose a folder."); return; }
         error = "";
@@ -34,12 +38,12 @@ DesktopSheet {
 
     Connections {
         target: linkSheet.app
-        function onLinkFinished(code) {
+        function onLinkFinished(code: int): void {
             if (!linkSheet.open) return;
             if (code === 0) linkSheet.open = false;
             else linkSheet.error = I18n.tr("That folder doesn't exist.");
         }
-        function onPathPicked(p) { if (linkSheet.open) { pathIn.text = p; linkSheet.error = ""; } }
+        function onPathPicked(p: string): void { if (linkSheet.open) { pathIn.text = p; linkSheet.error = ""; } }
     }
 
     Text {

@@ -7,15 +7,15 @@ PanelWindow {
     id: ctxWin
 
     required property var app
-    required property var surface
-    required property var screenInfo
+    required property PanelWindow surface
+    required property ShellScreen screenInfo
 
     readonly property alias open: dctx.open
     property alias item: dctx.item
 
     signal actionRequested(string actionKey, var targetItem, var selection)
 
-    function show(targetItem, x, y) { dctx.show(targetItem, x, y); }
+    function show(targetItem: var, x: real, y: real): void { dctx.show(targetItem, x, y); }
 
     screen: screenInfo
     anchors { left: true; right: true; top: true; bottom: true }
@@ -35,7 +35,7 @@ PanelWindow {
 
         Connections {
             target: dctx
-            function onOpenChanged() {
+            function onOpenChanged(): void {
                 if (dctx.open) ctxRoot.forceActiveFocus();
             }
         }

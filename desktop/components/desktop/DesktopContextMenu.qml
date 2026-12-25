@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import UI
 import Lerp.Core
@@ -9,6 +10,10 @@ Item {
     required property real surfaceWidth
     required property real surfaceHeight
     required property string screenName
+
+    readonly property color appAccent: app ? app.accent : "#0A84FF"
+    readonly property string appFam: app ? String(app.fam) : "Open Runde"
+    readonly property list<var> swatches: app ? app.folderSwatches : []
 
     property bool dark: true
     property var item: undefined
@@ -51,12 +56,12 @@ Item {
     readonly property string activeDirColor: {
         var sel = dctx.app.selectedItems();
         for (var i = 0; i < sel.length; i++) {
-            if (sel[i].isDir) return dctx.app.folderColors[sel[i].path] || "";
+            if (sel[i].isDir) return String(dctx.app.folderColors[sel[i].path] || "");
         }
         return "";
     }
 
-    function positionAt() {
+    function positionAt(): void {
         var W = surfaceWidth, H = surfaceHeight, n = screenName;
         var opts = [app.placeNear(width, height, clickX - width, clickY, n, W, H),
                     app.placeNear(width, height, clickX, clickY, n, W, H),
@@ -68,10 +73,13 @@ Item {
     }
 
     // Snapshot rows on open so dismissing doesn't swap to the empty-desktop menu mid-fade.
-    property var menuModel: []
-    function buildModel(it) {
+    property list<var> menuModel: []
+    function buildModel(it: var): list<var> {
         var a = dctx.app, sel = a.selectedItems();
-        var hasDir = sel.some(function (x) { return x.isDir; });
+        var hasDir = false;
+        for (var i = 0; i < sel.length; i++) {
+            if (sel[i].isDir) { hasDir = true; break; }
+        }
         if (!it) {
             return [
                 { t: I18n.tr("New Folder"), k: "newfolder", ic: "folder" },
@@ -82,7 +90,7 @@ Item {
             ];
         }
         var single = a.selectionCount <= 1;
-        var labelName = a.itemDisplayName(it);
+        var labelName = String(a.itemDisplayName(it));
         var shortName = labelName.length > 18 ? labelName.slice(0, 17) + "\u2026" : labelName;
         var compressLabel = single
             ? (I18n.tr("Compress") + " \u201C" + shortName + "\u201D")
@@ -110,19 +118,22 @@ Item {
         return m;
     }
 
-    function show(it, mx, my) {
+    function show(it: var, mx: real, my: real): void {
         menuModel = buildModel(it);
         item = it;
         clickX = mx; clickY = my;
-        Qt.callLater(function () { dctx.positionAt(); });
+        Qt.callLater(positionAt);
     }
 
-    function run(k) {
+    function run(k: string): void {
         var a = dctx.app, it = dctx.item, sel = a.selectedItems();
         dctx.item = undefined;
         if (k.indexOf("color:") === 0) {
             var targetColor = k.substring(6), dirs = a.dirPaths(sel);
-            var allSame = dirs.length > 0 && dirs.every(function (p) { return (a.folderColors[p] || "") === targetColor; });
+            var allSame = dirs.length > 0;
+            for (var i = 0; i < dirs.length; i++) {
+                if ((a.folderColors[dirs[i]] || "") !== targetColor) { allSame = false; break; }
+            }
             a.setFolderColor(dirs, allSame ? "none" : targetColor);
             return;
         }
@@ -153,7 +164,7 @@ Item {
                     visible: !mrow.sep && !mrow.colors && mMa.containsMouse
                     anchors.fill: parent
                     radius: Math.round(6 * dctx.k)
-                    color: dctx.app.accent
+                    color: dctx.appAccent
                 }
                 Row {
                     visible: mrow.colors
@@ -161,7 +172,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Math.round(8 * dctx.k)
                     Repeater {
-                        model: dctx.app.folderSwatches
+                        model: dctx.swatches
                         delegate: DesktopColorDot {
                             required property var modelData
                             swatchColor: modelData.color
@@ -191,7 +202,7 @@ Item {
                     text: mrow.modelData.t
                     color: mMa.containsMouse ? "white"
                            : (dctx.dark ? Qt.rgba(1, 1, 1, 0.92) : Qt.rgba(0, 0, 0, 0.86))
-                    font.family: dctx.app.fam; font.pixelSize: Math.max(9, Math.round(13 * dctx.k))
+                    font.family: dctx.appFam; font.pixelSize: Math.max(9, Math.round(13 * dctx.k))
                     font.weight: Font.Normal
                 }
                 MouseArea {
