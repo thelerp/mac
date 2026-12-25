@@ -14,14 +14,21 @@ PanelWindow {
     required property var barPal
 
     readonly property bool shown: Boolean(host.swOpen && panel.toastScreen)
+    readonly property real screenW: (screenInfo && screenInfo.width > 0) ? screenInfo.width : 1536
+    readonly property real screenH: (screenInfo && screenInfo.height > 0) ? screenInfo.height : 864
+    readonly property int desiredW: Math.min(Math.round(screenW), Math.ceil(dockPanel.width + 64))
+    readonly property int desiredH: Math.min(Math.round(screenH), Math.ceil(dockPanel.height + 64))
+    property int winW: desiredW
+    property int winH: desiredH
+    onDesiredWChanged: if (!visible) winW = desiredW
+    onDesiredHChanged: if (!visible) winH = desiredH
 
     screen: screenInfo
     anchors {
-        left: true
-        right: true
         top: true
-        bottom: true
     }
+    implicitWidth: swWin.winW
+    implicitHeight: swWin.winH
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     Item {
@@ -35,6 +42,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "lerp-switcher"
     WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.margins.top: Math.max(0, Math.round(swWin.screenH * 0.42 - swWin.winH / 2))
     WlrLayershell.keyboardFocus: (host.swOpen && panel.toastScreen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     visible: (host.swOpen && panel.toastScreen) || dockPanel.opacity > 0
@@ -47,6 +55,10 @@ PanelWindow {
     onVisibleChanged: {
         if (visible && shown)
             root.forceActiveFocus();
+        else if (!visible) {
+            winW = desiredW;
+            winH = desiredH;
+        }
     }
 
     Item {
@@ -86,7 +98,7 @@ PanelWindow {
 
             readonly property string style: GlassPolicy.nativeLiquid ? "glass" : (host.glassBlurActive ? "frosted" : "opaque")
             readonly property int n: swWin.host.swApps ? swWin.host.swApps.length : 0
-            readonly property real cellW: Math.min(92, (root.width - 160) / Math.max(n, 1))
+            readonly property real cellW: Math.min(92, (swWin.screenW - 160) / Math.max(n, 1))
             readonly property real iconSz: Math.round(cellW * 0.70)
             readonly property real cellH: Math.round(cellW * 0.80)
             readonly property real pad: 14
@@ -102,8 +114,7 @@ PanelWindow {
 
             width: Math.max(120, Math.round(Math.max(1, n) * cellW + pad * 2))
             height: Math.round(cellH + padY * 2 + 22)
-            x: Math.round((root.width - width) / 2)
-            y: Math.round(root.height * 0.42 - height / 2)
+            anchors.centerIn: parent
 
             opacity: swWin.shown ? 1 : 0
             scale: swWin.shown ? 1.0 : 0.92
@@ -130,10 +141,15 @@ PanelWindow {
             }
 
             layer.enabled: !GlassPolicy.nativeMaterial && panelBlur > 0.005
-            layer.effect: MultiEffect {
-                blurEnabled: true
-                blurMax: 16
-                blur: dockPanel.panelBlur
+            layer.effect: !GlassPolicy.nativeMaterial ? swBlurFx : null
+
+            Component {
+                id: swBlurFx
+                MultiEffect {
+                    blurEnabled: true
+                    blurMax: 16
+                    blur: dockPanel.panelBlur
+                }
             }
 
             // Swallow clicks inside the panel so they don't hit the dismiss backdrop.

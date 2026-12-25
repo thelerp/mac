@@ -11,8 +11,12 @@ Item {
     required property int cornerRadius
     required property int bgHeight
     required property color paneColor
-    readonly property bool useAnalytical: bd.available && !chrome.solid && GlassPolicy.nativeMaterial
-        && (chrome.host.frostActive || chrome.host.nativeActive)
+    // Activate analytical BackdropShape immediately when the compositor binds lerp_blur_manager_v1
+    // instead of waiting for GlassPolicy's async IPC probe (avoids a login blur_input_region box flash).
+    readonly property bool nativeReady: bd.available && GlassPolicy.blurOn && !GlassPolicy.solid
+        && !(chrome.host.bar && chrome.host.bar.gaming)
+    readonly property bool useAnalytical: bd.available && (chrome.nativeReady
+        || (!chrome.solid && GlassPolicy.nativeMaterial && (chrome.host.frostActive || chrome.host.nativeActive)))
     GlassDropShadow {
         visible: chrome.useAnalytical && chrome.width > 1 && chrome.height > 1
         targetWidth: chrome.width
@@ -28,25 +32,25 @@ Item {
         anchors.fill: parent
         radius: chrome.cornerRadius
         variant: "liquid_clear"
-        active: !chrome.solid && GlassPolicy.nativeMaterial && (chrome.host.frostActive || chrome.host.nativeActive)
+        active: chrome.useAnalytical
     }
 
     Rectangle {
-        visible: chrome.host.frostActive || chrome.host.nativeActive
+        visible: chrome.useAnalytical || chrome.host.frostActive || chrome.host.nativeActive
         anchors.fill: parent
         radius: chrome.cornerRadius
         color: chrome.useAnalytical ? "transparent" : chrome.paneColor
         border.width: 0
         // Light-mode Dock keeps a subtle dark veil in Clear style so white glyphs stay readable.
         Rectangle {
-            visible: chrome.host.nativeActive && !chrome.host.dockDark && Theme.iconStyle === "clear"
+            visible: (chrome.host.nativeActive || (chrome.nativeReady && GlassPolicy.mode === "liquid")) && !chrome.host.dockDark && Theme.iconStyle === "clear"
             anchors.fill: parent
             radius: parent.radius
             color: Qt.rgba(8 / 255, 16 / 255, 28 / 255, 0.24)
             border.width: 0
         }
         Rectangle {
-            visible: !chrome.host.nativeActive
+            visible: !chrome.useAnalytical && !chrome.host.nativeActive
             anchors.fill: parent
             radius: parent.radius - 0.35
             color: "transparent"
@@ -56,7 +60,7 @@ Item {
     }
 
     Rectangle {
-        visible: !chrome.host.frostActive && !chrome.host.nativeActive
+        visible: !chrome.useAnalytical && !chrome.host.frostActive && !chrome.host.nativeActive
         anchors.fill: parent
         radius: chrome.cornerRadius
         color: chrome.solid
@@ -76,6 +80,7 @@ Item {
     }
 
     MenuBorder {
+        visible: !Theme.glassCompositorRim && !chrome.useAnalytical
         anchors.fill: parent
         cornerR: chrome.cornerRadius
         dark: chrome.host.dockDark
@@ -85,7 +90,7 @@ Item {
 
     // Two mirrored end caps paint the fading side hairline once instead of repainting a full-width Canvas on magnification.
     Repeater {
-        model: chrome.host.nativeActive ? 0 : 2
+        model: (chrome.useAnalytical || chrome.host.nativeActive) ? 0 : 2
         delegate: Canvas {
             id: cap
             required property int index
@@ -137,7 +142,7 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: !chrome.host.nativeActive && !chrome.host.frostActive
+        active: !chrome.useAnalytical && !chrome.host.nativeActive && !chrome.host.frostActive
         sourceComponent: CornerBorder {
             anchors.fill: parent
             cornerR: chrome.cornerRadius

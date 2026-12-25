@@ -248,7 +248,8 @@ ok(/var tail = \[\];\s*for \(var pf = 0; pf < pinnedFolders\.length; pf\+\+\)/.t
 ok(/function onDockChanged\(\)\s*\{[\s\S]*?if \(saveTimer\.running\)[\s\S]*?saveTimer\.stop\(\);[\s\S]*?root\.saveSettings\(\);[\s\S]*?root\.applyFromStore\(\);/.test(src),
    'a store reload writes pending local Dock edits first, so a fresh pin is never reverted');
 const spotlight = fs.readFileSync(path.join(root, 'components/SpotlightWindow.qml'), 'utf8');
-ok(/appPinGhost\.start\(cell\.e/.test(spotlight) && /dock\.dropPin\(screenInfo\.name\)/.test(spotlight) &&
+ok(/dragGhostLoader\.startAppPin\(cell\.e/.test(spotlight) && /appPinGhost\.start\(entry/.test(spotlight) &&
+   /dock\.dropPin\(screenInfo\.name\)/.test(spotlight) &&
    /dock\.beginPinDrag\(screenInfo\.name/.test(spotlight) &&
    /readonly property var dock: host && host\.hub \? host\.hub\.dock : null/.test(spotlight),
    'Spotlight drags Applications through the shared hub Dock and pins at the live insertion index');

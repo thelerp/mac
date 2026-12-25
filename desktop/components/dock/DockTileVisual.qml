@@ -8,6 +8,7 @@ Item {
 
     required property var host
     required property var mon
+    property real monScale: (mon && mon.devicePixelRatio > 0) ? mon.devicePixelRatio : 1.0
     required property var cellData
     required property bool isSep
     required property bool pressed
@@ -42,7 +43,7 @@ Item {
     readonly property bool closingWin: winAddr !== "" && host.hub && host.hub.closingWins[winAddr] === true
     onThumbWinChanged: if (thumbWin !== heldTl) heldTl = thumbWin
     readonly property bool useThumb: thumbWin !== null
-    readonly property bool thumbReady: useThumb && (sv.hasContent === undefined || sv.hasContent === true)
+    readonly property bool thumbReady: useThumb && thumbLoader.item !== null && thumbLoader.item.thumbReady
 
     Component.onCompleted: heldTl = thumbWin
 
@@ -63,13 +64,7 @@ Item {
         // Drawn directly unless the explicit tint/press MultiEffect is active.
         visible: !vis.isSep && !vis.thumbReady && !(vis.iconTint || (vis.pressed && !vis.useTintShader))
         property real lift: 0
-        readonly property real mscale: {
-            var sc = 1.5;
-            for (var i = 0; i < vis.host.monData.length; i++)
-                if (vis.host.monData[i] && vis.host.monData[i].name === vis.mon.name && vis.host.monData[i].scale)
-                    sc = vis.host.monData[i].scale;
-            return sc;
-        }
+        readonly property real mscale: vis.monScale
         // Rasterize at the magnified physical size so hover magnification stays sharp.
         readonly property int restPhysPx: Math.max(2, Math.round(vis.iconSize * 0.99 * mscale / 2) * 2)
         readonly property real restLogicalPx: restPhysPx / mscale
@@ -99,67 +94,83 @@ Item {
         tintPressed: vis.pressed ? 1.0 : 0.0
     }
 
-    MultiEffect {
-        visible: !vis.isSep && !vis.thumbReady && (vis.iconTint || (vis.pressed && !vis.useTintShader))
-        source: img
+    Loader {
         anchors.fill: img
-        shadowEnabled: false
-        saturation: vis.iconTint ? -0.75 * vis.iconTintStrength : 0.0
-        colorization: vis.iconTint ? 1.0 * vis.iconTintStrength : 0.0
-        brightness: (vis.pressed ? -0.3 : 0.0) + (vis.iconTint ? 0.14 * vis.iconTintStrength : 0.0)
-        contrast: vis.iconTint ? 0.04 * vis.iconTintStrength : 0.0
-        colorizationColor: vis.iconTintColor
-    }
-
-    Item {
-        id: th
-        anchors.fill: img
-        // Keep 1% opacity while loading so the renderer does not pause capture.
-        visible: vis.useThumb
-        opacity: vis.thumbReady ? 1 : 0.01
-
-        Rectangle {
-            x: sv.x
-            y: sv.y + 3
-            width: sv.width
-            height: sv.height
-            radius: 5
-            color: Qt.rgba(0, 0, 0, 0.32)
-        }
-        SafeCapture {
-            id: sv
-            anchors.centerIn: parent
-            want: (vis.host.hub && (!vis.host.hub.windowCapture || !vis.windowCapture))
-                  ? null : ((!vis.tucked && vis.windowVisible) ? vis.heldTl : null)
-            graceMs: 400
-            wantLive: false
-            targetFps: 10
-            readonly property real ar: (implicitWidth > 0 && implicitHeight > 0)
-                                       ? implicitWidth / implicitHeight : 4 / 3
-            width: vis.useThumb ? Math.min(th.width, th.height * ar) : 0
-            height: vis.useThumb ? width / ar : 0
-        }
-        Rectangle {
-            anchors.fill: sv
-            radius: 3
-            color: vis.pressed ? Qt.rgba(0, 0, 0, 0.3) : "transparent"
-            border.width: 1
-            border.color: vis.host.dockDark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, 0.28)
+        active: !vis.isSep && !vis.thumbReady && (vis.iconTint || (vis.pressed && !vis.useTintShader))
+        sourceComponent: Component {
+            MultiEffect {
+                anchors.fill: parent
+                source: img
+                shadowEnabled: false
+                saturation: vis.iconTint ? -0.75 * vis.iconTintStrength : 0.0
+                colorization: vis.iconTint ? 1.0 * vis.iconTintStrength : 0.0
+                brightness: (vis.pressed ? -0.3 : 0.0) + (vis.iconTint ? 0.14 * vis.iconTintStrength : 0.0)
+                contrast: vis.iconTint ? 0.04 * vis.iconTintStrength : 0.0
+                colorizationColor: vis.iconTintColor
+            }
         }
     }
 
-    TintedIconImage {
-        id: badge
-        visible: vis.thumbReady
+    Loader {
+        id: thumbLoader
+        anchors.fill: img
+        active: vis.useThumb
+        sourceComponent: Component {
+            Item {
+                id: th
+                anchors.fill: parent
+                readonly property bool thumbReady: sv.hasContent === undefined || sv.hasContent === true
+                // Keep 1% opacity while loading so the renderer does not pause capture.
+                opacity: thumbReady ? 1 : 0.01
+
+                Rectangle {
+                    x: sv.x
+                    y: sv.y + 3
+                    width: sv.width
+                    height: sv.height
+                    radius: 5
+                    color: Qt.rgba(0, 0, 0, 0.32)
+                }
+                SafeCapture {
+                    id: sv
+                    anchors.centerIn: parent
+                    want: (vis.host.hub && (!vis.host.hub.windowCapture || !vis.windowCapture))
+                          ? null : ((!vis.tucked && vis.windowVisible) ? vis.heldTl : null)
+                    graceMs: 400
+                    wantLive: false
+                    targetFps: 10
+                    readonly property real ar: (implicitWidth > 0 && implicitHeight > 0)
+                                               ? implicitWidth / implicitHeight : 4 / 3
+                    width: vis.useThumb ? Math.min(th.width, th.height * ar) : 0
+                    height: vis.useThumb ? width / ar : 0
+                }
+                Rectangle {
+                    anchors.fill: sv
+                    radius: 3
+                    color: vis.pressed ? Qt.rgba(0, 0, 0, 0.3) : "transparent"
+                    border.width: 1
+                    border.color: vis.host.dockDark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, 0.28)
+                }
+            }
+        }
+    }
+
+    Loader {
+        active: vis.thumbReady
         width: vis.thumbReady ? img.width * 0.46 : 0
         height: width
         x: vis.thumbReady ? (img.x + img.width - width + 3) : 0
         y: vis.thumbReady ? (img.y + img.height - height + 3) : 0
-        source: vis.thumbReady ? img.source : ""
-        sourceSize: Qt.size(Math.ceil(vis.iconSize * vis.magnification * 0.6),
-                            Math.ceil(vis.iconSize * vis.magnification * 0.6))
-        mipmap: true
-        tintEnabled: vis.useBadgeTintShader
+        sourceComponent: Component {
+            TintedIconImage {
+                anchors.fill: parent
+                source: img.source
+                sourceSize: Qt.size(Math.ceil(vis.iconSize * vis.magnification * 0.6),
+                                    Math.ceil(vis.iconSize * vis.magnification * 0.6))
+                mipmap: true
+                tintEnabled: vis.useBadgeTintShader
+            }
+        }
     }
 
     Rectangle {

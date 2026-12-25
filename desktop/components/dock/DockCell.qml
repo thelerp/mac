@@ -134,6 +134,7 @@ Item {
         id: tileVisual
         host: cell.host
         mon: cell.dockWindow.mon
+        monScale: cell.dockWindow.dMonScale
         cellData: cell.cellData
         isSep: cell.isSep
         pressed: ma.pressed

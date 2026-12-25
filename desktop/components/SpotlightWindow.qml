@@ -62,6 +62,18 @@ PanelWindow {
     }
     Timer { interval: 260; running: spotWin.entering; onTriggered: spotWin.entering = false }
 
+    readonly property real screenW: (screenInfo && screenInfo.width > 0) ? screenInfo.width : 1536
+    readonly property real screenH: (screenInfo && screenInfo.height > 0) ? screenInfo.height : 864
+    readonly property int barH: panel.barH !== undefined ? panel.barH : host.barH
+    readonly property real uiS: panel.barPopupScale !== undefined ? panel.barPopupScale : host.barPopupScale
+    readonly property int homeW: Math.min(680, Math.max(380, Math.floor((screenW - 48) / Math.max(0.5, uiS))))
+    readonly property int appsGridW: Math.min(792, Math.max(homeW, Math.floor((screenW - 48) / Math.max(0.5, uiS))))
+    readonly property real screenAnchorY: Math.max(barH + 16, Math.min(Math.round(screenH * 0.24), Math.round((screenH - 542 * uiS) / 2)))
+    readonly property int winTop: Math.max(0, Math.floor(screenAnchorY - 28))
+    // Keep surface dimensions constant across Home / Results / Apps so Wayland never resizes mid-transition.
+    readonly property int winW: Math.min(Math.round(screenW), Math.ceil(appsGridW * uiS + 64))
+    readonly property real winLeft: Math.round((screenW - winW) / 2)
+
     // Cover both animated and target bounds so compositor input-region damage never clips morphs.
     Item {
         id: spotMask
@@ -78,62 +90,152 @@ PanelWindow {
     }
     mask: Region {
         Region { item: panel.pop === "spot" ? spotMask : null }
-        Region { item: (panel.pop === "spot" && clipGhost.visible) ? clipGhost : null }
-        Region { item: (panel.pop === "spot" && appPinGhost.visible) ? appPinGhost : null }
     }
 
-    anchors { left: true; right: true; top: true; bottom: true }
+    anchors { top: true; bottom: true }
+    implicitWidth: spotWin.winW
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
 
     WlrLayershell.namespace: "lerp-spotlight"
     WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.margins.top: spotWin.winTop
     WlrLayershell.keyboardFocus: panel.pop === "spot" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    // Click-through fullscreen drag overlay loaded only while dragging a clip or pinning an app.
+    DeferredLoader {
+        id: dragGhostLoader
+        property bool dragRequested: false
+        property var pendingClip: null
+        property var pendingPin: null
+        property real lastClipX: 0
+        property real lastClipY: 0
+        readonly property bool appOverDock: item ? item.appOverDock : false
+
+        wantOpen: dragRequested || (item !== null && item.anyVisible)
+        unloadMs: 600
+
+        function startClip(entry) {
+            pendingClip = { entry: entry, px: lastClipX, py: lastClipY };
+            dragRequested = true;
+            if (item && pendingClip) {
+                var p = pendingClip;
+                pendingClip = null;
+                item.startClip(p.entry, p.px, p.py);
+            }
+        }
+        function moveClip(px, py) {
+            lastClipX = px;
+            lastClipY = py;
+            if (pendingClip) { pendingClip.px = px; pendingClip.py = py; }
+            if (item) item.moveClip(px, py);
+        }
+        function dropClip(outside) {
+            pendingClip = null;
+            dragRequested = false;
+            if (item) item.dropClip(outside);
+        }
+
+        function startAppPin(entry, x, y, src) {
+            pendingPin = { entry: entry, x: x, y: y, src: src };
+            dragRequested = true;
+            if (item && pendingPin) {
+                var p = pendingPin;
+                pendingPin = null;
+                item.startAppPin(p.entry, p.x, p.y, p.src);
+            }
+        }
+        function moveAppPin(x, y) {
+            if (pendingPin) { pendingPin.x = x; pendingPin.y = y; }
+            if (item) item.moveAppPin(x, y);
+        }
+        function dropAppPin(commit) {
+            pendingPin = null;
+            dragRequested = false;
+            if (item) item.dropAppPin(commit);
+        }
+
+        PanelWindow {
+            id: dragOverlay
+            readonly property bool anyVisible: clipGhost.visible || appPinGhost.visible
+            readonly property bool appOverDock: appPinGhost.overDock
+
+            function startClip(entry, px, py) { clipGhost.px = px; clipGhost.py = py; clipGhost.start(entry); }
+            function moveClip(px, py) { clipGhost.px = px; clipGhost.py = py; }
+            function dropClip(outside) { clipGhost.drop(outside); }
+            function startAppPin(entry, x, y, src) { appPinGhost.start(entry, x, y, src); }
+            function moveAppPin(x, y) { appPinGhost.move(x, y); }
+            function dropAppPin(commit) { appPinGhost.drop(commit && appPinGhost.overDock); }
+
+            Component.onCompleted: {
+                if (dragGhostLoader.pendingClip) {
+                    var c = dragGhostLoader.pendingClip;
+                    dragGhostLoader.pendingClip = null;
+                    startClip(c.entry, c.px, c.py);
+                }
+                if (dragGhostLoader.pendingPin) {
+                    var p = dragGhostLoader.pendingPin;
+                    dragGhostLoader.pendingPin = null;
+                    startAppPin(p.entry, p.x, p.y, p.src);
+                }
+            }
+
+            screen: spotWin.screenInfo
+            anchors { left: true; right: true; top: true; bottom: true }
+            color: "transparent"
+            exclusionMode: ExclusionMode.Ignore
+            visible: anyVisible
+            mask: Region {}
+            WlrLayershell.namespace: "lerp-dock-drag"
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+            ClipDragGhost {
+                id: clipGhost
+                darkMode: host.panelDarkMode
+                textWhite: host.panelTextWhite
+                textFont: host.fontForWeight(Font.Normal, host.fontFamily)
+                onLaunched: function (e) {
+                    panel.pop = "";
+                    if (e) host.clipOpen(e);
+                }
+            }
+
+            // Cross-surface drag ghost for pinning apps onto the Dock.
+            AppPinGhost {
+                id: appPinGhost
+                property bool pinActive: false
+                textWhite: host.panelTextWhite
+                boldFont: host.fontForWeight(Font.Bold, host.fontFamily)
+                fallbackIconSrc: host.iconSrc("application-x-executable", 56)
+                onDragStarted: {
+                    pinActive = false;
+                    if (dock) dock.clearPinDrag();
+                }
+                onDragMoved: function (x, y) {
+                    overDock = !!(dock && dock.canPinAt(screenInfo.name, screenInfo.x + x, screenInfo.y + y));
+                    if (!dock) return;
+                    if (overDock) {
+                        if (!pinActive) dock.beginPinDrag(screenInfo.name, screenInfo.x + x, entry);
+                        dock.updatePinDrag(screenInfo.name, screenInfo.x + x);
+                        pinActive = true;
+                    } else if (pinActive) {
+                        dock.clearPinDrag();
+                        pinActive = false;
+                    }
+                }
+                onDragDropped: function (pin, droppedEntry) {
+                    if (pin && droppedEntry && dock) dock.dropPin(screenInfo.name);
+                    else if (dock) dock.clearPinDrag();
+                    pinActive = false;
+                }
+            }
+        }
+    }
 
     Item {
         id: spotRoot
         anchors.fill: parent
-
-        ClipDragGhost {
-            id: clipGhost
-            darkMode: host.panelDarkMode
-            textWhite: host.panelTextWhite
-            textFont: host.fontForWeight(Font.Normal, host.fontFamily)
-            onLaunched: function (e) {
-                panel.pop = "";
-                if (e) host.clipOpen(e);
-            }
-        }
-
-        // Cross-surface drag ghost for pinning apps onto the Dock.
-        AppPinGhost {
-            id: appPinGhost
-            property bool pinActive: false
-            textWhite: host.panelTextWhite
-            boldFont: host.fontForWeight(Font.Bold, host.fontFamily)
-            fallbackIconSrc: host.iconSrc("application-x-executable", 56)
-            onDragStarted: {
-                pinActive = false;
-                if (dock) dock.clearPinDrag();
-            }
-            onDragMoved: function (x, y) {
-                overDock = !!(dock && dock.canPinAt(screenInfo.name, screenInfo.x + x, screenInfo.y + y));
-                if (!dock) return;
-                if (overDock) {
-                    if (!pinActive) dock.beginPinDrag(screenInfo.name, screenInfo.x + x, entry);
-                    dock.updatePinDrag(screenInfo.name, screenInfo.x + x);
-                    pinActive = true;
-                } else if (pinActive) {
-                    dock.clearPinDrag();
-                    pinActive = false;
-                }
-            }
-            onDragDropped: function (pin, droppedEntry) {
-                if (pin && droppedEntry && dock) dock.dropPin(screenInfo.name);
-                else if (dock) dock.clearPinDrag();
-                pinActive = false;
-            }
-        }
 
         GlassCtx {
             id: spg
@@ -141,15 +243,15 @@ PanelWindow {
             veil: host.panelDarkMode ? 0.6 : 0
             tint: host.glassOpacity
             whiteEdge: false
-            // Use analytical shapes except during the split metaball morph.
-            analytical: !spot.showMetaGlass
+            // Stay 100% analytical (zero JFA) when compositor supports v2 smooth-union metaball shapes.
+            analytical: !spot.showMetaGlass || spRow.analyticalMetaAvailable
         }
 
         Item {
             id: spot
             z: 10
-            readonly property int homeW: Math.min(680, Math.max(380, Math.floor((spotRoot.width - 48) / Math.max(0.5, spot.uiS))))
-            readonly property int appsGridW: Math.min(792, Math.max(homeW, Math.floor((spotRoot.width - 48) / Math.max(0.5, spot.uiS))))
+            readonly property int homeW: spotWin.homeW
+            readonly property int appsGridW: spotWin.appsGridW
             readonly property int headerH: 58
             readonly property real cardCornerR: 28
             property bool appsListView: false
@@ -178,9 +280,9 @@ PanelWindow {
                 return false;
             }
 
-            readonly property int barH: panel.barH !== undefined ? panel.barH : host.barH
-            readonly property real anchorY: Math.max(spot.barH + 16, Math.min(Math.round(spotRoot.height * 0.24), Math.round((spotRoot.height - 542 * uiS) / 2)))
-            readonly property real maxPanelH: Math.max(240, (spotRoot.height - spot.anchorY - 24) / Math.max(0.5, spot.uiS))
+            readonly property int barH: spotWin.barH
+            readonly property real anchorY: spotWin.screenAnchorY - spotWin.winTop
+            readonly property real maxPanelH: Math.max(240, (spotWin.screenH - spotWin.screenAnchorY - 24) / Math.max(0.5, spot.uiS))
             readonly property var appsBody: appsBodyLoader.item
             readonly property var actionsBody: actionsBodyLoader.item
             readonly property var clipBody: clipBodyLoader.item
@@ -236,7 +338,9 @@ PanelWindow {
             property real splitT: 1
             property int splitHoldMs: 0
             readonly property var metaState: SpotlightMorph.evaluate(spot.splitT, spot.homeW, spot.headerH, spot.navGap, 4)
-            readonly property bool showMetaGlass: spot.splitMorphActive && !spot.joined && !panel.spFull
+            // Keep zero-JFA analytical BackdropShape during the 210ms static hold (splitT == 0);
+            // only switch to the metaball JFA shader while pills are actively splitting apart.
+            readonly property bool showMetaGlass: spot.splitMorphActive && spot.splitT > 0.001 && spot.splitT < 0.999 && !spot.joined && !panel.spFull
 
             function startSplitMorph(withHold) {
                 splitAnim.stop();
@@ -417,9 +521,9 @@ PanelWindow {
                                     spot.appsCtxX = Math.min(fullCard.width - 172, Math.max(12, cx));
                                     spot.appsCtxY = Math.min(fullCard.height - 96, Math.max(spot.headerH + 4, cy));
                                 }
-                                onPinDragStarted: function (cell, x, y, src) { appPinGhost.start(cell.e, x, y, src); }
-                                onPinDragMoved: function (x, y) { appPinGhost.move(x, y); }
-                                onPinDragEnded: function (commit) { appPinGhost.drop(commit && appPinGhost.overDock); }
+                                onPinDragStarted: function (cell, x, y, src) { dragGhostLoader.startAppPin(cell.e, x + spotWin.winLeft, y + spotWin.winTop, src); }
+                                onPinDragMoved: function (x, y) { dragGhostLoader.moveAppPin(x + spotWin.winLeft, y + spotWin.winTop); }
+                                onPinDragEnded: function (commit) { dragGhostLoader.dropAppPin(commit); }
                                 onAppActivated: function (entry) { panel.pop = ""; host.launchApp(entry); }
                             }
                         }
@@ -459,9 +563,9 @@ PanelWindow {
                                     panel.spSel = 0;
                                     modeHeader.focusInput();
                                 }
-                                onDragStarted: function (entry) { clipGhost.start(entry); }
-                                onDragMoved: function (px, py) { clipGhost.px = px; clipGhost.py = py; }
-                                onDragDropped: function (outside) { clipGhost.drop(outside); }
+                                onDragStarted: function (entry) { dragGhostLoader.startClip(entry); }
+                                onDragMoved: function (px, py) { dragGhostLoader.moveClip(px + spotWin.winLeft, py + spotWin.winTop); }
+                                onDragDropped: function (outside) { dragGhostLoader.dropClip(outside); }
                             }
                         }
                     }

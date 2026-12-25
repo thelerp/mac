@@ -1,6 +1,7 @@
 import QtQuick
 import UI
 import Lerp.Core
+import Lerp.System
 import ".."
 
 Item {
@@ -22,6 +23,8 @@ Item {
     required property real resultsOpacity
 
     readonly property string inputText: spInput.text
+    readonly property bool analyticalMetaAvailable: !spRow.glassCtx.solid && GlassPolicy.nativeLiquid && metaPillBd.available && metaPillBd.blendSupported
+    readonly property bool analyticalMetaActive: spRow.showMetaGlass && spRow.analyticalMetaAvailable && (1 - spRow.resultsOpacity) > 0.01
 
     function setInputText(t) { spInput.text = t; }
     function clearInput() { spInput.text = ""; }
@@ -35,42 +38,80 @@ Item {
 
     Timer { id: spHoverClear; interval: 350; onTriggered: panel.spHoverLabel = "" }
 
-    Item {
-        id: spMetaLayer
+    // Analytical v2 metaball BackdropShapes (zero JFA passes, exact smooth-union SDF in compositor).
+    BackdropShape {
+        id: metaPillBd
+        x: 0
+        y: 0
+        width: spRow.metaState.pillW
+        height: spRow.height
+        radius: spRow.height / 2
+        order: 0
+        variant: (spRow.glassCtx && spRow.glassCtx.variant) ? spRow.glassCtx.variant : "default"
+        blendPrimaryK: spRow.analyticalMetaActive ? spRow.metaState.kPill : 0
+        blendGroupK: spRow.analyticalMetaActive ? spRow.metaState.kBtn : 0
+        active: spRow.analyticalMetaActive
+        opacity: Math.max(0, 1 - spRow.resultsOpacity)
+    }
+
+    Repeater {
+        model: 4
+        delegate: BackdropShape {
+            required property int index
+            readonly property real r: spRow.metaState.rad[index]
+            x: spRow.metaState.cx[index] - r
+            y: spRow.height * 0.5 - r
+            width: r * 2
+            height: r * 2
+            radius: r
+            order: index + 1
+            variant: (spRow.glassCtx && spRow.glassCtx.variant) ? spRow.glassCtx.variant : "default"
+            active: spRow.analyticalMetaActive
+            opacity: Math.max(0, 1 - spRow.resultsOpacity)
+        }
+    }
+
+    Loader {
+        id: spMetaLoader
         z: 0
         anchors.fill: parent
-        visible: spRow.showMetaGlass
-        opacity: Math.max(0, 1 - spRow.resultsOpacity)
-        readonly property color fillCol: spRow.glassCtx.solid
-            ? (spRow.glassCtx.dark ? "#1b1b1d" : "#f3f3f5")
-            : GlassPolicy.paneColor(spRow.glassCtx.dark, spRow.glassCtx.tint)
-        readonly property color borderCol: (spRow.glassCtx.solid || GlassPolicy.nativeLiquid)
-            ? "transparent"
-            : (spRow.glassCtx.dark ? Qt.rgba(0, 0, 0, 0.45) : Qt.rgba(0, 0, 0, 0.12))
-        readonly property vector2d btn0: Qt.vector2d(spRow.metaState.cx[0], spRow.metaState.rad[0])
-        readonly property vector2d btn1: Qt.vector2d(spRow.metaState.cx[1], spRow.metaState.rad[1])
-        readonly property vector2d btn2: Qt.vector2d(spRow.metaState.cx[2], spRow.metaState.rad[2])
-        readonly property vector2d btn3: Qt.vector2d(spRow.metaState.cx[3], spRow.metaState.rad[3])
+        active: spRow.showMetaGlass && !spRow.analyticalMetaAvailable
+        sourceComponent: Component {
+            Item {
+                id: spMetaLayer
+                anchors.fill: parent
+                opacity: Math.max(0, 1 - spRow.resultsOpacity)
+                readonly property color fillCol: spRow.glassCtx.solid
+                    ? (spRow.glassCtx.dark ? "#1b1b1d" : "#f3f3f5")
+                    : GlassPolicy.paneColor(spRow.glassCtx.dark, spRow.glassCtx.tint)
+                readonly property color borderCol: (spRow.glassCtx.solid || GlassPolicy.nativeLiquid)
+                    ? "transparent"
+                    : (spRow.glassCtx.dark ? Qt.rgba(0, 0, 0, 0.45) : Qt.rgba(0, 0, 0, 0.12))
+                readonly property vector2d btn0: Qt.vector2d(spRow.metaState.cx[0], spRow.metaState.rad[0])
+                readonly property vector2d btn1: Qt.vector2d(spRow.metaState.cx[1], spRow.metaState.rad[1])
+                readonly property vector2d btn2: Qt.vector2d(spRow.metaState.cx[2], spRow.metaState.rad[2])
+                readonly property vector2d btn3: Qt.vector2d(spRow.metaState.cx[3], spRow.metaState.rad[3])
 
-        ShaderEffect {
-            visible: spMetaLayer.visible
-            x: -4; y: -4
-            width: spRow.width + 8
-            height: spRow.height + 8
-            fragmentShader: Qt.resolvedUrl("../../spotlightmeta.frag.qsb")
-            property vector2d itemSize: Qt.vector2d(width, height)
-            property vector2d rowSize: Qt.vector2d(spRow.width, spRow.height)
-            property real pad: 4
-            property real pillW: spRow.metaState.pillW
-            property real cornerR: spRow.height / 2
-            property real kPill: spRow.metaState.kPill
-            property real kBtn: spRow.metaState.kBtn
-            property vector2d btn0: spMetaLayer.btn0
-            property vector2d btn1: spMetaLayer.btn1
-            property vector2d btn2: spMetaLayer.btn2
-            property vector2d btn3: spMetaLayer.btn3
-            property vector4d fillRgba: Qt.vector4d(spMetaLayer.fillCol.r, spMetaLayer.fillCol.g, spMetaLayer.fillCol.b, spMetaLayer.fillCol.a)
-            property vector4d borderRgba: Qt.vector4d(spMetaLayer.borderCol.r, spMetaLayer.borderCol.g, spMetaLayer.borderCol.b, spMetaLayer.borderCol.a)
+                ShaderEffect {
+                    x: -4; y: -4
+                    width: spRow.width + 8
+                    height: spRow.height + 8
+                    fragmentShader: Qt.resolvedUrl("../../spotlightmeta.frag.qsb")
+                    property vector2d itemSize: Qt.vector2d(width, height)
+                    property vector2d rowSize: Qt.vector2d(spRow.width, spRow.height)
+                    property real pad: 4
+                    property real pillW: spRow.metaState.pillW
+                    property real cornerR: spRow.height / 2
+                    property real kPill: spRow.metaState.kPill
+                    property real kBtn: spRow.metaState.kBtn
+                    property vector2d btn0: spMetaLayer.btn0
+                    property vector2d btn1: spMetaLayer.btn1
+                    property vector2d btn2: spMetaLayer.btn2
+                    property vector2d btn3: spMetaLayer.btn3
+                    property vector4d fillRgba: Qt.vector4d(spMetaLayer.fillCol.r, spMetaLayer.fillCol.g, spMetaLayer.fillCol.b, spMetaLayer.fillCol.a)
+                    property vector4d borderRgba: Qt.vector4d(spMetaLayer.borderCol.r, spMetaLayer.borderCol.g, spMetaLayer.borderCol.b, spMetaLayer.borderCol.a)
+                }
+            }
         }
     }
 
