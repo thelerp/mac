@@ -25,7 +25,9 @@ PageBase {
 
     function controlIdOf(entry) {
         var s = String(entry || "");
-        var i = s.indexOf(":");
+        var c = s.indexOf(":");
+        var a = s.indexOf("@");
+        var i = c >= 0 && a >= 0 ? Math.min(c, a) : (c >= 0 ? c : a);
         return i >= 0 ? s.slice(0, i) : s;
     }
 

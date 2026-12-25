@@ -363,28 +363,83 @@ Scope {
 
     readonly property var ccDefault: CCLayout.ccDefault
     readonly property var ccControls: Array.isArray(cfg.ccControls) ? cfg.ccControls : ccDefault
+    readonly property var ccPluginSpecs: {
+        void Plugins.generation;
+        void Plugins.controlTiles;
+        var hostObj = Plugins.controlTileHost;
+        var out = [];
+        if (hostObj && typeof hostObj.list === "function") {
+            var rows = hostObj.list() || [];
+            for (var i = 0; i < rows.length; i++) {
+                var spec = CCLayout.makePluginSpec(rows[i]);
+                if (spec) out.push(spec);
+            }
+        } else {
+            var raw = Plugins.controlTiles || [];
+            for (var j = 0; j < raw.length; j++) {
+                var d = raw[j];
+                if (!d || !d.id) continue;
+                var ct = d.manifest && d.manifest.controlTile ? d.manifest.controlTile : ({});
+                var spec2 = CCLayout.makePluginSpec({
+                    pluginId: d.id,
+                    title: ct.title || d.name || d.id,
+                    size: ct.size || "2x1",
+                    kind: "toggle",
+                    icon: "bolt"
+                });
+                if (spec2) out.push(spec2);
+            }
+        }
+        return out;
+    }
     function ccHasHardware(id) {
-        return (id !== "wifi" || wifiPresent) && (id !== "bluetooth" || btPresent);
+        var clean = CCLayout.entryId(id);
+        if (clean === "wifi") return wifiPresent;
+        if (clean === "bluetooth") return btPresent;
+        if (CCLayout.isPluginControlId(clean)) {
+            for (var i = 0; i < ccPluginSpecs.length; i++) {
+                if (ccPluginSpecs[i].id === clean) return true;
+            }
+            return false;
+        }
+        return true;
+    }
+    readonly property var ccCatalog: {
+        void language;
+        var builtIn = CCLayout.catalog(I18n.tr).filter(function(item) { return ccHasHardware(item.id); });
+        return builtIn.concat(ccPluginSpecs);
     }
     readonly property var ccVisibleControls: ccControls.filter(function(entry) {
         return ccHasHardware(CCLayout.entryId(entry));
     })
-    readonly property var ccCatalog: {
-        void language;
-        return CCLayout.catalog(I18n.tr).filter(function(item) { return ccHasHardware(item.id); });
-    }
     readonly property real ccCellH: 64
     readonly property real ccGap: 12
     readonly property real ccSliderGap: 12
-    readonly property var ccPlan: CCLayout.layout(ccVisibleControls, ccCellH, ccGap, ccSliderGap)
+    readonly property var ccPlan: CCLayout.layout(ccVisibleControls, ccCellH, ccGap, ccSliderGap, ccCatalog)
+    function ccSetControls(next) {
+        if (Array.isArray(next)) Settings.patch("bar", { ccControls: next });
+    }
     function ccAdd(id) {
         if (!ccHasHardware(CCLayout.entryId(id))) return;
-        var next = CCLayout.add(ccControls, id);
+        var next = CCLayout.add(ccControls, id, ccHasHardware, ccCatalog);
         if (next) Settings.patch("bar", { ccControls: next });
     }
-    function ccRemove(id) { Settings.patch("bar", { ccControls: CCLayout.remove(ccControls, id) }); }
-    function ccResize(id) { var next = CCLayout.resize(ccControls, id); if (next) Settings.patch("bar", { ccControls: next }); }
-    function ccDrop(id, px, py, cw, ch, gridH) { var next = CCLayout.drop(ccControls, ccPlan, ccGap, ccSliderGap, id, px, py, cw, ch, gridH); if (next) Settings.patch("bar", { ccControls: next }); }
+    function ccAddAt(id, col, row) {
+        if (!ccHasHardware(CCLayout.entryId(id))) return;
+        var next = CCLayout.addAt(ccControls, id, col, row, ccHasHardware, ccCatalog);
+        if (next) Settings.patch("bar", { ccControls: CCLayout.compactEmptyRows(next, ccHasHardware, ccCatalog) });
+    }
+    function ccRemove(id) {
+        Settings.patch("bar", { ccControls: CCLayout.remove(ccControls, id, ccHasHardware, ccCatalog) });
+    }
+    function ccResize(id) {
+        var next = CCLayout.resize(ccControls, id, ccHasHardware, ccCatalog);
+        if (next) Settings.patch("bar", { ccControls: CCLayout.compactEmptyRows(next, ccHasHardware, ccCatalog) });
+    }
+    function ccSetSize(id, w, h) {
+        var next = CCLayout.setSize(ccControls, id, w, h, ccHasHardware, ccCatalog);
+        if (next) Settings.patch("bar", { ccControls: CCLayout.compactEmptyRows(next, ccHasHardware, ccCatalog) });
+    }
     function ccReset() { Settings.patch("bar", { ccControls: ccDefault.slice() }); }
 
     readonly property string configDir: Paths.config("lerp/bar")
@@ -907,12 +962,12 @@ Scope {
             }
 
             LazyLoader {
-                active: true
+                active: Boolean(root.swOpen && barWin.panelRef.toastScreen)
                 DismissWindow {
                     screenInfo: perScreen.modelData
                     layerNamespace: "lerp-switcher-dismiss"
                     ignoreExclusion: true
-                    active: Boolean(root.swOpen && barWin.panelRef.toastScreen)
+                    active: true
                     onDismissed: root.swCancel()
                 }
             }
@@ -939,12 +994,12 @@ Scope {
             }
 
             LazyLoader {
-                active: true
+                active: Boolean(root.wpOpen && barWin.panelRef.toastScreen)
                 DismissWindow {
                     screenInfo: perScreen.modelData
                     layerNamespace: "lerp-wallpaper-dismiss"
                     ignoreExclusion: true
-                    active: Boolean(root.wpOpen && barWin.panelRef.toastScreen)
+                    active: true
                     onDismissed: WallpaperService.wpOpen = false
                 }
             }
@@ -979,13 +1034,13 @@ Scope {
             }
 
             LazyLoader {
-                active: root.spotlightEnabled
+                active: root.spotlightEnabled && barWin.panelRef.pop === "spot"
                 DismissWindow {
                     screenInfo: perScreen.modelData
                     panel: barWin.panelRef
                     layerNamespace: "lerp-spotlight-dismiss"
                     ignoreExclusion: true
-                    active: barWin.panelRef.pop === "spot"
+                    active: true
                 }
             }
 
