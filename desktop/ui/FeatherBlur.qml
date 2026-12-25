@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Window
 import QtQuick.Effects
@@ -27,23 +29,24 @@ Item {
     }
 
     component SmoothBand: Rectangle {
+        id: band
         required property color baseColor
         function stopColor(k) {
             return Qt.rgba(baseColor.r, baseColor.g, baseColor.b, fb.topAmount * k);
         }
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: stopColor(1.0) }
-            GradientStop { position: fb.sp0; color: stopColor(1.0) }
-            GradientStop { position: fb.sp0 + (fb.sp1 - fb.sp0) * 0.125; color: stopColor(0.95703) }
-            GradientStop { position: fb.sp0 + (fb.sp1 - fb.sp0) * 0.25;  color: stopColor(0.84375) }
-            GradientStop { position: fb.sp0 + (fb.sp1 - fb.sp0) * 0.375; color: stopColor(0.68359) }
-            GradientStop { position: fb.sp0 + (fb.sp1 - fb.sp0) * 0.5;   color: stopColor(0.50000) }
-            GradientStop { position: fb.sp0 + (fb.sp1 - fb.sp0) * 0.625; color: stopColor(0.31641) }
-            GradientStop { position: fb.sp0 + (fb.sp1 - fb.sp0) * 0.75;  color: stopColor(0.15625) }
-            GradientStop { position: fb.sp0 + (fb.sp1 - fb.sp0) * 0.875; color: stopColor(0.04297) }
-            GradientStop { position: fb.sp1; color: stopColor(0.0) }
-            GradientStop { position: 1.0; color: stopColor(0.0) }
+            GradientStop { position: 0.0; color: band.stopColor(1.0) }
+            GradientStop { position: fb.sp0; color: band.stopColor(1.0) }
+            GradientStop { position: fb.sp0 + (fb.sp1 - fb.sp0) * 0.125; color: band.stopColor(0.95703) }
+            GradientStop { position: fb.sp0 + (fb.sp1 - fb.sp0) * 0.25;  color: band.stopColor(0.84375) }
+            GradientStop { position: fb.sp0 + (fb.sp1 - fb.sp0) * 0.375; color: band.stopColor(0.68359) }
+            GradientStop { position: fb.sp0 + (fb.sp1 - fb.sp0) * 0.5;   color: band.stopColor(0.50000) }
+            GradientStop { position: fb.sp0 + (fb.sp1 - fb.sp0) * 0.625; color: band.stopColor(0.31641) }
+            GradientStop { position: fb.sp0 + (fb.sp1 - fb.sp0) * 0.75;  color: band.stopColor(0.15625) }
+            GradientStop { position: fb.sp0 + (fb.sp1 - fb.sp0) * 0.875; color: band.stopColor(0.04297) }
+            GradientStop { position: fb.sp1; color: band.stopColor(0.0) }
+            GradientStop { position: 1.0; color: band.stopColor(0.0) }
         }
     }
 

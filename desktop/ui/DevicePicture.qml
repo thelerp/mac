@@ -34,7 +34,7 @@ Item {
             }
             Image {
                 anchors.fill: parent
-                visible: dp.source != ""
+                visible: dp.source.toString() !== ""
                 source: dp.source
                 sourceSize: Qt.size(168, 128)
                 asynchronous: true

@@ -26,8 +26,8 @@ QtObject {
     ]
     readonly property var autoHighlight: ({ start: "#8796f4", end: "#f28b88" })
 
-    function readableOn(color) {
-        var c = Qt.color(color);
+    function readableOn(cVal: var): string {
+        var c = Qt.color(cVal);
         var l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
         return l > 0.55 ? "#000000" : "#ffffff";
     }
@@ -64,7 +64,7 @@ QtObject {
         neutral: colors.text2,
         text: colors.text
     })
-    function tone(name) {
+    function tone(name: string): color {
         var t = tones[name];
         return t !== undefined ? t : accent;
     }
@@ -187,7 +187,7 @@ QtObject {
     readonly property int slow: reduceMotion ? 0 : (motion && motion.slow !== undefined ? motion.slow : 280)
     readonly property string easeOut: motion && motion.easeOut ? motion.easeOut : "OutCubic"
     readonly property string easeInOut: motion && motion.easeInOut ? motion.easeInOut : "InOutCubic"
-    function fontForWeight(weight, family) {
+    function fontForWeight(weight: var, family: var): string {
         return Fonts.forWeight(weight, family || fontFamily);
     }
 }

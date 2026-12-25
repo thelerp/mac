@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 Item {
@@ -17,8 +19,9 @@ Item {
         ColorAnimation { duration: Theme.reduceMotion ? 0 : 450; easing.type: Easing.OutCubic }
     }
     function schedulePaint() {
-        if (border.visible && border.amount > 0 && canvasLoader.item)
-            canvasLoader.item.requestPaint();
+        var canvas = canvasLoader.item as Canvas;
+        if (border.visible && border.amount > 0 && canvas)
+            canvas.requestPaint();
     }
     onVisibleChanged: schedulePaint()
     onDrawnTintChanged: schedulePaint()

@@ -1,6 +1,5 @@
 // State machine: rebuilds after 0.5 s (two 250 ms watchdog misses), gives up after maxTries (3) rebuilds until heal()/new window/20 s wake.
 import QtQuick
-import Quickshell
 import Quickshell.Wayland
 import "CaptureGate.js" as Gate
 

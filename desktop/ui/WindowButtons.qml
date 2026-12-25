@@ -1,4 +1,6 @@
 // Close / minimise / zoom window controls matching Theme.trafficLights ("liquid" | "flat").
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Window
 

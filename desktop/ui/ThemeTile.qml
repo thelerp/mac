@@ -99,7 +99,7 @@ Item {
 
     Canvas {
         id: art
-        visible: tile.lightSource == "" && tile.darkSource == ""
+        visible: tile.lightSource.toString() === "" && tile.darkSource.toString() === ""
         width: Math.ceil(tile.thumbW * tile.pxScale)
         height: Math.ceil(tile.thumbH * tile.pxScale)
         scale: 1 / tile.pxScale
@@ -138,7 +138,7 @@ Item {
     }
 
     Item {
-        visible: tile.lightSource != "" || tile.darkSource != ""
+        visible: tile.lightSource.toString() !== "" || tile.darkSource.toString() !== ""
         width: tile.thumbW
         height: tile.thumbH
         clip: true
@@ -150,7 +150,7 @@ Item {
             smooth: true
         }
         Item {
-            visible: tile.split && tile.darkSource != ""
+            visible: tile.split && tile.darkSource.toString() !== ""
             x: tile.thumbW / 2; width: tile.thumbW / 2; height: tile.thumbH
             clip: true
             Image {

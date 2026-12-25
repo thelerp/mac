@@ -148,8 +148,8 @@ Item {
             var widest = 0;
             for (var i = 0; i < rep.count; i++) {
                 var it = rep.itemAt(i);
-                if (it && it.naturalWidth > widest)
-                    widest = it.naturalWidth;
+                if (it && it.implicitWidth > widest)
+                    widest = it.implicitWidth;
             }
             maxItemWidth = Math.ceil(widest);
         }

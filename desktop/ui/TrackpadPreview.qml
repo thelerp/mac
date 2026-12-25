@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 Item {
@@ -245,6 +247,7 @@ Item {
             Repeater {
                 model: 2
                 delegate: Rectangle {
+                    id: winCard
                     required property int index
                     width: Math.max(60, (preview.panelW - 36) / 2)
                     height: 82
@@ -257,7 +260,7 @@ Item {
                         Rectangle { width: parent.width * 0.65; height: 3; radius: 1.5; color: Qt.rgba(1, 1, 1, 0.65) }
                         Rectangle { width: parent.width; height: 2; radius: 1; color: Qt.rgba(1, 1, 1, 0.38) }
                         Rectangle { width: parent.width * 0.85; height: 2; radius: 1; color: Qt.rgba(1, 1, 1, 0.38) }
-                        Rectangle { width: parent.width * 0.5; height: 20; radius: 4; color: index === 0 ? Theme.accent : Theme.colors.ok; opacity: 0.85 }
+                        Rectangle { width: parent.width * 0.5; height: 20; radius: 4; color: winCard.index === 0 ? Theme.accent : Theme.colors.ok; opacity: 0.85 }
                     }
                 }
             }

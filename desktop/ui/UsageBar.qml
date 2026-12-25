@@ -74,15 +74,16 @@ Item {
         Repeater {
             model: ub.segments
             delegate: Row {
+                id: legendRow
                 required property var modelData
                 spacing: 5
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 8; height: 8; radius: 4
-                    color: modelData.color
+                    color: legendRow.modelData.color
                 }
                 Text {
-                    text: modelData.label
+                    text: legendRow.modelData.label
                     color: Theme.colors.text2
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.type.footnote

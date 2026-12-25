@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Effects
 import Quickshell
@@ -31,14 +33,16 @@ Scope {
         return p.length > 0 && p.indexOf("assword") === -1 ? p : I18n.tr("Password");
     }
 
+    readonly property PolkitOverlay overlayItem: overlayLoader.item as PolkitOverlay
+
     function submit() {
-        if (!flow || !flow.isResponseRequired || !overlayLoader.item) return;
-        overlayLoader.item.submitPassword();
+        if (!flow || !flow.isResponseRequired || !overlayItem) return;
+        overlayItem.submitPassword();
     }
 
     function cancel() {
         if (flow) flow.cancelAuthenticationRequest();
-        if (overlayLoader.item) overlayLoader.item.clearPassword();
+        if (overlayItem) overlayItem.clearPassword();
     }
 
     property bool keepOverlay: false
@@ -46,7 +50,7 @@ Scope {
     onAskingChanged: {
         if (asking) { overlayUnloadTimer.stop(); keepOverlay = true; }
         else if (keepOverlay) overlayUnloadTimer.restart();
-        if (overlayLoader.item) overlayLoader.item.resetInput(asking);
+        if (overlayItem) overlayItem.resetInput(asking);
     }
 
     PolkitAgent { id: agent }
@@ -54,7 +58,7 @@ Scope {
     Connections {
         target: root.flow
         function onAuthenticationFailed() {
-            if (overlayLoader.item) overlayLoader.item.onAuthFailed();
+            if (root.overlayItem) root.overlayItem.onAuthFailed();
         }
     }
 
@@ -62,7 +66,10 @@ Scope {
         id: overlayLoader
         active: root.asking || root.keepOverlay
 
-        PanelWindow {
+        PolkitOverlay {}
+    }
+
+    component PolkitOverlay: PanelWindow {
             id: overlay
 
             function submitPassword() {
@@ -283,6 +290,5 @@ Scope {
                     }
                 }
             }
-        }
     }
 }

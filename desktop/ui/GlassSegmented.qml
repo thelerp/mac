@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 Item {
@@ -272,6 +274,7 @@ Item {
             onCountChanged: if (sRow.interactive) root._resyncGeometry()
 
             Item {
+                id: segItem
                 required property int index
                 required property var modelData
                 readonly property var peer: sRow.interactive ? null : segRow.rep.itemAt(index)
@@ -291,13 +294,13 @@ Item {
                 Accessible.onPressAction: if (sRow.interactive) root.select(index)
 
                 Rectangle {
-                    visible: index > 0
+                    visible: segItem.index > 0
                     x: -0.5
                     anchors.verticalCenter: parent.verticalCenter
                     width: 1
                     height: Math.max(8, parent.height - 10)
                     color: root.dividerColor
-                    opacity: (index === root._activeIndex || index - 1 === root._activeIndex) ? 0 : 1
+                    opacity: (segItem.index === root._activeIndex || segItem.index - 1 === root._activeIndex) ? 0 : 1
                     Behavior on opacity {
                         enabled: sRow.interactive
                         NumberAnimation {
@@ -309,12 +312,12 @@ Item {
                 Text {
                     id: segLabel
                     anchors.centerIn: parent
-                    text: root._itemLabel(modelData)
+                    text: root._itemLabel(segItem.modelData)
                     color: root.textColor
                     font.family: root.fontFamily
                     font.pixelSize: root.fontSize
-                    font.weight: index === root._activeIndex ? Font.DemiBold : Font.Normal
-                    opacity: index === root._activeIndex ? 1.0 : 0.78
+                    font.weight: segItem.index === root._activeIndex ? Font.DemiBold : Font.Normal
+                    opacity: segItem.index === root._activeIndex ? 1.0 : 0.78
                 }
             }
         }

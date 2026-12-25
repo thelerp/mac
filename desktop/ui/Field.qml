@@ -54,7 +54,7 @@ Item {
     }
     Image {
         id: ic
-        visible: r.iconSource != ""
+        visible: r.iconSource.toString() !== ""
         source: r.iconSource
         x: 12
         width: 24; height: 24
