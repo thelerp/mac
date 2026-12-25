@@ -1,8 +1,7 @@
+pragma ComponentBehavior: Bound
 import QtQuick
-import UI
 import Lerp.Core
 import Quickshell
-import Quickshell.Services.SystemTray
 
 MenuPopoverBase {
     id: root
@@ -75,7 +74,7 @@ MenuPopoverBase {
 
             Item {
                 id: backRow
-                visible: panel.trayStack && panel.trayStack.length > 0
+                visible: root.panel.trayStack && root.panel.trayStack.length > 0
                 width: menuCol.width
                 height: visible ? 26 : 0
 
@@ -87,7 +86,7 @@ MenuPopoverBase {
                 Rectangle {
                     anchors.fill: parent
                     radius: 6
-                    color: backArea.containsMouse ? (host.panelDarkMode ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.06)) : "transparent"
+                    color: backArea.containsMouse ? (root.host.panelDarkMode ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.06)) : "transparent"
                 }
 
                 Text {
@@ -95,7 +94,7 @@ MenuPopoverBase {
                     text: "‹  " + root.clean(root.cur ? root.cur.text : "")
                     elide: Text.ElideRight
                     font { pixelSize: 13; weight: Font.DemiBold }
-                    color: host.panelDarkMode ? "#f2f2f5" : "#1b1b1f"
+                    color: root.host.panelDarkMode ? "#f2f2f5" : "#1b1b1f"
                 }
 
                 MouseArea { id: backArea; anchors.fill: parent; hoverEnabled: true; onClicked: root.back() }
@@ -105,7 +104,7 @@ MenuPopoverBase {
                 visible: backRow.visible
                 width: menuCol.width
                 height: visible ? 11 : 0
-                Rectangle { anchors { left: parent.left; right: parent.right; leftMargin: 8; rightMargin: 8; verticalCenter: parent.verticalCenter } height: 1; color: barPal.sep }
+                Rectangle { anchors { left: parent.left; right: parent.right; leftMargin: 8; rightMargin: 8; verticalCenter: parent.verticalCenter } height: 1; color: root.barPal.sep }
             }
 
             Repeater {
@@ -126,8 +125,8 @@ MenuPopoverBase {
                     readonly property color fgCol: isActive
                         ? "#ffffff"
                         : isEnabled
-                        ? (host.panelDarkMode ? "#f2f2f5" : "#1b1b1f")
-                        : (host.panelDarkMode ? Qt.rgba(1, 1, 1, 0.36) : Qt.rgba(0, 0, 0, 0.36))
+                        ? (root.host.panelDarkMode ? "#f2f2f5" : "#1b1b1f")
+                        : (root.host.panelDarkMode ? Qt.rgba(1, 1, 1, 0.36) : Qt.rgba(0, 0, 0, 0.36))
 
                     width: menuCol.width
                     height: isSep ? 11 : 26
@@ -136,7 +135,7 @@ MenuPopoverBase {
                         visible: rowItem.isSep
                         anchors { left: parent.left; right: parent.right; leftMargin: 8; rightMargin: 8; verticalCenter: parent.verticalCenter }
                         height: 1
-                        color: barPal.sep
+                        color: root.barPal.sep
                     }
 
                     Item {
@@ -154,7 +153,7 @@ MenuPopoverBase {
                         Rectangle {
                             anchors.fill: parent
                             radius: 6
-                            color: rowItem.isActive ? host.accent : "transparent"
+                            color: rowItem.isActive ? root.host.accent : "transparent"
                             border { width: rowItem.isActive && root.activeFocus ? 1.5 : 0; color: "#ffffff" }
                         }
 
@@ -197,8 +196,8 @@ MenuPopoverBase {
                             color: rowItem.isActive
                                 ? "#ffffff"
                                 : (rowItem.isEnabled
-                                    ? (host.panelDarkMode ? Qt.rgba(1, 1, 1, 0.65) : Qt.rgba(0, 0, 0, 0.6))
-                                    : (host.panelDarkMode ? Qt.rgba(1, 1, 1, 0.3) : Qt.rgba(0, 0, 0, 0.3)))
+                                    ? (root.host.panelDarkMode ? Qt.rgba(1, 1, 1, 0.65) : Qt.rgba(0, 0, 0, 0.6))
+                                    : (root.host.panelDarkMode ? Qt.rgba(1, 1, 1, 0.3) : Qt.rgba(0, 0, 0, 0.3)))
                         }
 
                         MouseArea {

@@ -1,5 +1,5 @@
+pragma ComponentBehavior: Bound
 import QtQuick
-import UI
 import Lerp.Core
 
 Item {

@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 // Force Quit Applications manager and Unresponsive Application alert dialog.
 import QtQuick
 import Quickshell

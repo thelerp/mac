@@ -1,9 +1,9 @@
+pragma ComponentBehavior: Bound
 // Native Lerp ScreenCast picker dialog (invoked by xdg-desktop-portal-hyprland
 // through bin/lerp-share-picker -> PortalBridge, or via IPC for preview).
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Quickshell.Hyprland
 import UI
 import Lerp.Core
 import Lerp.Core.I18n

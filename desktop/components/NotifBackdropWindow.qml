@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 // Feathered blur backdrop behind NotificationCenter on WlrLayer.Top (below BarWindow's Overlay).
 // Uses hyprlerp's `blur_mask` layer rule when available; otherwise falls back to a QML blur pass.
 import QtQuick
@@ -5,7 +6,6 @@ import QtQuick.Effects
 import UI
 import Quickshell
 import Quickshell.Wayland
-import Lerp.System
 import Lerp.Core
 
 PanelWindow {
@@ -45,7 +45,10 @@ PanelWindow {
         return p !== "" ? p : WallpaperService.wallpaperPath;
     }
 
-    readonly property bool nativeBlurMask: (GlassPolicy._detectGen, GlassPolicy.nativeLiquidSupported && GlassPolicy.resolveBlurMask())
+    readonly property bool nativeBlurMask: {
+        void GlassPolicy._detectGen;
+        return GlassPolicy.nativeLiquidSupported && GlassPolicy.resolveBlurMask();
+    }
 
     screen: screenInfo
     visible: nativeBlurMask ? active : true
@@ -101,12 +104,12 @@ PanelWindow {
             Item {
                 id: liveScene
                 x: 0; y: 0
-                width: screenInfo.width
-                height: screenInfo.height
+                width: win.screenInfo.width
+                height: win.screenInfo.height
                 opacity: 0
                 enabled: false
 
-                readonly property real regionLeft: Math.max(0, screenInfo.width - win.width)
+                readonly property real regionLeft: Math.max(0, win.screenInfo.width - win.width)
                 readonly property real regionTop: win.barH
                 readonly property real regionBottom: win.barH + win.boxH
 
@@ -131,19 +134,19 @@ PanelWindow {
                 LiveWall {
                     z: -2
                     anchors.fill: parent
-                    video: host.glassVideo
+                    video: win.host.glassVideo
                     live: win.active
-                    paused: !win.active || host.gaming
+                    paused: !win.active || win.host.gaming
                 }
 
                 property var deskLayout: {
-                    var d = host.hub ? host.hub.desktop : null;
+                    var d = win.host.hub ? win.host.hub.desktop : null;
                     if (!d || !d.enabled || Quickshell.screens.length === 0) return ({});
                     var _items = d.items.length, _places = d.places;
-                    return d.computeLayout(screenInfo.name, liveScene.width, liveScene.height);
+                    return d.computeLayout(win.screenInfo.name, liveScene.width, liveScene.height);
                 }
                 Repeater {
-                    model: (host.hub && host.hub.desktop && host.hub.desktop.enabled) ? host.hub.desktop.items : null
+                    model: (win.host.hub && win.host.hub.desktop && win.host.hub.desktop.enabled) ? win.host.hub.desktop.items : null
                     delegate: DesktopIcon {
                         required property var modelData
                         readonly property var place: liveScene.deskLayout[modelData.name] || null
@@ -151,11 +154,11 @@ PanelWindow {
                         z: -1
                         x: place ? place.x : 0
                         y: place ? place.y : 0
-                        width: host.hub.desktop.cellW; height: host.hub.desktop.cellH
+                        width: win.host.hub.desktop.cellW; height: win.host.hub.desktop.cellH
                         item: modelData
-                        fam: host.fontFamily
-                        iconSize: host.hub.desktop.iconSize
-                        source: host.hub.desktop.iconSourceFor(modelData)
+                        fam: win.host.fontFamily
+                        iconSize: win.host.hub.desktop.iconSize
+                        source: win.host.hub.desktop.iconSourceFor(modelData)
                     }
                 }
 
@@ -174,24 +177,24 @@ PanelWindow {
                         x: wx; y: wy; width: ww; height: wh; z: wz
                         visible: !gone
 
-                        readonly property bool closing: !!host.hub && host.hub.closingWins[String(addr).replace(/^0x/, "")] === true
-                        readonly property bool onNotif: wx + ww > liveScene.regionLeft && wx < screenInfo.width
+                        readonly property bool closing: !!win.host.hub && win.host.hub.closingWins[String(addr).replace(/^0x/, "")] === true
+                        readonly property bool onNotif: wx + ww > liveScene.regionLeft && wx < win.screenInfo.width
                                                         && wy + wh > liveScene.regionTop && wy < liveScene.regionBottom
                         readonly property var tl: {
-                            if (!host.hub || gone || closing || !onNotif || !(win.active || win.barHovered)) return null;
-                            var t = host.hub.tlTick;
-                            return host.hub.tlFor(addr);
+                            if (!win.host.hub || gone || closing || !onNotif || !(win.active || win.barHovered)) return null;
+                            var t = win.host.hub.tlTick;
+                            return win.host.hub.tlFor(addr);
                         }
 
                         GlassCapture {
                             id: sv
                             anchors.fill: parent
-                            placeholder: host.effDark ? "#1e1e20" : "#f2f2f7"
+                            placeholder: win.host.effDark ? "#1e1e20" : "#f2f2f7"
                             glassOn: win.active || win.barHovered
                             want: gw.tl
-                            wantLive: win.active && !gw.gone && !gw.closing && gw.onNotif && !host.captureHeld
+                            wantLive: win.active && !gw.gone && !gw.closing && gw.onNotif && !win.host.captureHeld
                             onHeldChanged: {
-                                if (held !== null && !wantLive && !host.captureHeld) warmSnap.restart();
+                                if (held !== null && !wantLive && !win.host.captureHeld) warmSnap.restart();
                             }
                             Timer {
                                 id: warmSnap
@@ -213,13 +216,13 @@ PanelWindow {
 
                 function sync() {
                     var mon = null, i;
-                    for (i = 0; i < host.monData.length; i++)
-                        if (host.monData[i].name === screenInfo.name) mon = host.monData[i];
+                    for (i = 0; i < win.host.monData.length; i++)
+                        if (win.host.monData[i].name === win.screenInfo.name) mon = win.host.monData[i];
                     if (!mon) return;
                     var ws = [mon.activeWorkspace ? mon.activeWorkspace.id : -999];
                     if (mon.specialWorkspace && mon.specialWorkspace.id !== 0) ws.push(mon.specialWorkspace.id);
                     var want = {};
-                    var cs = host.glassClients;
+                    var cs = win.host.glassClients;
                     for (var c = 0; c < cs.length; c++) {
                         var cl = cs[c];
                         if (!cl.mapped || cl.hidden || cl.monitor !== mon.id || ws.indexOf(cl.workspace.id) < 0) continue;
@@ -246,7 +249,7 @@ PanelWindow {
                     onTriggered: { for (var q = wm.count - 1; q >= 0; q--) if (wm.get(q).gone) wm.remove(q); }
                 }
                 Connections {
-                    target: host
+                    target: win.host
                     function onGlassClientsChanged() { liveScene.sync(); }
                     function onMonDataChanged() { liveScene.sync(); }
                 }
@@ -270,7 +273,7 @@ PanelWindow {
                     id: cropSrc
                     sourceItem: liveScene
                     sourceRect: Qt.rect(
-                        Math.max(0, screenInfo.width - blurWrap.width),
+                        Math.max(0, win.screenInfo.width - blurWrap.width),
                         win.barH,
                         blurWrap.width,
                         blurWrap.height
@@ -306,7 +309,7 @@ PanelWindow {
                     blurMax: 24
                     blur: 0.18
                     saturation: 0.06
-                    brightness: host.effDark ? -0.01 : 0.01
+                    brightness: win.host.effDark ? -0.01 : 0.01
                     autoPaddingEnabled: false
                     maskEnabled: true
                     maskSource: featherMask

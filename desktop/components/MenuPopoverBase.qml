@@ -90,7 +90,7 @@ Item {
 
     LGlass {
         anchors.fill: parent
-        dark: host.panelDarkMode
+        dark: base.host.panelDarkMode
         cornerR: 14
         tint: GlassPolicy.mode === "frost" ? 0.58 : base.glassTint
     }
@@ -99,8 +99,8 @@ Item {
         z: 2
         anchors.fill: parent
         cornerR: 14
-        dark: host.panelDarkMode
-        tint: host.menuBorderColor
+        dark: base.host.panelDarkMode
+        tint: base.host.menuBorderColor
     }
 
     Item {

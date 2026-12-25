@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import UI
@@ -14,7 +15,7 @@ Item {
         ? 64
         : (52 + (host.notifClearing ? Math.max(58, nfl.height) : nfl.height) + 48)
     property real fullH: targetH
-    Behavior on fullH { enabled: !host.notifClearing; NumberAnimation { duration: 560; easing.type: Easing.OutQuint } }
+    Behavior on fullH { enabled: !notifPop.host.notifClearing; NumberAnimation { duration: 560; easing.type: Easing.OutQuint } }
     property int histRev: 0
     property var expandedApps: ({})
     function setExpanded(appKey, on) {
@@ -49,7 +50,7 @@ Item {
         if (event.key === Qt.Key_Escape) { panel.pop = ""; event.accepted = true; }
     }
     readonly property var groupedItems: {
-        notifPop.histRev;
+        void notifPop.histRev;
         var m = notifPop.host.notifHist;
         var groups = [], byKey = ({});
         for (var i = 0; i < m.count; i++) {
@@ -129,21 +130,21 @@ Item {
         width: label !== "" ? pbTxt.implicitWidth + 26 : height
         LGlass {
             anchors.fill: parent
-            dark: host.effDark
+            dark: notifPop.host.effDark
             cornerR: pb.cornerR
-            tint: host.glassOpacity
+            tint: notifPop.host.glassOpacity
         }
-        MenuBorder { z: 2; anchors.fill: parent; cornerR: pb.cornerR; dark: host.effDark; tint: host.menuBorderColor; amount: 0.7 }
-        Rectangle { z: 2; anchors.fill: parent; radius: pb.cornerR; color: pbMa.containsMouse ? barPal.hover : "transparent" }
-        BarGlyph { z: 3; visible: pb.glyphKind !== ""; anchors.centerIn: parent; width: pb.glyphSize; height: pb.glyphSize; kind: pb.glyphKind; color: barPal.fg2 }
+        MenuBorder { z: 2; anchors.fill: parent; cornerR: pb.cornerR; dark: notifPop.host.effDark; tint: notifPop.host.menuBorderColor; amount: 0.7 }
+        Rectangle { z: 2; anchors.fill: parent; radius: pb.cornerR; color: pbMa.containsMouse ? notifPop.barPal.hover : "transparent" }
+        BarGlyph { z: 3; visible: pb.glyphKind !== ""; anchors.centerIn: parent; width: pb.glyphSize; height: pb.glyphSize; kind: pb.glyphKind; color: notifPop.barPal.fg2 }
         Text {
             id: pbTxt
             z: 3
             visible: pb.label !== ""
             anchors.centerIn: parent
             text: pb.label
-            color: barPal.fg2
-            font.family: host.fontForWeight(Font.Medium, barPal.fam); font.pixelSize: 12; font.weight: Font.Medium
+            color: notifPop.barPal.fg2
+            font.family: notifPop.host.fontForWeight(Font.Medium, notifPop.barPal.fam); font.pixelSize: 12; font.weight: Font.Medium
         }
         MouseArea { id: pbMa; anchors.fill: parent; hoverEnabled: true; onClicked: pb.clicked() }
     }
@@ -234,8 +235,8 @@ Item {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: I18n.tr("Notification Centre")
-                    color: barPal.fg
-                    font.family: host.fontForWeight(Font.DemiBold, barPal.fam); font.pixelSize: 17; font.weight: Font.DemiBold
+                    color: notifPop.barPal.fg
+                    font.family: notifPop.host.fontForWeight(Font.DemiBold, notifPop.barPal.fam); font.pixelSize: 17; font.weight: Font.DemiBold
                 }
                 PillBtn {
                     id: clrTopBtn
@@ -243,7 +244,7 @@ Item {
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                     height: 24
                     glyphKind: "close"; glyphSize: 11
-                    onClicked: host.notifClearAnimated()
+                    onClicked: notifPop.host.notifClearAnimated()
                 }
             }
             Text {
@@ -253,15 +254,15 @@ Item {
                 x: 0; y: 18; width: parent.width; height: 28
                 horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                 text: I18n.tr("No recent notifications")
-                color: barPal.fg
-                font.family: host.fontForWeight(Font.DemiBold, barPal.fam); font.pixelSize: 13; font.weight: Font.DemiBold
+                color: notifPop.barPal.fg
+                font.family: notifPop.host.fontForWeight(Font.DemiBold, notifPop.barPal.fam); font.pixelSize: 13; font.weight: Font.DemiBold
             }
             Flickable {
                 id: nfl
                 opacity: 1
                 x: 4; y: 46
                 width: parent.width - 8
-                height: Math.min(ncol.height, Math.max(240, panel.height - notifPop.barH - 160))
+                height: Math.min(ncol.height, Math.max(240, notifPop.panel.height - notifPop.barH - 160))
                 contentHeight: ncol.height
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
@@ -297,12 +298,12 @@ Item {
                             property real inT: 0
                             property bool snapIn: false
                             Component.onCompleted: inT = 1
-                            Behavior on inT { enabled: !hcd.snapIn && !host.notifClearing; NumberAnimation { duration: 560; easing.type: Easing.OutQuint } }
+                            Behavior on inT { enabled: !hcd.snapIn && !notifPop.host.notifClearing; NumberAnimation { duration: 560; easing.type: Easing.OutQuint } }
                             property real flipX: 0
                             property real flipY: 0
                             property real flipS: 1
                             function flyFromPopup() {
-                                var f = host.notifMergeFrom[hcd.nid];
+                                var f = notifPop.host.notifMergeFrom[hcd.nid];
                                 if (!f || flipAnim.running) return;
                                 var cw = notifPop.fullW - 20;
                                 if (!(cw > 0)) return;
@@ -334,7 +335,7 @@ Item {
                             ]
                             z: (flipAnim.running || flyDelay.running) ? 10 : 0
                             onDone: {
-                                if (host.notifClearing) return;
+                                if (notifPop.host.notifClearing) return;
                                 hcd.inT = 0;
                                 delT.restart();
                             }
@@ -342,7 +343,7 @@ Item {
                                 id: delT; interval: 560
                                 onTriggered: {
                                     var ids = hcd.nids || [hcd.nid];
-                                    for (var k = 0; k < ids.length; k++) host.notifDelete(ids[k]);
+                                    for (var k = 0; k < ids.length; k++) notifPop.host.notifDelete(ids[k]);
                                 }
                             }
                             Timer { id: collapseT; onTriggered: collapseAnim.restart() }
@@ -364,8 +365,8 @@ Item {
                                     width: Math.max(0, parent.width - headerBtns.width - 14)
                                     elide: Text.ElideRight
                                     text: hcd.app
-                                    color: barPal.fg
-                                    font.family: host.fontForWeight(Font.DemiBold, barPal.fam); font.pixelSize: 13; font.weight: Font.DemiBold
+                                    color: notifPop.barPal.fg
+                                    font.family: notifPop.host.fontForWeight(Font.DemiBold, notifPop.barPal.fam); font.pixelSize: 13; font.weight: Font.DemiBold
                                 }
                                 Row {
                                     id: headerBtns
@@ -383,7 +384,7 @@ Item {
                                         glyphSize: 11
                                         onClicked: {
                                             var ids = hcd.nids || [];
-                                            for (var k = 0; k < ids.length; k++) host.notifDelete(ids[k]);
+                                            for (var k = 0; k < ids.length; k++) notifPop.host.notifDelete(ids[k]);
                                             notifPop.setExpanded(hcd.groupKey, false);
                                         }
                                     }
@@ -398,9 +399,9 @@ Item {
                                     visible: hcd.stackLayers >= 1
                                     z: 4
                                     cardW: hcd.width; baseH: hc.height; inset: 12; peekH: 10; cardR: 18
-                                    topColor: barPal.dark ? Qt.rgba(0.030, 0.035, 0.070, 0.72) : Qt.rgba(0.92, 0.93, 0.98, 0.86)
-                                    botColor: barPal.dark ? Qt.rgba(0.055, 0.060, 0.098, 0.66) : Qt.rgba(0.95, 0.96, 1.00, 0.86)
-                                    borderColor: barPal.dark ? Qt.rgba(0.65, 0.72, 0.88, 0.13) : Qt.rgba(0.10, 0.12, 0.18, 0.10)
+                                    topColor: notifPop.barPal.dark ? Qt.rgba(0.030, 0.035, 0.070, 0.72) : Qt.rgba(0.92, 0.93, 0.98, 0.86)
+                                    botColor: notifPop.barPal.dark ? Qt.rgba(0.055, 0.060, 0.098, 0.66) : Qt.rgba(0.95, 0.96, 1.00, 0.86)
+                                    borderColor: notifPop.barPal.dark ? Qt.rgba(0.65, 0.72, 0.88, 0.13) : Qt.rgba(0.10, 0.12, 0.18, 0.10)
                                 }
                                 StackPeek {
                                     id: stackLayer2
@@ -408,9 +409,9 @@ Item {
                                     z: 3
                                     cardW: hcd.width; baseH: hc.height; inset: 24; peekH: 19; cardR: 16
                                     clipFirstPeek: true
-                                    topColor: barPal.dark ? Qt.rgba(0.020, 0.024, 0.055, 0.58) : Qt.rgba(0.90, 0.91, 0.97, 0.66)
-                                    botColor: barPal.dark ? Qt.rgba(0.038, 0.042, 0.076, 0.50) : Qt.rgba(0.92, 0.93, 0.99, 0.64)
-                                    borderColor: barPal.dark ? Qt.rgba(0.65, 0.72, 0.88, 0.08) : Qt.rgba(0.10, 0.12, 0.18, 0.07)
+                                    topColor: notifPop.barPal.dark ? Qt.rgba(0.020, 0.024, 0.055, 0.58) : Qt.rgba(0.90, 0.91, 0.97, 0.66)
+                                    botColor: notifPop.barPal.dark ? Qt.rgba(0.038, 0.042, 0.076, 0.50) : Qt.rgba(0.92, 0.93, 0.99, 0.64)
+                                    borderColor: notifPop.barPal.dark ? Qt.rgba(0.65, 0.72, 0.88, 0.08) : Qt.rgba(0.10, 0.12, 0.18, 0.07)
                                 }
                                 Item {
                                     id: hc
@@ -426,23 +427,23 @@ Item {
                                     height: hbody.height
                                     LGlass {
                                         anchors.fill: parent
-                                        dark: host.effDark
+                                        dark: notifPop.host.effDark
                                         cornerR: 20
-                                        tint: host.glassOpacity
+                                        tint: notifPop.host.glassOpacity
                                     }
-                                    MenuBorder { z: 2; anchors.fill: parent; cornerR: 20; dark: host.effDark; tint: host.menuBorderColor; amount: 0.65 }
+                                    MenuBorder { z: 2; anchors.fill: parent; cornerR: 20; dark: notifPop.host.effDark; tint: notifPop.host.menuBorderColor; amount: 0.65 }
                                     HoverHandler { id: hhov }
                                     MouseArea {
                                         anchors.fill: parent
                                         onClicked: {
                                             if (hcd.stackCount > 1) notifPop.setExpanded(hcd.groupKey, true);
-                                            else { host.notifActivate(hc.nid); panel.pop = ""; }
+                                            else { notifPop.host.notifActivate(hc.nid); notifPop.panel.pop = ""; }
                                         }
                                     }
                                     NotifBody {
                                         id: hbody
                                         z: 3
-                                        t: barPal
+                                        t: notifPop.barPal
                                         width: parent.width
                                         app: hc.app; summary: hc.summary; body: hc.body; icon: hc.icon
                                         urgency: hc.urgency; stamp: hc.time; nowMs: notifPop.host.currentDate.getTime()
@@ -467,7 +468,7 @@ Item {
                     id: clrBotBtn
                     height: 28
                     glyphKind: "close"; glyphSize: 12
-                    onClicked: host.notifClearAnimated()
+                    onClicked: notifPop.host.notifClearAnimated()
                 }
             }
         }

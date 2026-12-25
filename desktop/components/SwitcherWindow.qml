@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import UI
@@ -96,7 +97,7 @@ PanelWindow {
         Item {
             id: dockPanel
 
-            readonly property string style: GlassPolicy.nativeLiquid ? "glass" : (host.glassBlurActive ? "frosted" : "opaque")
+            readonly property string style: GlassPolicy.nativeLiquid ? "glass" : (swWin.host.glassBlurActive ? "frosted" : "opaque")
             readonly property int n: swWin.host.swApps ? swWin.host.swApps.length : 0
             readonly property real cellW: Math.min(92, (swWin.screenW - 160) / Math.max(n, 1))
             readonly property real iconSz: Math.round(cellW * 0.70)

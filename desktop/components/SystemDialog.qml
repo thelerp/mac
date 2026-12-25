@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 // Native Lerp compositor system dialog (permissions, plugin confirmation, ANR,
 // Safe Mode) bridged from bin/lerp-dialog via PortalBridge.
 import QtQuick

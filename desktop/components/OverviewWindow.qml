@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import UI
@@ -228,6 +229,7 @@ PanelWindow {
                                     Repeater {
                                         model: spaceThumb.miniWins
                                         delegate: Rectangle {
+                                            id: miniWin
                                             required property var modelData
                                             x: Math.round(modelData.rx * thumbBody.width)
                                             y: Math.round(modelData.ry * thumbBody.height)
@@ -253,7 +255,7 @@ PanelWindow {
                                                 anchors.verticalCenterOffset: 2
                                                 width: Math.min(18, Math.round(Math.min(parent.width, parent.height) * 0.48))
                                                 height: width
-                                                source: OverviewService.iconFor(modelData)
+                                                source: OverviewService.iconFor(miniWin.modelData)
                                                 sourceSize.width: 24
                                                 sourceSize.height: 24
                                                 asynchronous: true

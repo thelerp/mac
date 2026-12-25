@@ -8,8 +8,8 @@ Scope {
     required property var host
     property string glassState: "idle" // idle -> building -> ready | failed
     readonly property bool glassBlurActive: {
-        Settings.generation;
-        return GlassPolicy.mode === "frost" && !host.gaming;
+        void Settings.generation;
+        return GlassPolicy.mode === "frost" && !s.host.gaming;
     }
     readonly property string glassShaderSrc: Paths.fromFileUrl(Qt.resolvedUrl("../liquidglass.frag"))
     readonly property string glassShaderOut: Paths.config("lerp/liquidglass.frag.qsb")
@@ -112,7 +112,7 @@ Scope {
         }
     }
     Connections {
-        target: host
+        target: s.host
         function onWallpaperPathChanged() { s.restartAccentSample(); }
         function onWallpaperMapChanged() { s.restartAccentSample(); }
         function onDominantWallpaperPathChanged() { s.restartAccentSample(); }

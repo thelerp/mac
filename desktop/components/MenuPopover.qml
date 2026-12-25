@@ -1,5 +1,5 @@
+pragma ComponentBehavior: Bound
 import QtQuick
-import UI
 import Lerp.Core
 import "BarLayout.js" as BarLayout
 
@@ -63,13 +63,13 @@ MenuPopoverBase {
         width: parent.width - 12
 
         Repeater {
-            model: panel.menuModel
+            model: menuPop.panel.menuModel
             delegate: Item {
                 id: it
                 required property var modelData
                 required property int index
                 readonly property bool isSep: modelData.kind === "sep"
-                readonly property bool armedNow: !isSep && modelData.confirm === true && panel.armed === modelData.label
+                readonly property bool armedNow: !isSep && modelData.confirm === true && menuPop.panel.armed === modelData.label
                 readonly property bool off: !isSep && modelData.disabled === true
                 readonly property bool keySel: !isSep && menuPop.sel === it.index
                 readonly property bool hot: !isSep && !off && (ima.containsMouse || keySel)
@@ -88,13 +88,13 @@ MenuPopoverBase {
                     visible: it.isSep
                     anchors.verticalCenter: parent.verticalCenter
                     x: 8; width: parent.width - 16; height: 1
-                    color: barPal.sep
+                    color: menuPop.barPal.sep
                 }
                 Rectangle {
                     visible: it.hot
                     anchors.fill: parent
                     radius: 6
-                    color: it.armedNow ? "#FF453A" : host.accent
+                    color: it.armedNow ? "#FF453A" : menuPop.host.accent
                     border.width: it.keySel && menuPop.kbNav ? 1.5 : 0
                     border.color: Qt.rgba(1, 1, 1, 0.75)
                 }
@@ -104,25 +104,25 @@ MenuPopoverBase {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 15; height: 15
                     kind: it.modelData.glyph !== undefined ? it.modelData.glyph : ""
-                    color: it.hot ? "white" : (it.off ? barPal.fg2 : barPal.fg)
+                    color: it.hot ? "white" : (it.off ? menuPop.barPal.fg2 : menuPop.barPal.fg)
                 }
                 Text {
                     visible: !it.isSep && it.modelData.checked === true
                     x: 11
                     anchors.verticalCenter: parent.verticalCenter
                     text: "\u2713"
-                    color: it.hot ? "white" : barPal.fg
+                    color: it.hot ? "white" : menuPop.barPal.fg
                     font.family: menuPop.normalFont
                     font.pixelSize: 13
                 }
                 Text {
                     visible: !it.isSep
-                    x: panel.menuLead ? 28 : 12
+                    x: menuPop.panel.menuLead ? 28 : 12
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - x - 12 - (sc.visible ? sc.implicitWidth + 12 : 0)
                     elide: Text.ElideRight
                     text: it.isSep ? "" : (it.armedNow ? I18n.tr("Click again to confirm") : I18n.tr(it.modelData.label))
-                    color: it.hot ? "white" : (it.off ? barPal.fg2 : barPal.fg)
+                    color: it.hot ? "white" : (it.off ? menuPop.barPal.fg2 : menuPop.barPal.fg)
                     font.family: menuPop.normalFont
                     font.pixelSize: 13
                 }
@@ -133,7 +133,7 @@ MenuPopoverBase {
                     anchors.rightMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
                     text: it.isSep ? "" : (it.modelData.shortcut || "")
-                    color: it.hot ? Qt.rgba(1, 1, 1, 0.8) : barPal.fg2
+                    color: it.hot ? Qt.rgba(1, 1, 1, 0.8) : menuPop.barPal.fg2
                     font.family: menuPop.normalFont
                     font.pixelSize: 12
                 }

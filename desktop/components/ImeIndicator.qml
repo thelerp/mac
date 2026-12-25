@@ -1,5 +1,4 @@
 import QtQuick
-import UI
 import Lerp.Core
 
 // Optional fcitx5 indicator in the menu bar. The host owns the availability and

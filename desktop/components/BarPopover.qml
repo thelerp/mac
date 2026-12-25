@@ -24,7 +24,8 @@ Item {
     readonly property real ps: panel.barPopupScale !== undefined ? panel.barPopupScale : host.barPopupScale
     readonly property int barH: panel.barH !== undefined ? panel.barH : host.barH
     readonly property real fullW: 306
-    readonly property real contentH: (contentLoader.item ? (contentLoader.item.implicitHeight || contentLoader.item.height) : fallbackHeight) + 12
+    readonly property var contentItem: contentLoader.item
+    readonly property real contentH: (contentItem ? (contentItem.implicitHeight || contentItem.height) : fallbackHeight) + 12
     readonly property real rawH: clampToPanelHeight
         ? Math.min(Math.max(minHeight, contentH), panel.height - pop.barH - 40)
         : Math.max(minHeight, contentH)

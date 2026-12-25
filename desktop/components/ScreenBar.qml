@@ -8,7 +8,7 @@ QtObject {
     required property string screenName
 
     readonly property var cfg: {
-        Settings.generation;
+        void Settings.generation;
         var o = Settings.forScreen("bar", root.screenName);
         return (o && typeof o === "object") ? o : ({});
     }

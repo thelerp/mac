@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Io
 import UI
@@ -191,14 +192,14 @@ Column {
             x: 8
             anchors.verticalCenter: parent.verticalCenter
             text: I18n.tr("Wi-Fi")
-            color: pp.fg
+            color: wifiCol.pp.fg
             font.family: wifiCol.demiFont
             font.pixelSize: 14
             font.weight: Font.DemiBold
         }
         PSwitch {
             host: wifiCol.host
-            t: pp
+            t: wifiCol.pp
             anchors.right: parent.right
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
@@ -208,10 +209,10 @@ Column {
     }
 
     Item { width: 1; height: 5 }
-    Rectangle { x: 8; width: parent.width - 16; height: 1; color: pp.sep }
+    Rectangle { x: 8; width: parent.width - 16; height: 1; color: wifiCol.pp.sep }
 
     Item {
-        visible: host.wifiOn && wifiCol.knownNets.length > 0
+        visible: wifiCol.host.wifiOn && wifiCol.knownNets.length > 0
         width: parent.width
         height: 24
         Text {
@@ -219,7 +220,7 @@ Column {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 3
             text: wifiCol.knownNets.length === 1 ? I18n.tr("Known Network") : I18n.tr("Known Networks")
-            color: pp.fg2
+            color: wifiCol.pp.fg2
             font.family: wifiCol.demiFont
             font.pixelSize: 12
             font.weight: Font.DemiBold
@@ -227,7 +228,7 @@ Column {
     }
 
     Column {
-        visible: host.wifiOn && wifiCol.knownNets.length > 0
+        visible: wifiCol.host.wifiOn && wifiCol.knownNets.length > 0
         width: parent.width
         spacing: 2
         Repeater {
@@ -236,25 +237,25 @@ Column {
                 required property var modelData
                 width: wifiCol.width
                 net: modelData
-                busy: host.wifiBusy === modelData.ssid
+                busy: wifiCol.host.wifiBusy === modelData.ssid
             }
         }
     }
 
-    Item { visible: host.wifiOn && wifiCol.knownNets.length > 0; width: 1; height: 5 }
-    Rectangle { visible: host.wifiOn && wifiCol.knownNets.length > 0; x: 8; width: parent.width - 16; height: 1; color: pp.sep }
+    Item { visible: wifiCol.host.wifiOn && wifiCol.knownNets.length > 0; width: 1; height: 5 }
+    Rectangle { visible: wifiCol.host.wifiOn && wifiCol.knownNets.length > 0; x: 8; width: parent.width - 16; height: 1; color: wifiCol.pp.sep }
 
-    Item { visible: host.wifiOn; width: 1; height: 3 }
+    Item { visible: wifiCol.host.wifiOn; width: 1; height: 3 }
     Item {
-        visible: host.wifiOn
+        visible: wifiCol.host.wifiOn
         width: parent.width
         height: 28
-        Rectangle { anchors.fill: parent; radius: 10; color: pp.hover; visible: otherHdrMa.containsMouse }
+        Rectangle { anchors.fill: parent; radius: 10; color: wifiCol.pp.hover; visible: otherHdrMa.containsMouse }
         Text {
             x: 8
             anchors.verticalCenter: parent.verticalCenter
             text: I18n.tr("Other Networks")
-            color: pp.fg2
+            color: wifiCol.pp.fg2
             font.family: wifiCol.demiFont
             font.pixelSize: 12
             font.weight: Font.DemiBold
@@ -265,7 +266,7 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             width: 10; height: 10
             kind: "chevR"
-            color: pp.fg2
+            color: wifiCol.pp.fg2
             rotation: wifiCol.otherExpanded ? 90 : 0
             Behavior on rotation { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
         }
@@ -275,14 +276,14 @@ Column {
             hoverEnabled: true
             onClicked: {
                 wifiCol.otherExpanded = !wifiCol.otherExpanded;
-                if (wifiCol.otherExpanded) host.scanWifi();
+                if (wifiCol.otherExpanded) wifiCol.host.scanWifi();
             }
         }
     }
 
     Item {
         id: otherSection
-        visible: host.wifiOn && wifiCol.otherExpanded
+        visible: wifiCol.host.wifiOn && wifiCol.otherExpanded
         width: parent.width
         height: visible ? otherInner.height : 0
         clip: true
@@ -298,8 +299,8 @@ Column {
                 height: 32
                 leftPadding: 8
                 verticalAlignment: Text.AlignVCenter
-                text: host.wifiScanning ? I18n.tr("Searching\u2026") : I18n.tr("No networks found")
-                color: pp.fg2
+                text: wifiCol.host.wifiScanning ? I18n.tr("Searching\u2026") : I18n.tr("No networks found")
+                color: wifiCol.pp.fg2
                 font.family: wifiCol.normalFont
                 font.pixelSize: 12
             }
@@ -323,8 +324,8 @@ Column {
                         delegate: Column {
                             id: nr
                             required property var modelData
-                            readonly property bool busy: host.wifiBusy === modelData.ssid
-                            readonly property bool prompting: panel.wifiPrompt === modelData.ssid
+                            readonly property bool busy: wifiCol.host.wifiBusy === modelData.ssid
+                            readonly property bool prompting: wifiCol.panel.wifiPrompt === modelData.ssid
                             width: wifiList.width
 
                             NetworkRow {
@@ -340,14 +341,14 @@ Column {
                                 Rectangle {
                                     x: 8; y: 3
                                     width: parent.width - 16; height: 30; radius: 9
-                                    color: pp.btnOff
+                                    color: wifiCol.pp.btnOff
                                 }
                                 Text {
                                     x: 18; y: 3; height: 30
                                     verticalAlignment: Text.AlignVCenter
                                     visible: pw.text === ""
                                     text: I18n.tr("Password")
-                                    color: pp.fg3
+                                    color: wifiCol.pp.fg3
                                     font.family: wifiCol.normalFont
                                     font.pixelSize: 12
                                 }
@@ -358,17 +359,17 @@ Column {
                                     verticalAlignment: TextInput.AlignVCenter
                                     clip: true
                                     echoMode: TextInput.Password
-                                    color: pp.fg
-                                    selectionColor: host.accent
+                                    color: wifiCol.pp.fg
+                                    selectionColor: wifiCol.host.accent
                                     selectedTextColor: "white"
                                     font.family: wifiCol.normalFont
                                     font.pixelSize: 12
                                     onVisibleChanged: if (visible) { text = ""; forceActiveFocus(); }
                                     Component.onCompleted: if (visible) { text = ""; forceActiveFocus(); }
                                     Keys.onPressed: event => {
-                                        if (event.key === Qt.Key_Escape) { panel.wifiPrompt = ""; event.accepted = true; }
+                                        if (event.key === Qt.Key_Escape) { wifiCol.panel.wifiPrompt = ""; event.accepted = true; }
                                         else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                                            panel.wifiSubmit(nr.modelData.ssid, text); event.accepted = true;
+                                            wifiCol.panel.wifiSubmit(nr.modelData.ssid, text); event.accepted = true;
                                         }
                                     }
                                 }
@@ -378,13 +379,13 @@ Column {
                                     y: 3; height: 30
                                     verticalAlignment: Text.AlignVCenter
                                     text: I18n.tr("Join")
-                                    color: pw.text.length > 0 ? host.accent : pp.fg3
+                                    color: pw.text.length > 0 ? wifiCol.host.accent : wifiCol.pp.fg3
                                     font.family: wifiCol.demiFont
                                     font.pixelSize: 12
                                     font.weight: Font.DemiBold
                                     MouseArea {
                                         anchors.fill: parent; anchors.margins: -6
-                                        onClicked: panel.wifiSubmit(nr.modelData.ssid, pw.text)
+                                        onClicked: wifiCol.panel.wifiSubmit(nr.modelData.ssid, pw.text)
                                     }
                                 }
                             }
@@ -395,19 +396,19 @@ Column {
 
             ActionRow {
                 label: I18n.tr("Other\u2026")
-                onTriggered: { panel.pop = ""; host.openSettings("wifi"); }
+                onTriggered: { wifiCol.panel.pop = ""; wifiCol.host.openSettings("wifi"); }
             }
         }
     }
 
     ActionRow {
-        visible: host.wifiOn && wifiCol.activeNet !== null
+        visible: wifiCol.host.wifiOn && wifiCol.activeNet !== null
         label: wifiCol.qrVisible ? I18n.tr("Hide Wi-Fi QR") : I18n.tr("Share Wi-Fi QR")
         onTriggered: wifiCol.toggleWifiQr()
     }
 
     Item {
-        visible: host.wifiOn && wifiCol.qrVisible && wifiCol.activeNet !== null
+        visible: wifiCol.host.wifiOn && wifiCol.qrVisible && wifiCol.activeNet !== null
         width: parent.width
         height: visible ? qrCol.implicitHeight + 12 : 0
         Column {
@@ -427,7 +428,7 @@ Column {
                 anchors.horizontalCenter: parent.horizontalCenter
                 font.family: wifiCol.normalFont
                 font.pixelSize: 11
-                color: wifiCol.qrError !== "" ? "#FF6961" : pp.fg2
+                color: wifiCol.qrError !== "" ? "#FF6961" : wifiCol.pp.fg2
                 text: wifiCol.qrError !== ""
                     ? wifiCol.qrError
                     : (wifiCol.qrPayload !== "" ? I18n.tr("Scan to join ") + wifiCol.qrSsid : I18n.tr("Loading\u2026"))
@@ -436,12 +437,12 @@ Column {
     }
 
     Text {
-        visible: host.wifiError !== ""
+        visible: wifiCol.host.wifiError !== ""
         width: parent.width
         leftPadding: 8; rightPadding: 8
         topPadding: 3; bottomPadding: 3
         wrapMode: Text.WordWrap
-        text: host.wifiError
+        text: wifiCol.host.wifiError
         color: "#FF6961"
         font.family: wifiCol.normalFont
         font.pixelSize: 12

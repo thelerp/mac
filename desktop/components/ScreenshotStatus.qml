@@ -37,11 +37,11 @@ PanelWindow {
             id: text
             anchors.fill: parent
             anchors.margins: 16
-            text: host.shotError
+            text: win.host.shotError
             color: "white"
             wrapMode: Text.WordWrap
             verticalAlignment: Text.AlignVCenter
-            font.family: host.fontForWeight(Font.Medium, host.fontFamily)
+            font.family: win.host.fontForWeight(Font.Medium, win.host.fontFamily)
             font.pixelSize: 13
             font.weight: Font.Medium
         }

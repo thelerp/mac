@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 // Modal UI for XDG GlobalShortcuts & RemoteDesktop portal prompts.
 // Socket and Hyprland GlobalShortcut ownership live in PortalBridge.
 
@@ -193,7 +194,7 @@ Scope {
             promptShortcuts = items;
         }
         asking = true;
-        if (dialogLoader.item) dialogLoader.item.focusInput();
+        if (dialogLoader.dialogItem) dialogLoader.dialogItem.focusInput();
     }
 
     Connections {
@@ -211,6 +212,7 @@ Scope {
 
     DeferredLoader {
         id: dialogLoader
+        readonly property var dialogItem: item
         wantOpen: root.asking
 
         PanelWindow {

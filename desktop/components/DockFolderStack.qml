@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import UI
 import Lerp.Core
@@ -99,6 +100,8 @@ Item {
 
         delegate: Item {
             id: fanItem
+            required property var modelData
+            required property int index
 
             readonly property real delay: Math.min(0.6, index * 0.06)
             readonly property real raw: Math.max(0, Math.min(1, (stack.t - delay) / Math.max(0.01, 1 - delay)))
@@ -151,8 +154,8 @@ Item {
                     sourceSize: Qt.size(80, 80)
                     fillMode: fanItem.isImg ? Image.PreserveAspectCrop : Image.PreserveAspectFit
                     source: fanItem.isImg
-                        ? ("file://" + (modelData.path || ""))
-                        : stack.host.iconSrc(modelData.isDir ? "folder" : "text-x-generic")
+                        ? ("file://" + (fanItem.modelData.path || ""))
+                        : stack.host.iconSrc(fanItem.modelData.isDir ? "folder" : "text-x-generic")
                     clip: fanItem.isImg
                 }
             }
@@ -164,7 +167,7 @@ Item {
                 anchors.right: stack.lean < 0 ? iconBox.left : undefined
                 anchors.rightMargin: stack.lean < 0 ? 6 : 0
                 width: Math.min(implicitWidth, 140)
-                text: modelData ? (modelData.name || "") : ""
+                text: fanItem.modelData ? (fanItem.modelData.name || "") : ""
                 color: "#ffffff"
                 style: Text.Outline
                 styleColor: Qt.rgba(0, 0, 0, 0.85)
@@ -182,15 +185,15 @@ Item {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onEntered: {
-                    stack.hoveredIdx = index;
+                    stack.hoveredIdx = fanItem.index;
                     stack.everHovered = true;
                 }
                 onExited: {
-                    if (stack.hoveredIdx === index)
+                    if (stack.hoveredIdx === fanItem.index)
                         stack.hoveredIdx = -1;
                 }
                 onClicked: {
-                    var it = modelData;
+                    var it = fanItem.modelData;
                     stack.close();
                     if (it.isDir)
                         Surfaces.openFiles(it.path);

@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import UI
 import Lerp.Core
@@ -22,7 +23,7 @@ Column {
             x: 8
             anchors.verticalCenter: parent.verticalCenter
             text: I18n.tr("Sound")
-            color: pp.fg
+            color: soundCol.pp.fg
             font.family: soundCol.demiFont
             font.pixelSize: 14
             font.weight: Font.DemiBold
@@ -33,26 +34,26 @@ Column {
         width: parent.width
         height: 30
         CCSlider {
-            t: pp
+            t: soundCol.pp
             gx: soundCol.gx
             alwaysShowKnob: true
             x: 4
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - 8
-            value: host.muted ? 0 : host.volume
-            leftKind: "speaker"; leftLevel: host.volLevel
+            value: soundCol.host.muted ? 0 : soundCol.host.volume
+            leftKind: "speaker"; leftLevel: soundCol.host.volLevel
             rightKind: "speaker"; rightLevel: 3
-            onMoved: v => host.setVolume(v)
+            onMoved: v => soundCol.host.setVolume(v)
         }
         MouseArea {
             x: 4
             width: 26; height: parent.height
-            onClicked: host.toggleMute()
+            onClicked: soundCol.host.toggleMute()
         }
     }
 
     Item { width: 1; height: 6 }
-    Rectangle { x: 8; width: parent.width - 16; height: 1; color: pp.sep }
+    Rectangle { x: 8; width: parent.width - 16; height: 1; color: soundCol.pp.sep }
 
     Item {
         width: parent.width
@@ -62,7 +63,7 @@ Column {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 3
             text: I18n.tr("Output")
-            color: pp.fg2
+            color: soundCol.pp.fg2
             font.family: soundCol.demiFont
             font.pixelSize: 12
             font.weight: Font.DemiBold
@@ -71,7 +72,7 @@ Column {
 
     Flickable {
         id: outFlick
-        visible: host.audioOutputs.length > 0
+        visible: soundCol.host.audioOutputs.length > 0
         width: parent.width
         height: Math.min(outList.height, 220)
         contentWidth: width
@@ -85,28 +86,28 @@ Column {
             spacing: 2
 
             Repeater {
-                model: host.audioOutputs
+                model: soundCol.host.audioOutputs
                 delegate: Item {
                     id: outRow
                     required property var modelData
-                    readonly property var parts: host.audioSplit(modelData.description || modelData.name)
-                    readonly property bool selected: !!host.sink && host.sink.id === modelData.id
+                    readonly property var parts: soundCol.host.audioSplit(modelData.description || modelData.name)
+                    readonly property bool selected: !!soundCol.host.sink && soundCol.host.sink.id === modelData.id
                     width: outList.width
                     height: 36
 
-                    Rectangle { anchors.fill: parent; radius: 10; color: pp.hover; visible: oma.containsMouse }
+                    Rectangle { anchors.fill: parent; radius: 10; color: soundCol.pp.hover; visible: oma.containsMouse }
                     Rectangle {
                         x: 8
                         anchors.verticalCenter: parent.verticalCenter
                         width: 26; height: 26; radius: 13
-                        color: outRow.selected ? "white" : (pp.dark ? Qt.rgba(1, 1, 1, 0.15) : Qt.rgba(0, 0, 0, 0.10))
+                        color: outRow.selected ? "white" : (soundCol.pp.dark ? Qt.rgba(1, 1, 1, 0.15) : Qt.rgba(0, 0, 0, 0.10))
                         Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
                         BarGlyph {
                             anchors.centerIn: parent
                             width: 14; height: 14
-                            kind: host.audioKind(outRow.modelData, true)
+                            kind: soundCol.host.audioKind(outRow.modelData, true)
                             level: 3
-                            color: outRow.selected ? "#1D1D1F" : pp.fg
+                            color: outRow.selected ? "#1D1D1F" : soundCol.pp.fg
                         }
                     }
                     Text {
@@ -115,7 +116,7 @@ Column {
                         width: parent.width - 42 - 12
                         elide: Text.ElideRight
                         text: outRow.parts[0]
-                        color: pp.fg
+                        color: soundCol.pp.fg
                         font.family: soundCol.normalFont
                         font.pixelSize: 13
                     }
@@ -123,7 +124,7 @@ Column {
                         id: oma
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: host.chooseAudio(outRow.modelData)
+                        onClicked: soundCol.host.chooseAudio(outRow.modelData)
                     }
                 }
             }
@@ -131,13 +132,13 @@ Column {
     }
 
     Text {
-        visible: host.audioOutputs.length === 0
+        visible: soundCol.host.audioOutputs.length === 0
         width: parent.width
         height: 32
         leftPadding: 8
         verticalAlignment: Text.AlignVCenter
         text: I18n.tr("No output devices")
-        color: pp.fg2
+        color: soundCol.pp.fg2
         font.family: soundCol.normalFont
         font.pixelSize: 12
     }

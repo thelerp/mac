@@ -43,17 +43,17 @@ Item {
 
     LGlass {
         anchors.fill: parent
-        dark: host.effDark
+        dark: root.host.effDark
         cornerR: 24
-        tint: host.glassOpacity
+        tint: root.host.glassOpacity
     }
 
     MenuBorder {
         anchors.fill: parent
         z: 2
         cornerR: 24
-        dark: host.effDark
-        tint: host.menuBorderColor
+        dark: root.host.effDark
+        tint: root.host.menuBorderColor
     }
 
     MouseArea {
@@ -72,9 +72,9 @@ Item {
 
         Text {
             width: parent.width
-            text: I18n.locale().toString(host.currentDate, "dddd")
-            color: barPal.fg2
-            font.family: barPal.fam
+            text: I18n.locale().toString(root.host.currentDate, "dddd")
+            color: root.barPal.fg2
+            font.family: root.barPal.fam
             font.pixelSize: 12
             font.weight: Font.DemiBold
             elide: Text.ElideRight
@@ -82,9 +82,9 @@ Item {
 
         Text {
             width: parent.width
-            text: I18n.locale().toString(host.currentDate, I18n.tr("d MMMM yyyy"))
-            color: barPal.fg
-            font.family: barPal.fam
+            text: I18n.locale().toString(root.host.currentDate, I18n.tr("d MMMM yyyy"))
+            color: root.barPal.fg
+            font.family: root.barPal.fam
             font.pixelSize: 22
             font.weight: Font.DemiBold
             elide: Text.ElideRight
@@ -99,9 +99,9 @@ Item {
                 anchors.right: navRow.left
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                text: I18n.locale().monthName(panel.calMonth, Locale.LongFormat) + " " + panel.calYear
-                color: barPal.fg
-                font.family: barPal.fam
+                text: I18n.locale().monthName(root.panel.calMonth, Locale.LongFormat) + " " + root.panel.calYear
+                color: root.barPal.fg
+                font.family: root.barPal.fam
                 font.pixelSize: 14
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
@@ -117,14 +117,14 @@ Item {
                     width: 26
                     height: 26
                     radius: 13
-                    color: prevMa.containsMouse ? barPal.hover : "transparent"
+                    color: prevMa.containsMouse ? root.barPal.hover : "transparent"
 
                     BarGlyph {
                         anchors.centerIn: parent
                         kind: "chevL"
                         width: 14
                         height: 14
-                        color: barPal.fg
+                        color: root.barPal.fg
                     }
 
                     MouseArea {
@@ -132,7 +132,7 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: panel.shiftMonth(-1)
+                        onClicked: root.panel.shiftMonth(-1)
                     }
                 }
 
@@ -140,14 +140,14 @@ Item {
                     width: 26
                     height: 26
                     radius: 13
-                    color: nextMa.containsMouse ? barPal.hover : "transparent"
+                    color: nextMa.containsMouse ? root.barPal.hover : "transparent"
 
                     BarGlyph {
                         anchors.centerIn: parent
                         kind: "chevR"
                         width: 14
                         height: 14
-                        color: barPal.fg
+                        color: root.barPal.fg
                     }
 
                     MouseArea {
@@ -155,7 +155,7 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: panel.shiftMonth(1)
+                        onClicked: root.panel.shiftMonth(1)
                     }
                 }
             }
@@ -169,7 +169,7 @@ Item {
 
                 Item {
                     required property int index
-                    readonly property int dayOfWeek: ((host.weekStartsMonday ? 0 : 6) + index) % 7 + 1
+                    readonly property int dayOfWeek: ((root.host.weekStartsMonday ? 0 : 6) + index) % 7 + 1
 
                     width: bodyCol.width / 7
                     height: 20
@@ -177,8 +177,8 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: I18n.locale().dayName(parent.dayOfWeek, Locale.NarrowFormat)
-                        color: barPal.fg3
-                        font.family: barPal.fam
+                        color: root.barPal.fg3
+                        font.family: root.barPal.fam
                         font.pixelSize: 11
                         font.weight: Font.DemiBold
                     }
@@ -191,7 +191,7 @@ Item {
             columns: 7
 
             Repeater {
-                model: panel.calData
+                model: root.panel.calData
 
                 Item {
                     required property var modelData
@@ -207,15 +207,15 @@ Item {
                         width: 28
                         height: 28
                         radius: 14
-                        color: host.accent
+                        color: root.host.accent
                         visible: !!parent.modelData.today
                     }
 
                     Text {
                         anchors.centerIn: parent
                         text: parent.modelData.n
-                        color: parent.modelData.today ? "#ffffff" : (parent.inCurMonth ? barPal.fg : barPal.fg3)
-                        font.family: barPal.fam
+                        color: parent.modelData.today ? "#ffffff" : (parent.inCurMonth ? root.barPal.fg : root.barPal.fg3)
+                        font.family: root.barPal.fam
                         font.pixelSize: 13
                         font.weight: parent.modelData.today ? Font.DemiBold : Font.Normal
                     }

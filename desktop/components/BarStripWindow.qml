@@ -33,7 +33,7 @@ PanelWindow {
         id: stripRoot
         anchors.fill: parent
 
-        property bool introSettled: Quickshell.env("GREETD_SEAMLESS_HANDOVER") !== "1" || host.reduceMotion
+        property bool introSettled: Quickshell.env("GREETD_SEAMLESS_HANDOVER") !== "1" || stripWin.host.reduceMotion
         opacity: introSettled ? 1.0 : 0.0
         transform: Translate {
             y: stripRoot.introSettled ? 0 : -stripWin.barH

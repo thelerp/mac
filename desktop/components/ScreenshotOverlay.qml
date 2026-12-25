@@ -1,5 +1,5 @@
+pragma ComponentBehavior: Bound
 import QtQuick
-import UI
 import Quickshell
 import Quickshell.Wayland
 import Lerp.Core
@@ -346,7 +346,7 @@ PanelWindow {
 
                 if (shotWin.isColorMode) {
                     shotWin.committed = true;
-                    ScreenshotService.commitColor(screenInfo.name, mouse.x * shotWin.kx, mouse.y * shotWin.ky);
+                    ScreenshotService.commitColor(shotWin.screenInfo.name, mouse.x * shotWin.kx, mouse.y * shotWin.ky);
                     return;
                 }
 
@@ -357,7 +357,7 @@ PanelWindow {
                         const w = shotWin.hoveredWin;
                         ScreenshotService.commitWindow(
                             w.toplevel,
-                            screenInfo.name,
+                            shotWin.screenInfo.name,
                             shotWin.toPixelRect(shotWin.cutX, shotWin.cutY, shotWin.cutW, shotWin.cutH)
                         );
                     }

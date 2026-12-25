@@ -49,17 +49,17 @@ Item {
 
     LGlass {
         anchors.fill: parent
-        dark: host.effDark
+        dark: root.host.effDark
         cornerR: 22
-        tint: host.glassOpacity
+        tint: root.host.glassOpacity
     }
 
     MenuBorder {
         anchors.fill: parent
         z: 2
         cornerR: 22
-        dark: host.effDark
-        tint: host.menuBorderColor
+        dark: root.host.effDark
+        tint: root.host.menuBorderColor
     }
 
     MouseArea {
@@ -74,19 +74,19 @@ Item {
         anchors.margins: 8
 
         Repeater {
-            model: host.kbLayouts
+            model: root.host.kbLayouts
 
             Rectangle {
                 id: rowItem
                 required property var modelData
                 required property int index
 
-                readonly property bool active: index === host.kbIndex
+                readonly property bool active: index === root.host.kbIndex
 
                 width: layoutList.width
                 height: 40
                 radius: 12
-                color: rowMa.containsMouse ? barPal.hover : "transparent"
+                color: rowMa.containsMouse ? root.barPal.hover : "transparent"
 
                 Text {
                     anchors.left: parent.left
@@ -95,8 +95,8 @@ Item {
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     text: rowItem.modelData.name || ""
-                    color: barPal.fg
-                    font.family: barPal.fam
+                    color: root.barPal.fg
+                    font.family: root.barPal.fam
                     font.pixelSize: 13
                     font.weight: rowItem.active ? Font.DemiBold : Font.Normal
                     elide: Text.ElideRight
@@ -108,8 +108,8 @@ Item {
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     text: (rowItem.modelData.code || "").toUpperCase()
-                    color: barPal.fg2
-                    font.family: barPal.fam
+                    color: root.barPal.fg2
+                    font.family: root.barPal.fam
                     font.pixelSize: 11
                     font.weight: Font.Medium
                 }
@@ -122,7 +122,7 @@ Item {
                     kind: "check"
                     width: 14
                     height: 14
-                    color: barPal.fg
+                    color: root.barPal.fg
                     visible: rowItem.active
                 }
 
@@ -132,8 +132,8 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        host.switchKeyboardLayout(rowItem.index);
-                        panel.pop = "";
+                        root.host.switchKeyboardLayout(rowItem.index);
+                        root.panel.pop = "";
                     }
                 }
             }

@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 // Native Lerp AppChooser ("Open With…") dialog backed by PortalBridge.
 import QtQuick
 import Quickshell

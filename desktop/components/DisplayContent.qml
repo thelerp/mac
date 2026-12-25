@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import UI
 import Lerp.Core
@@ -22,7 +23,7 @@ Column {
             x: 8
             anchors.verticalCenter: parent.verticalCenter
             text: I18n.tr("Display")
-            color: pp.fg
+            color: dispCol.pp.fg
             font.family: dispCol.demiFont
             font.pixelSize: 14
             font.weight: Font.DemiBold
@@ -33,16 +34,16 @@ Column {
         width: parent.width
         height: 30
         CCSlider {
-            t: pp
+            t: dispCol.pp
             gx: dispCol.gx
             alwaysShowKnob: true
             x: 4
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - 8
-            value: host.brightness
+            value: dispCol.host.brightness
             leftKind: "sun"; leftLevel: 1
             rightKind: "sun"; rightLevel: 3
-            onMoved: v => host.setBrightness(v)
+            onMoved: v => dispCol.host.setBrightness(v)
         }
     }
 
@@ -54,9 +55,9 @@ Column {
 
         Repeater {
             model: [
-                { id: "darkmode", title: I18n.tr("Dark Mode"), kind: "contrast", active: host.darkMode, toggle: function () { host.setAppearance(host.darkMode ? "light" : "dark"); } },
-                { id: "nightshift", title: I18n.tr("Night Shift"), kind: "nightshift", active: host.nightOn, toggle: function () { host.toggleNight(); } },
-                { id: "keepawake", title: I18n.tr("Keep Awake"), kind: "coffee", active: host.keepAwake, toggle: function () { host.toggleKeepAwake(); } }
+                { id: "darkmode", title: I18n.tr("Dark Mode"), kind: "contrast", active: dispCol.host.darkMode, toggle: function () { dispCol.host.setAppearance(dispCol.host.darkMode ? "light" : "dark"); } },
+                { id: "nightshift", title: I18n.tr("Night Shift"), kind: "nightshift", active: dispCol.host.nightOn, toggle: function () { dispCol.host.toggleNight(); } },
+                { id: "keepawake", title: I18n.tr("Keep Awake"), kind: "coffee", active: dispCol.host.keepAwake, toggle: function () { dispCol.host.toggleKeepAwake(); } }
             ]
 
             delegate: Item {
@@ -76,7 +77,7 @@ Column {
                         width: 40; height: 40; radius: 20
                         color: cell.modelData.active
                             ? "#F2F2F7"
-                            : (pp.dark
+                            : (dispCol.pp.dark
                                 ? Qt.rgba(1, 1, 1, cellMa.containsMouse ? 0.24 : 0.16)
                                 : Qt.rgba(0, 0, 0, cellMa.containsMouse ? 0.16 : 0.10))
                         scale: cellMa.pressed ? 0.92 : 1
@@ -87,7 +88,7 @@ Column {
                             anchors.centerIn: parent
                             width: 20; height: 20
                             kind: cell.modelData.kind
-                            color: cell.modelData.active ? "#1D1D1F" : pp.fg
+                            color: cell.modelData.active ? "#1D1D1F" : dispCol.pp.fg
                         }
                     }
 
@@ -96,7 +97,7 @@ Column {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: cell.modelData.title
-                        color: pp.fg
+                        color: dispCol.pp.fg
                         font.family: dispCol.demiFont
                         font.pixelSize: 12
                         font.weight: Font.DemiBold
@@ -107,7 +108,7 @@ Column {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: cell.modelData.active ? I18n.tr("On") : I18n.tr("Off")
-                        color: pp.fg2
+                        color: dispCol.pp.fg2
                         font.family: dispCol.normalFont
                         font.pixelSize: 11
                     }
