@@ -1,5 +1,6 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
-import QtMultimedia
 
 Item {
     id: root
@@ -14,49 +15,20 @@ Item {
 
         anchors.fill: parent
         active: root.active
+        // Defer QtMultimedia import until a video wallpaper is active.
+        source: root.active ? Qt.resolvedUrl("internal/LiveWallVideo.qml") : ""
+    }
 
-        sourceComponent: Item {
-            anchors.fill: parent
-
-            MediaPlayer {
-                id: player
-
-                source: "file://" + root.video
-                loops: MediaPlayer.Infinite
-                audioOutput: AudioOutput {
-                    muted: true
-                }
-                videoOutput: output
-
-                Component.onCompleted: {
-                    if (!root.paused)
-                        play();
-                }
-
-                onSourceChanged: {
-                    if (!root.paused)
-                        play();
-                }
-            }
-
-            Connections {
-                target: root
-
-                function onPausedChanged() {
-                    if (root.paused)
-                        player.pause();
-                    else
-                        player.play();
-                }
-            }
-
-            VideoOutput {
-                id: output
-
-                anchors.fill: parent
-                fillMode: VideoOutput.PreserveAspectCrop
-                visible: player.playbackState !== MediaPlayer.StoppedState && player.hasVideo
-            }
-        }
+    Binding {
+        target: loader.item
+        property: "video"
+        value: root.video
+        when: loader.item !== null
+    }
+    Binding {
+        target: loader.item
+        property: "paused"
+        value: root.paused
+        when: loader.item !== null
     }
 }

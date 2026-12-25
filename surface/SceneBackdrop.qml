@@ -1,6 +1,6 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
-import QtMultimedia
 
 Item {
     id: root
@@ -77,30 +77,19 @@ Item {
             anchors.fill: wall
             scale: wall.scale
             active: root.wallpaperVideo !== "" && !root.reduceMotion
-            sourceComponent: Item {
-                MediaPlayer {
-                    id: player
-                    source: "file://" + root.wallpaperVideo
-                    loops: MediaPlayer.Infinite
-                    videoOutput: vo
-                    Component.onCompleted: if (root.visible) play()
-                    onSourceChanged: if (root.visible) play()
-                }
-                Connections {
-                    target: root
-                    function onVisibleChanged() {
-                        if (root.visible)
-                            player.play();
-                        else
-                            player.pause();
-                    }
-                }
-                VideoOutput {
-                    id: vo
-                    anchors.fill: parent
-                    fillMode: VideoOutput.PreserveAspectCrop
-                }
-            }
+            source: active ? Qt.resolvedUrl("internal/SceneBackdropVideo.qml") : ""
+        }
+        Binding {
+            target: wallVideo.item
+            property: "video"
+            value: root.wallpaperVideo
+            when: wallVideo.item !== null
+        }
+        Binding {
+            target: wallVideo.item
+            property: "playing"
+            value: root.visible
+            when: wallVideo.item !== null
         }
 
         MultiEffect {
