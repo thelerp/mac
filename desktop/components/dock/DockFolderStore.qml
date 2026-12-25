@@ -12,19 +12,19 @@ Scope {
     property var stackFiles: []
     property var pinnedPathInfo: ({})
 
-    function loadStack(path) {
+    function loadStack(path: string): void {
         if (!path) return;
         stackPath = path;
         stackFiles = PathInfo.listStack(path, 12);
     }
 
-    function pinFolder(p) {
+    function pinFolder(p: string): void {
         p = String(p || "").replace(/^~(?=\/)/, Quickshell.env("HOME"));
         if (p !== "" && host.pinnedFolders.indexOf(p) < 0)
             host.pinnedFolders = host.pinnedFolders.concat([p]);
     }
 
-    function unpinFolder(p) {
+    function unpinFolder(p: string): void {
         if (!p) return;
         var clean = String(p).replace(/\/+$/, "") || "/", arr = Array.isArray(host.pinnedFolders) ? host.pinnedFolders : [], out = [];
         for (var i = 0; i < arr.length; i++) {
@@ -35,20 +35,21 @@ Scope {
         host.rebuild();
     }
 
-    function openPinnedFile(p) {
+    function openPinnedFile(p: string): void {
         if (p) Quickshell.execDetached(["xdg-open", String(p)]);
     }
 
-    function typeIcon(icon, generic) { return icon || generic || "text-x-generic"; }
+    function typeIcon(icon: string, generic: string): string { return icon || generic || "text-x-generic"; }
 
-    function probePinnedPaths() {
+    function probePinnedPaths(): void {
         var info = ({});
-        for (var i = 0; i < host.pinnedFolders.length; i++)
-            info[host.pinnedFolders[i]] = host.describePath(host.pinnedFolders[i]);
+        var folders = host.pinnedFolders;
+        for (var i = 0; i < folders.length; i++)
+            info[folders[i]] = host.describePath(folders[i]);
         pinnedPathInfo = info;
     }
 
-    function probeDragUrls(urls) {
+    function probeDragUrls(urls: var): void {
         var m = ({});
         for (var k in pinnedPathInfo) m[k] = pinnedPathInfo[k];
         for (var i = 0; i < urls.length; i++) {
@@ -58,7 +59,7 @@ Scope {
         pinnedPathInfo = m;
     }
 
-    function applyThumbnailReady(path, thumb) {
+    function applyThumbnailReady(path: string, thumb: string): void {
         if (!pinnedPathInfo[path]) return;
         var next = ({});
         for (var k in pinnedPathInfo) next[k] = pinnedPathInfo[k];
@@ -72,5 +73,5 @@ Scope {
         onPicked: p => folders.pinFolder(p)
     }
 
-    function pickFolderToPin(cb) { folderPick.pick(cb); }
+    function pickFolderToPin(cb: var): void { folderPick.pick(cb); }
 }

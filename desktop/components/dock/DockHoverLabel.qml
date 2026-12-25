@@ -1,4 +1,5 @@
 import QtQuick
+import UI
 import "../.."
 
 DockGlassPanel {
@@ -7,9 +8,13 @@ DockGlassPanel {
     required property var cellData
     required property bool isSep
 
-    readonly property string title: isSep ? "" : ((cellData.kind === "win" && cellData.tl && cellData.tl.title) ? cellData.tl.title : cellData.name)
-    readonly property string sub: (!isSep && cellData.kind === "win" && cellData.name && cellData.name !== title) ? cellData.name : ""
+    readonly property bool isWin: !isSep && cellData.kind === "win"
+    readonly property string cellName: isSep ? "" : String(cellData.name || "")
+    readonly property string winTitle: (isWin && cellData.tl && cellData.tl.title) ? String(cellData.tl.title) : ""
+    readonly property string title: isSep ? "" : (winTitle !== "" ? winTitle : cellName)
+    readonly property string sub: (isWin && cellName !== "" && cellName !== title) ? cellName : ""
     readonly property real fs: Math.max(9, Math.round(13 * k))
+    readonly property string normalFont: Theme.fontForWeight(Font.Normal, host.fontFamily)
 
     dark: host.darkMode
     k: host.labelK
@@ -30,7 +35,7 @@ DockGlassPanel {
         anchors.verticalCenterOffset: lp.sub !== "" ? 9.2 * lp.k : lp.bodyH / 2 + 0.5 * lp.k
         color: lp.dark ? Qt.rgba(1, 1, 1, 0.92) : Qt.rgba(0, 0, 0, 0.86)
         font.pixelSize: lp.fs
-        font.family: lp.host.fontForWeight(Font.Normal, lp.host.fontFamily)
+        font.family: lp.normalFont
     }
     Text {
         id: st
@@ -43,6 +48,6 @@ DockGlassPanel {
         anchors.verticalCenterOffset: 22.4 * lp.k
         color: lp.dark ? Qt.rgba(1, 1, 1, 0.60) : Qt.rgba(0, 0, 0, 0.58)
         font.pixelSize: Math.max(8, Math.round(10.2 * lp.k))
-        font.family: lp.host.fontForWeight(Font.Normal, lp.host.fontFamily)
+        font.family: lp.normalFont
     }
 }

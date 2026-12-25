@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import UI
 import Quickshell
@@ -14,23 +16,23 @@ import "components/DockCycle.js" as DockCycle
 Scope {
     id: root
 
-    property var hub: null
+    property ShellState hub: null
     property bool dockEnabled: true
     property bool settingsEnabled: true
     property bool desktopIcons: true
     property int desktopIconSize: 64
-    property var bar: hub ? hub.bar : null
+    property Bar bar: hub ? (hub.bar as Bar) : null
     readonly property string userName: XdgDirs.userName
 
     readonly property var monList: DisplayService.monList
     readonly property var monitorPrimary: DisplayService.monitorPrimary
 
-    function refreshMons() { DisplayService.refresh(); }
-    function setPrimary(name) { DisplayService.setPrimary(name); }
+    function refreshMons(): void { DisplayService.refresh(); }
+    function setPrimary(name: string): void { DisplayService.setPrimary(name); }
 
     readonly property var dockCfgCache: ({})
 
-    function dockForScreen(name) { return dockCfgFor(name); }
+    function dockForScreen(name: string): var { return dockCfgFor(name); }
 
     function dockCfgFor(name) {
         var gen = Settings.generation;
@@ -53,8 +55,8 @@ Scope {
 
     readonly property bool previewHold: hub ? !!hub.previewHold : false
 
-    function setAppearance(mode) { AppearanceService.setAppearance(mode); }
-    function setLook(k, v) { var o = {}; o[k] = v; Settings.patch("bar", o); }
+    function setAppearance(mode: string): void { AppearanceService.setAppearance(mode); }
+    function setLook(k: string, v: var): void { var o = {}; o[k] = v; Settings.patch("bar", o); }
 
     property string monitor: ""
     property int iconSize: 52
@@ -65,7 +67,7 @@ Scope {
     property int bottomPad: 9
     property int cornerRadius: 26
     readonly property real uiS: bar ? bar.uiScale : 1
-    function uiScaleFor(screen) {
+    function uiScaleFor(screen: ShellScreen): real {
         return (bar && bar.uiScaleFor) ? bar.uiScaleFor(screen) : uiS;
     }
     property int margin: 6
@@ -84,10 +86,10 @@ Scope {
 
     property string hideMode: "smart"
     property bool showTrash: true
-    readonly property string fontFamily: (Settings.bar && Settings.bar.fontFamily) || "Inter"
+    readonly property string fontFamily: Settings.barTyped.fontFamily || "Inter"
     readonly property string boldFontFamily: hub && hub.boldFontFamily ? hub.boldFontFamily : "Open Runde Semibold"
 
-    function fontForWeight(weight, regularFamily) { return Theme.fontForWeight(weight, regularFamily); }
+    function fontForWeight(weight: int, regularFamily: var): string { return Theme.fontForWeight(weight, regularFamily); }
 
     property bool magnificationEnabled: true
     property bool showLabels: true
@@ -97,7 +99,7 @@ Scope {
     property bool windowCapture: true
     property int hideDelay: 450
 
-    readonly property color accent: (Settings.bar && Settings.bar.accent) || "#FF402C"
+    readonly property color accent: Settings.barTyped.accent || "#FF402C"
     property bool iconTint: false
     property string iconTintColor: "#FF402C"
     property real iconTintStrength: 1.0
@@ -135,7 +137,7 @@ Scope {
     property var dockAppTail: []
     property var dockWins: ({})
 
-    function markLaunching(key) {
+    function markLaunching(key: string): void {
         if (!key) return;
         var next = ({});
         for (var lk in launching) next[lk] = launching[lk];
@@ -144,12 +146,12 @@ Scope {
         pruneTimer.restart();
     }
 
-    function openPrefs(pane) {
+    function openPrefs(pane: var): void {
         if (!settingsEnabled) return;
         Surfaces.openSettings(pane || "general");
     }
 
-    function togglePrefs(pane) {
+    function togglePrefs(pane: var): void {
         if (!settingsEnabled) return;
         if (pane === undefined || pane === "") { Surfaces.toggleSettings(); return; }
         Surfaces.openSettings(pane);
@@ -161,19 +163,19 @@ Scope {
     property alias writingPins: pinStore.writingPins
     property alias pinReloadPending: pinStore.pinReloadPending
     property alias dockDropRects: pinStore.dockDropRects
-    function pinKey(v) { return pinStore.pinKey(v); }
-    function dedupePins(list) { return pinStore.dedupePins(list); }
-    function pinEntry(id) { return pinStore.pinEntry(id); }
-    function canonicalPins(list) { return pinStore.canonicalPins(list); }
-    function persistPins(list) { pinStore.persistPins(list); }
-    function resetPins() { pinStore.resetPins(); }
-    function isPinned(id) { return pinStore.isPinned(id); }
-    function togglePin(item) { pinStore.togglePin(item); }
-    function setDockDropRect(name, rect) { pinStore.setDockDropRect(name, rect); }
-    function canPinAt(name, x, y) { return pinStore.canPinAt(name, x, y); }
-    function pinApp(entry, at) { return pinStore.pinApp(entry, at); }
-    function reorderPinned(source, from, to) { pinStore.reorderPinned(source, from, to); }
-    function resetAppsSlot() { pinStore.resetAppsSlot(); }
+    function pinKey(v: var): string { return pinStore.pinKey(v); }
+    function dedupePins(list: var): var { return pinStore.dedupePins(list); }
+    function pinEntry(id: var): DesktopEntry { return pinStore.pinEntry(id); }
+    function canonicalPins(list: var): var { return pinStore.canonicalPins(list); }
+    function persistPins(list: var): void { pinStore.persistPins(list); }
+    function resetPins(): void { pinStore.resetPins(); }
+    function isPinned(id: string): bool { return pinStore.isPinned(id); }
+    function togglePin(item: var): void { pinStore.togglePin(item); }
+    function setDockDropRect(name: string, rect: var): void { pinStore.setDockDropRect(name, rect); }
+    function canPinAt(name: string, x: real, y: real): bool { return pinStore.canPinAt(name, x, y); }
+    function pinApp(entry: var, at: var): bool { return pinStore.pinApp(entry, at); }
+    function reorderPinned(source: var, from: var, to: var): void { pinStore.reorderPinned(source, from, to); }
+    function resetAppsSlot(): void { pinStore.resetAppsSlot(); }
 
     DockPinDragState { id: pinDrag; host: root }
     property alias pinDragActive: pinDrag.pinDragActive
@@ -183,13 +185,13 @@ Scope {
     property alias pinDropIndexes: pinDrag.pinDropIndexes
     property alias pinDropCommit: pinDrag.pinDropCommit
     property alias pinDropFull: pinDrag.pinDropFull
-    function beginPinDrag(screenName, globalX, entry) { pinDrag.beginPinDrag(screenName, globalX, entry); }
-    function updatePinDrag(screenName, globalX) { pinDrag.updatePinDrag(screenName, globalX); }
-    function setPinDropIndex(screenName, idx) { pinDrag.setPinDropIndex(screenName, idx); }
-    function dropPin(screenName) { return pinDrag.dropPin(screenName); }
-    function clearPinDrag(defer) { pinDrag.clearPinDrag(defer); }
-    function beginDropCommit() { pinDrag.beginDropCommit(); }
-    function endDropCommit() { pinDrag.endDropCommit(); }
+    function beginPinDrag(screenName: string, globalX: real, entry: var): void { pinDrag.beginPinDrag(screenName, globalX, entry); }
+    function updatePinDrag(screenName: string, globalX: real): void { pinDrag.updatePinDrag(screenName, globalX); }
+    function setPinDropIndex(screenName: string, idx: int): void { pinDrag.setPinDropIndex(screenName, idx); }
+    function dropPin(screenName: string): bool { return pinDrag.dropPin(screenName); }
+    function clearPinDrag(defer: bool): void { pinDrag.clearPinDrag(defer); }
+    function beginDropCommit(): void { pinDrag.beginDropCommit(); }
+    function endDropCommit(): void { pinDrag.endDropCommit(); }
 
     function raiseWindow(tl) {
         if (!tl) return;
@@ -286,11 +288,11 @@ Scope {
     property var _dirtyKeys: ({})
     property bool _flushingDirty: false
 
-    function _serializeDockVal(v) {
+    function _serializeDockVal(v: var): string {
         return Array.isArray(v) ? JSON.stringify(v) : String(v);
     }
 
-    function _captureSnapshot() {
+    function _captureSnapshot(): void {
         var snap = ({});
         for (var i = 0; i < _dockKeys.length; i++) {
             var k = _dockKeys[i];
@@ -299,7 +301,7 @@ Scope {
         _storeSnapshot = snap;
     }
 
-    function _markDirtyFromLocal() {
+    function _markDirtyFromLocal(): void {
         if (!settingsReady || applyingStore) return;
         var dirty = Object.assign({}, _dirtyKeys);
         var any = false;
@@ -332,7 +334,7 @@ Scope {
     property bool settingsReady: false
     property bool applyingStore: false
 
-    function saveSettings() {
+    function saveSettings(): void {
         var keys = Object.keys(_dirtyKeys);
         if (keys.length === 0) return;
         var o = ({});
@@ -347,7 +349,7 @@ Scope {
         Settings.patch("dock", o);
     }
 
-    function applySettings(o) {
+    function applySettings(o: var): void {
         if (!o || typeof o !== "object") return;
         var keys = _dockKeys;
         for (var i = 0; i < keys.length; i++) {
@@ -357,27 +359,26 @@ Scope {
         _captureSnapshot();
     }
 
-    function applyGlass() {
-        var g = (Settings.glass && typeof Settings.glass === "object") ? Settings.glass : ({});
+    function applyGlass(): void {
         var m = GlassPolicy.mode;
         root.dockStyle = m === "liquid" ? "liquid" : (m === "frost" ? "blur" : "off");
-        root.glassBlur = (g.blur !== undefined) ? g.blur : 5;
-        root.glassDebug = g.debug === true;
+        root.glassBlur = Settings.glassTyped.blur;
+        root.glassDebug = Settings.glassTyped.debug;
     }
 
-    function loadSettings() {
+    function loadSettings(): void {
         if (!Settings.ready || root.settingsReady) return;
         root.applyFromStore(); root.applyGlass(); root.settingsReady = true;
         if (root.dockStyle !== "off") root.startGlass();
     }
 
-    readonly property bool litePolicy: Settings.bar ? Settings.bar.profile === "lite" : false
-    readonly property bool reduceMotionPolicy: Settings.bar ? Settings.bar.reduceMotion === true : false
-    readonly property bool capturePolicy: !root.litePolicy && !(Settings.glass && Settings.glass.reduceTransparency === true)
+    readonly property bool litePolicy: Settings.barTyped.profile === "lite"
+    readonly property bool reduceMotionPolicy: Settings.barTyped.reduceMotion
+    readonly property bool capturePolicy: !root.litePolicy && !Settings.glassTyped.reduceTransparency
     onLitePolicyChanged: if (settingsReady) rebuild()
     onCapturePolicyChanged: if (settingsReady) rebuild()
 
-    function applyFromStore() {
+    function applyFromStore(): void {
         root.applyingStore = true; root.applySettings(Settings.dock);
         root.applyingStore = false; root.rebuild();
     }
@@ -394,7 +395,7 @@ Scope {
             }
             root.applyFromStore();
         }
-        function onGlassChanged() {
+        function onGlassChanged(): void {
             if (!root.settingsReady) return;
             root.applyGlass();
         }
@@ -402,7 +403,7 @@ Scope {
 
     Connections {
         target: GlassPolicy
-        function onModeChanged() {
+        function onModeChanged(): void {
             if (!root.settingsReady) return;
             root.applyGlass();
         }
@@ -415,50 +416,60 @@ Scope {
     readonly property string logoPath: Paths.asset("lerp-logo.svg")
 
     readonly property bool trashFull: Trash.full
-    function trashCheck() { Trash.refresh(); }
-    function emptyTrash() { if (Trash.empty()) AppHelpers.playSound("trash", 0.8); }
+    function trashCheck(): void { Trash.refresh(); }
+    function emptyTrash(): void { if (Trash.empty()) AppHelpers.playSound("trash", 0.8); }
 
-    DockWindowController { id: winCtrl; host: root }
+    DockWindowController {
+        id: winCtrl
+        host: root
+        iconSize: root.iconSize
+        uiS: root.uiS
+        appsIconPath: root.appsIconPath
+        logoPath: root.logoPath
+        trashFull: root.trashFull
+        litePolicy: root.litePolicy
+        capturePolicy: root.capturePolicy
+    }
     property alias winIdList: winCtrl.winIdList
     property alias winIdNext: winCtrl.winIdNext
     property alias windowTick: winCtrl.windowTick
     onWindowTickChanged: root.rebuild()
-    function scheduleWindowTick() { winCtrl.scheduleWindowTick(); }
-    function isShellApp(appId) { return winCtrl.isShellApp(appId); }
-    function lookup(appId) { return winCtrl.lookup(appId); }
-    function keyOf(appId) { return winCtrl.keyOf(appId); }
-    function winIdFor(tl) { return winCtrl.winIdFor(tl); }
-    function winAge(tl) { return winCtrl.winAge(tl); }
-    function iconSrc(icon, logicalPx) { return winCtrl.iconSrc(icon, logicalPx); }
-    function cellIconSrc(it, logicalPx) { return winCtrl.cellIconSrc(it, logicalPx); }
-    function appOf(tl) { return winCtrl.appOf(tl); }
-    function hyprFor(tl) { return winCtrl.hyprFor(tl); }
-    function windowsFor(key) { return winCtrl.windowsFor(key); }
-    function focusOrToggleWindow(tl) { winCtrl.focusOrToggleWindow(tl); }
-    function launchDesktopEntry(entry) { winCtrl.launchDesktopEntry(entry); }
-    function activate(item, forceNew, screenName) { winCtrl.activate(item, forceNew, screenName); }
-    function menuFor(item, screenName) { return winCtrl.menuFor(item, screenName); }
+    function scheduleWindowTick(): void { winCtrl.scheduleWindowTick(); }
+    function isShellApp(appId: string): bool { return winCtrl.isShellApp(appId); }
+    function lookup(appId: string): DesktopEntry { return winCtrl.lookup(appId); }
+    function keyOf(appId: string): string { return winCtrl.keyOf(appId); }
+    function winIdFor(tl: Toplevel): int { return winCtrl.winIdFor(tl); }
+    function winAge(tl: Toplevel): real { return winCtrl.winAge(tl); }
+    function iconSrc(icon: string, logicalPx: real): string { return winCtrl.iconSrc(icon, logicalPx); }
+    function cellIconSrc(it: var, logicalPx: real): string { return winCtrl.cellIconSrc(it, logicalPx); }
+    function appOf(tl: Toplevel): string { return winCtrl.appOf(tl); }
+    function hyprFor(tl: Toplevel): var { return winCtrl.hyprFor(tl); }
+    function windowsFor(key: string): var { return winCtrl.windowsFor(key); }
+    function focusOrToggleWindow(tl: Toplevel): void { winCtrl.focusOrToggleWindow(tl); }
+    function launchDesktopEntry(entry: var): void { winCtrl.launchDesktopEntry(entry); }
+    function activate(item: var, forceNew: bool, screenName: string): void { winCtrl.activate(item, forceNew, screenName); }
+    function menuFor(item: var, screenName: string): var { return winCtrl.menuFor(item, screenName); }
 
     DockMonitorTracker { id: monitorTracker; host: root }
     property alias busyMonitors: monitorTracker.busyMonitors
     property alias monData: monitorTracker.monData
     property alias winOwner: monitorTracker.winOwner
-    function refreshBusy() { monitorTracker.refreshBusy(); }
-    function computeBusy(clients) { monitorTracker.computeBusy(clients); }
-    function setDockRect(monName, x, w, h) { monitorTracker.setDockRect(monName, x, w, h); }
-    function clearDockRect(monName) { monitorTracker.clearDockRect(monName); }
-    function monitorSnapshot(name) { return monitorTracker.monitorSnapshot(name); }
-    function screenForName(name) { return monitorTracker.screenForName(name); }
-    function previewWorkspaceId(name) { return monitorTracker.previewWorkspaceId(name); }
-    function activeWorkspaceIds(name) { return monitorTracker.activeWorkspaceIds(name); }
-    function workspaceIdOf(tl) { return monitorTracker.workspaceIdOf(tl); }
-    function monitorNameOf(tl) { return monitorTracker.monitorNameOf(tl); }
-    function orderWindows(wins, screenName) { return monitorTracker.orderWindows(wins, screenName); }
-    function preferredWindow(key, screenName) { return monitorTracker.preferredWindow(key, screenName); }
+    function refreshBusy(): void { monitorTracker.refreshBusy(false); }
+    function computeBusy(clients: var): void { monitorTracker.computeBusy(clients); }
+    function setDockRect(monName: string, x: real, w: real, h: real): void { monitorTracker.setDockRect(monName, x, w, h); }
+    function clearDockRect(monName: string): void { monitorTracker.clearDockRect(monName); }
+    function monitorSnapshot(name: string): var { return monitorTracker.monitorSnapshot(name); }
+    function screenForName(name: string): ShellScreen { return monitorTracker.screenForName(name); }
+    function previewWorkspaceId(name: string): int { return monitorTracker.previewWorkspaceId(name); }
+    function activeWorkspaceIds(name: string): var { return monitorTracker.activeWorkspaceIds(name); }
+    function workspaceIdOf(tl: Toplevel): int { return monitorTracker.workspaceIdOf(tl); }
+    function monitorNameOf(tl: Toplevel): string { return monitorTracker.monitorNameOf(tl); }
+    function orderWindows(wins: var, screenName: string): var { return monitorTracker.orderWindows(wins, screenName); }
+    function preferredWindow(key: string, screenName: string): Toplevel { return monitorTracker.preferredWindow(key, screenName); }
 
     property var wheelAcc: DockCycle.wheelState()
 
-    function wheelCycle(item, ev, screenName) {
+    function wheelCycle(item: var, ev: var, screenName: string): bool {
         if (!item || !item.key || item.special || (item.kind !== "app" && item.kind !== "win")) return false;
         var stepRes = DockCycle.wheelStep(wheelAcc, DockCycle.wheelUnits(ev), Date.now());
         wheelAcc = stepRes.state;
@@ -491,14 +502,14 @@ Scope {
     property alias stackPath: folderStore.stackPath
     property alias stackFiles: folderStore.stackFiles
     property alias pinnedPathInfo: folderStore.pinnedPathInfo
-    function loadStack(path) { folderStore.loadStack(path); }
-    function pinFolder(p) { folderStore.pinFolder(p); }
-    function unpinFolder(p) { folderStore.unpinFolder(p); }
-    function openPinnedFile(p) { folderStore.openPinnedFile(p); }
-    function probePinnedPaths() { folderStore.probePinnedPaths(); }
-    function probeDragUrls(urls) { folderStore.probeDragUrls(urls); }
-    function typeIcon(icon, generic) { return folderStore.typeIcon(icon, generic); }
-    function pickFolderToPin(cb) { folderStore.pickFolderToPin(cb); }
+    function loadStack(path: string): void { folderStore.loadStack(path); }
+    function pinFolder(p: string): void { folderStore.pinFolder(p); }
+    function unpinFolder(p: string): void { folderStore.unpinFolder(p); }
+    function openPinnedFile(p: string): void { folderStore.openPinnedFile(p); }
+    function probePinnedPaths(): void { folderStore.probePinnedPaths(); }
+    function probeDragUrls(urls: var): void { folderStore.probeDragUrls(urls); }
+    function typeIcon(icon: string, generic: string): string { return folderStore.typeIcon(icon, generic); }
+    function pickFolderToPin(cb: var): void { folderStore.pickFolderToPin(cb); }
 
     function urlToPath(u) {
         var s = String(u || "");
@@ -524,7 +535,7 @@ Scope {
         return pinnedAny;
     }
 
-    function describePath(p) {
+    function describePath(p: string): var {
         var o = PathInfo.info(p);
         if (o.kind === "f" && !o.thumb) PathInfo.requestThumbnail(p);
         return { kind: o.kind, icon: o.kind !== "f" ? "folder" : (o.thumb ? o.thumb : typeIcon(o.icon, o.genericIcon)) };
@@ -532,10 +543,10 @@ Scope {
 
     Connections {
         target: PathInfo
-        function onThumbnailReady(path, thumb) { folderStore.applyThumbnailReady(path, thumb); }
+        function onThumbnailReady(path: string, thumb: string): void { folderStore.applyThumbnailReady(path, thumb); }
     }
 
-    function rebuild() {
+    function rebuild(): void {
         var built = winCtrl.buildPrefixAndWins(pinned, launching);
         if (built.launchingChanged) launching = built.nextLaunching;
         winOwner = built.owner;
@@ -593,7 +604,7 @@ Scope {
 
     onDockStyleChanged: if (dockStyle !== "off") startGlass()
 
-    function startGlass() {
+    function startGlass(): void {
         if (GlassPolicy.mode === "none") return;
         if (bar && bar.startGlass) bar.startGlass();
         refreshBusy();
@@ -641,9 +652,9 @@ Scope {
         function reset(): void { root.resetPins(); }
     }
 
-    Connections { target: ToplevelManager.toplevels; function onValuesChanged() { root.rebuild(); settle.restart(); root.scheduleWindowTick(); } }
-    Connections { target: DesktopEntries.applications; function onValuesChanged() { root.rebuild(); } }
-    Connections { target: Quickshell; function onScreensChanged() { root.refreshBusy(); root.rebuild(); } }
+    Connections { target: ToplevelManager.toplevels; function onValuesChanged(): void { root.rebuild(); settle.restart(); root.scheduleWindowTick(); } }
+    Connections { target: DesktopEntries.applications; function onValuesChanged(): void { root.rebuild(); } }
+    Connections { target: Quickshell; function onScreensChanged(): void { root.refreshBusy(); root.rebuild(); } }
 
     Timer { id: settle; interval: 350; repeat: false; onTriggered: { root.rebuild(); root.refreshBusy(); } }
     Timer { id: pruneTimer; interval: 8200; repeat: false; onTriggered: root.rebuild() }

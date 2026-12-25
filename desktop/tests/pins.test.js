@@ -230,17 +230,17 @@ ok(/function pinApp\(entry, at\)[\s\S]{0,500}out\.splice\(pos, 0, entry\.id\)[\s
 ok(/setDockDropRect\(screenInfo\.name, dockDropRect\)/.test(dockUi),
    'DockWindow publishes its drop strip');
 ok(/property real pinGap: pinGapTarget\s*\n\s*Behavior on pinGap \{/.test(dockUi) &&
-   /width: row\.width \+ host\.hPad \* 2 \+ win\.dDockPluginsRoom \+ win\.pinGap\b/.test(dockUi) &&
+   /width: row\.width \+ (?:win\.)?host\.hPad \* 2 \+ win\.dDockPluginsRoom \+ win\.pinGap\b/.test(dockUi) &&
    /horizontalCenterOffset: -win\.dDockPluginsRoom \/ 2 - win\.pinGap \/ 2/.test(dockUi) &&
-   /readonly property real pinShift: pinSide \* dockWindow\.pinGap/.test(dockUi) &&
+   /readonly property real pinShift: (?:cell\.)?pinSide \* (?:cell\.)?dockWindow\.pinGap/.test(dockUi) &&
    /Translate \{ x: cell\.dx \+ cell\.pinShift \}/.test(dockUi) &&
    /onPinGapChanged: if \(pinGap <= 0 && !gapWanted\) pinGapIndex = -1/.test(dockUi) &&
    !/pinGapW|pinSettle|Behavior on width|__pinGap/.test(dockUi),
    'drag-to-pin: one animated pinGap drives glass width, row centre and cell shift (no sideways drift), index latched while closing');
-ok(/onDropped:[\s\S]{0,260}drop\.accept\(Qt\.CopyAction\)[\s\S]{0,400}if \(!dockWindow\.gapWanted\) \{[^}]*host\.openDroppedFiles\(cell\.cellData, drop\.urls\)/.test(dockUi),
+ok(/onDropped:[\s\S]{0,260}drop\.accept\(Qt\.CopyAction\)[\s\S]{0,400}if \(!(?:cell\.)?dockWindow\.gapWanted\) \{[^}]*(?:cell\.)?host\.openDroppedFiles\(cell\.cellData, drop\.urls\)/.test(dockUi),
    'the Dock drops files onto the app cell that accepted them');
 ok(/onEntered:[\s\S]{0,400}dropSpring\.restart\(\)/.test(dockUi) &&
-   /onTriggered: if \(!dockWindow\.gapWanted\) host\.springApp\(cell\.cellData/.test(dockUi),
+   /onTriggered: if \(!(?:cell\.)?dockWindow\.gapWanted\) (?:cell\.)?host\.springApp\(cell\.cellData/.test(dockUi),
    'a file held over an app spring-loads it (but not over the pinned-paths gap)');
 ok(/var tail = \[\];\s*for \(var pf = 0; pf < pinnedFolders\.length; pf\+\+\)/.test(src) &&
    !/prefix\.push\(\{ kind: isFile/.test(src),
@@ -249,8 +249,8 @@ ok(/function onDockChanged\(\)\s*\{[\s\S]*?if \(saveTimer\.running\)[\s\S]*?save
    'a store reload writes pending local Dock edits first, so a fresh pin is never reverted');
 const spotlight = fs.readFileSync(path.join(root, 'components/SpotlightWindow.qml'), 'utf8');
 ok(/dragGhostLoader\.startAppPin\(cell\.e/.test(spotlight) && /appPinGhost\.start\(entry/.test(spotlight) &&
-   /dock\.dropPin\(screenInfo\.name\)/.test(spotlight) &&
-   /dock\.beginPinDrag\(screenInfo\.name/.test(spotlight) &&
+   /(?:spotWin\.)?dock\.dropPin\((?:spotWin\.)?screenInfo\.name\)/.test(spotlight) &&
+   /(?:spotWin\.)?dock\.beginPinDrag\((?:spotWin\.)?screenInfo\.name/.test(spotlight) &&
    /readonly property var dock: host && host\.hub \? host\.hub\.dock : null/.test(spotlight),
    'Spotlight drags Applications through the shared hub Dock and pins at the live insertion index');
 ok(/page\.dock\.togglePin\(appRow\.modelData\)/.test(
@@ -294,14 +294,14 @@ ok(/function pin\(id: string\): void \{[\s\S]{0,420}if \(!have\) out\.push\(e\.i
 }
 ok(/function fileDragEnter\(drag, xInUi\) \{\s*drag\.accept\(Qt\.CopyAction\)/.test(dockUi) &&
    /DropArea \{\s*id: fileDrop[\s\S]{0,600}ui\.fileDragEnter\(drag/.test(dockUi) &&
-   /function fileDropPin\(drop\) \{[\s\S]{0,200}host\.beginDropCommit\(\);\s*ui\.fileDrag = false;\s*var ok = host\.pinDroppedUrls\(drop\.urls, inZone \? at : undefined\);\s*host\.endDropCommit\(\);/.test(dockUi) &&
+   /function fileDropPin\(drop\) \{[\s\S]{0,200}(?:win\.)?host\.beginDropCommit\(\);\s*ui\.fileDrag = false;\s*var ok = (?:win\.)?host\.pinDroppedUrls\(drop\.urls, inZone \? at : undefined\);\s*(?:win\.)?host\.endDropCommit\(\);/.test(dockUi) &&
    /!tearing && !fileDrag/.test(dockUi),
    'the whole Dock accepts file-manager drops as Copy, reveals an auto-hidden Dock and swaps the gap for the new cell in one update');
 ok(/var mode = pinHere \? "app" : \(ui\.fileDrag \? "path" : ""\)/.test(dockUi) &&
    /readonly property real pinGapTarget: gapWanted \?/.test(dockUi) &&
    /pinGapIndex = gapAt >= 0 \? gapAt : \(afterIdx >= 0 \? afterIdx : lastIdx \+ 1\)/.test(dockUi),
    'a file-manager drag opens the same animated gap among the pinned folders and files');
-ok(/kind: isFile \? "file" : "folder"/.test(src) && /cell\.cellData\.kind === "file"\) \{\s*host\.openPinnedFile/.test(dockUi),
+ok(/kind: isFile \? "file" : "folder"/.test(src) && /cell\.cellData\.kind === "file"\) \{\s*(?:cell\.)?host\.openPinnedFile/.test(dockUi),
    'pinned plain files become "file" cells that open with xdg-open');
 
 ok(/^import Lerp.Files$/m.test(src) && /PathInfo\.info\(p\)/.test(src) && /target: PathInfo/.test(src) && !/python/.test(src),

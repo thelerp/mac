@@ -4,7 +4,9 @@ import Quickshell
 Scope {
     id: lm
 
-    required property var dockWindow
+    required property ShellScreen mon
+    required property bool windowVisible
+    required property int leaveMs
     required property var host
 
     // ScriptModel preserves delegate identity by key across rebuilds while visible data reads localMap.
@@ -21,7 +23,7 @@ Scope {
     property int localSepCount: 0
     property string localSig: ""
 
-    function cloneCells(src) {
+    function cloneCells(src: var): var {
         var out = [];
         for (var i = 0; i < src.length; i++) {
             var cp = {};
@@ -31,12 +33,12 @@ Scope {
         return out;
     }
 
-    function syncList() {
+    function syncList(): void {
         var now = Date.now();
-        var scrName = dockWindow.mon && dockWindow.mon.name ? dockWindow.mon.name : "";
+        var scrName = mon ? mon.name : "";
         var list = cloneCells(host.dockAppPrefix);
         list.push({ kind: "sep", key: "sep:win" });
-        var wins = (dockWindow.visible && scrName !== "") ? (host.dockWins[scrName] || []) : [];
+        var wins = (windowVisible && scrName !== "") ? (host.dockWins[scrName] || []) : [];
         for (var wj = 0; wj < wins.length; wj++) list.push(cloneCells([wins[wj]])[0]);
         if (wins.length > 0) list.push({ kind: "sep", key: "sep:trash" });
         var tail = cloneCells(host.dockAppTail);
@@ -46,7 +48,7 @@ Scope {
         var liveKeys = {};
         for (var lq = 0; lq < list.length; lq++) if (list[lq].key) liveKeys[list[lq].key] = true;
         var LV = {};
-        for (var lk2 in localLeaving) if (!liveKeys[lk2] && now - localLeaving[lk2] < host.leaveMs) LV[lk2] = localLeaving[lk2];
+        for (var lk2 in localLeaving) if (!liveKeys[lk2] && now - localLeaving[lk2] < leaveMs) LV[lk2] = localLeaving[lk2];
         if (!firstBuild) {
             var prev = localItems || [];
             for (var pv = 0; pv < prev.length; pv++) {
@@ -108,5 +110,5 @@ Scope {
         }
     }
 
-    Timer { id: leaveTimer; interval: lm.host.leaveMs + 30; onTriggered: lm.syncList() }
+    Timer { id: leaveTimer; interval: lm.leaveMs + 30; onTriggered: lm.syncList() }
 }

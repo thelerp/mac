@@ -1,5 +1,7 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
+import Quickshell
 import UI
 
 Item {
@@ -7,10 +9,16 @@ Item {
     anchors.fill: parent
 
     required property var host
-    required property var mon
+    required property ShellScreen mon
     property real monScale: (mon && mon.devicePixelRatio > 0) ? mon.devicePixelRatio : 1.0
     required property var cellData
     required property bool isSep
+    required property string cellKey
+    required property string cellKind
+    required property string cellSpecial
+    required property bool cellRunning
+    required property bool dockDark
+    required property bool hubWindowCapture
     required property bool pressed
     required property bool windowVisible
     required property bool tucked
@@ -35,15 +43,15 @@ Item {
 
     // App cells always show their plain icon; only window cells show a live preview
     // (with the app's icon as a badge), grouped next to the Trash.
-    readonly property var thumbWin: (!isSep && cellData.kind === "win") ? cellData.tl : null
+    readonly property var thumbWin: (!isSep && cellKind === "win") ? cellData.tl : null
     // The capture only restarts when the window itself changes — refreshed Dock data hands the cell
     // the same window again, and re-binding it used to blank the live preview for ~2 s.
     property var heldTl: null
-    readonly property string winAddr: { if (!thumbWin) return ""; var h = host.hyprFor(thumbWin); return h ? String(h.address).replace(/^0x/, "") : ""; }
-    readonly property bool closingWin: winAddr !== "" && host.hub && host.hub.closingWins[winAddr] === true
     onThumbWinChanged: if (thumbWin !== heldTl) heldTl = thumbWin
     readonly property bool useThumb: thumbWin !== null
-    readonly property bool thumbReady: useThumb && thumbLoader.item !== null && thumbLoader.item.thumbReady
+    readonly property var thumbItem: useThumb ? tileOverlayLoader.item : null
+    readonly property bool thumbReady: useThumb && thumbItem !== null && Boolean(thumbItem.thumbReady)
+    readonly property bool wantEffect: !vis.isSep && !vis.useThumb && (vis.iconTint || (vis.pressed && !vis.useTintShader))
 
     Component.onCompleted: heldTl = thumbWin
 
@@ -52,17 +60,17 @@ Item {
         width: 1
         height: vis.iconSize * 0.85
         anchors.centerIn: parent
-        color: vis.host.dockDark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, 0.22)
+        color: vis.dockDark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, 0.22)
     }
 
-    readonly property bool isAppTile: !vis.isSep && !!vis.cellData && vis.cellData.kind === "app" && vis.cellData.special !== "trash"
+    readonly property bool isAppTile: !vis.isSep && vis.cellKind === "app" && vis.cellSpecial !== "trash"
     readonly property bool useTintShader: vis.isAppTile && !vis.iconTint && Theme.iconStyle === "tinted" && String(Theme.iconTintShaderUrl) !== ""
-    readonly property bool useBadgeTintShader: !vis.isSep && !!vis.cellData && vis.cellData.kind === "win" && !vis.iconTint
+    readonly property bool useBadgeTintShader: !vis.isSep && vis.cellKind === "win" && !vis.iconTint
 
     TintedIconImage {
         id: img
         // Drawn directly unless the explicit tint/press MultiEffect is active.
-        visible: !vis.isSep && !vis.thumbReady && !(vis.iconTint || (vis.pressed && !vis.useTintShader))
+        visible: !vis.isSep && !vis.thumbReady && !vis.wantEffect
         property real lift: 0
         readonly property real mscale: vis.monScale
         // Rasterize at the magnified physical size so hover magnification stays sharp.
@@ -84,7 +92,7 @@ Item {
         source: vis.isSep ? "" : vis.host.cellIconSrc(vis.cellData, magLogicalPx)
         // image://icon/ multiplies sourceSize by integer Screen.devicePixelRatio; divide it back out so the texture matches magPhysPx 1:1.
         readonly property real providerScale: String(source).indexOf("image://icon/") === 0
-                                              ? Math.max(1, Math.round(vis.mon && vis.mon.devicePixelRatio ? vis.mon.devicePixelRatio : 1))
+                                              ? Math.max(1, Math.round(vis.mon && vis.mon.devicePixelRatio > 0 ? vis.mon.devicePixelRatio : 1))
                                               : 1
         readonly property int texPx: Math.max(1, Math.round(magPhysPx / providerScale))
         sourceSize: Qt.size(texPx, texPx)
@@ -95,75 +103,69 @@ Item {
     }
 
     Loader {
+        id: tileOverlayLoader
         anchors.fill: img
-        active: !vis.isSep && !vis.thumbReady && (vis.iconTint || (vis.pressed && !vis.useTintShader))
-        sourceComponent: Component {
-            MultiEffect {
-                anchors.fill: parent
-                source: img
-                shadowEnabled: false
-                saturation: vis.iconTint ? -0.75 * vis.iconTintStrength : 0.0
-                colorization: vis.iconTint ? 1.0 * vis.iconTintStrength : 0.0
-                brightness: (vis.pressed ? -0.3 : 0.0) + (vis.iconTint ? 0.14 * vis.iconTintStrength : 0.0)
-                contrast: vis.iconTint ? 0.04 * vis.iconTintStrength : 0.0
-                colorizationColor: vis.iconTintColor
-            }
+        active: vis.useThumb || vis.wantEffect
+        sourceComponent: vis.useThumb ? thumbComp : (vis.wantEffect ? effectComp : null)
+    }
+
+    Component {
+        id: effectComp
+        MultiEffect {
+            anchors.fill: parent
+            source: img
+            shadowEnabled: false
+            saturation: vis.iconTint ? -0.75 * vis.iconTintStrength : 0.0
+            colorization: vis.iconTint ? 1.0 * vis.iconTintStrength : 0.0
+            brightness: (vis.pressed ? -0.3 : 0.0) + (vis.iconTint ? 0.14 * vis.iconTintStrength : 0.0)
+            contrast: vis.iconTint ? 0.04 * vis.iconTintStrength : 0.0
+            colorizationColor: vis.iconTintColor
         }
     }
 
-    Loader {
-        id: thumbLoader
-        anchors.fill: img
-        active: vis.useThumb
-        sourceComponent: Component {
-            Item {
-                id: th
-                anchors.fill: parent
-                readonly property bool thumbReady: sv.hasContent === undefined || sv.hasContent === true
-                // Keep 1% opacity while loading so the renderer does not pause capture.
-                opacity: thumbReady ? 1 : 0.01
+    Component {
+        id: thumbComp
+        Item {
+            id: th
+            anchors.fill: parent
+            readonly property bool thumbReady: sv.hasContent === undefined || sv.hasContent === true
+            // Keep 1% opacity while loading so the renderer does not pause capture.
+            opacity: thumbReady ? 1 : 0.01
 
-                Rectangle {
-                    x: sv.x
-                    y: sv.y + 3
-                    width: sv.width
-                    height: sv.height
-                    radius: 5
-                    color: Qt.rgba(0, 0, 0, 0.32)
-                }
-                SafeCapture {
-                    id: sv
-                    anchors.centerIn: parent
-                    want: (vis.host.hub && (!vis.host.hub.windowCapture || !vis.windowCapture))
-                          ? null : ((!vis.tucked && vis.windowVisible) ? vis.heldTl : null)
-                    graceMs: 400
-                    wantLive: false
-                    targetFps: 10
-                    readonly property real ar: (implicitWidth > 0 && implicitHeight > 0)
-                                               ? implicitWidth / implicitHeight : 4 / 3
-                    width: vis.useThumb ? Math.min(th.width, th.height * ar) : 0
-                    height: vis.useThumb ? width / ar : 0
-                }
-                Rectangle {
-                    anchors.fill: sv
-                    radius: 3
-                    color: vis.pressed ? Qt.rgba(0, 0, 0, 0.3) : "transparent"
-                    border.width: 1
-                    border.color: vis.host.dockDark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, 0.28)
-                }
+            Rectangle {
+                x: sv.x
+                y: sv.y + 3
+                width: sv.width
+                height: sv.height
+                radius: 5
+                color: Qt.rgba(0, 0, 0, 0.32)
             }
-        }
-    }
-
-    Loader {
-        active: vis.thumbReady
-        width: vis.thumbReady ? img.width * 0.46 : 0
-        height: width
-        x: vis.thumbReady ? (img.x + img.width - width + 3) : 0
-        y: vis.thumbReady ? (img.y + img.height - height + 3) : 0
-        sourceComponent: Component {
+            SafeCapture {
+                id: sv
+                anchors.centerIn: parent
+                want: (!vis.hubWindowCapture || !vis.windowCapture)
+                      ? null : ((!vis.tucked && vis.windowVisible) ? vis.heldTl : null)
+                graceMs: 400
+                wantLive: false
+                targetFps: 10
+                readonly property real ar: (implicitWidth > 0 && implicitHeight > 0)
+                                           ? implicitWidth / implicitHeight : 4 / 3
+                width: vis.useThumb ? Math.min(th.width, th.height * ar) : 0
+                height: vis.useThumb ? width / ar : 0
+            }
+            Rectangle {
+                anchors.fill: sv
+                radius: 3
+                color: vis.pressed ? Qt.rgba(0, 0, 0, 0.3) : "transparent"
+                border.width: 1
+                border.color: vis.dockDark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, 0.28)
+            }
             TintedIconImage {
-                anchors.fill: parent
+                visible: th.thumbReady
+                width: th.width * 0.46
+                height: width
+                x: th.width - width + 3
+                y: th.height - height + 3
                 source: img.source
                 sourceSize: Qt.size(Math.ceil(vis.iconSize * vis.magnification * 0.6),
                                     Math.ceil(vis.iconSize * vis.magnification * 0.6))
@@ -174,16 +176,16 @@ Item {
     }
 
     Rectangle {
-        visible: !vis.isSep && !!vis.cellData.running && vis.showIndicators
+        visible: !vis.isSep && vis.cellRunning && vis.showIndicators
         width: 4; height: 4; radius: 2
-        color: vis.host.dockDark ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(0, 0, 0, 0.6)
+        color: vis.dockDark ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(0, 0, 0, 0.6)
         anchors.horizontalCenter: parent.horizontalCenter
         y: vis.height + 3
     }
 
-    readonly property bool wantBounce: !vis.isSep && vis.bounceOnLaunch && vis.host.launching[vis.cellData.key] !== undefined
+    readonly property bool wantBounce: !vis.isSep && vis.bounceOnLaunch && vis.host.launching[vis.cellKey] !== undefined
     property bool bounceShown: false
-    function bounceStep() {
+    function bounceStep(): void {
         if (vis.tucked) return;
         if (vis.wantBounce) { vis.bounceShown = true; if (!bounceAnim.running && !settleAnim.running) bounceAnim.start(); }
         else if (vis.bounceShown && !bounceAnim.running && !settleAnim.running) { vis.bounceShown = false; settleAnim.start(); }

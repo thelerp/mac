@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import UI
 import Lerp.Core
@@ -12,22 +13,26 @@ DockGlassPanel {
     required property real menuIconTop
     required property real panelWidth
     required property real fallbackY
+    readonly property real labelK: host.labelK
+    readonly property bool darkMode: host.darkMode
+    readonly property color accentColor: host.accent
+    readonly property string normalFont: Theme.fontForWeight(Font.Normal, host.fontFamily)
 
     property string armed: ""
     property real menuTailX: -1
     property real menuTextW: 0
-    readonly property real menuW: Math.max(Math.round(168 * host.labelK), Math.min(Math.round(360 * host.labelK), Math.ceil(menuTextW) + Math.round(38 * host.labelK)))
+    readonly property real menuW: Math.max(Math.round(168 * labelK), Math.min(Math.round(360 * labelK), Math.ceil(menuTextW) + Math.round(38 * labelK)))
 
     signal dismissed()
 
     TextMetrics {
         id: menuTm
-        font.pixelSize: Math.max(9, Math.round(13 * menu.host.labelK))
-        font.family: menu.host.fontForWeight(Font.Normal, menu.host.fontFamily)
+        font.pixelSize: Math.max(9, Math.round(13 * menu.labelK))
+        font.family: menu.normalFont
     }
 
-    function measureMenu() {
-        var w = 0;
+    function measureMenu(): void {
+        var w = 0.0;
         if (!menuModel) { menuTextW = 0; return; }
         for (var i = 0; i < menuModel.length; i++) {
             var e = menuModel[i];
@@ -39,7 +44,7 @@ DockGlassPanel {
         menuTextW = w;
     }
 
-    function updateMenuTail() {
+    function updateMenuTail(): void {
         if (!open) return;
         var w = menuW;
         var idealX = menuCx - w / 2;
@@ -71,8 +76,8 @@ DockGlassPanel {
     Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
 
     frosted: false
-    dark: host.darkMode
-    k: host.labelK
+    dark: darkMode
+    k: labelK
     radius: 14 * k
     tailW: 24 * k
     tailH: 9 * k
@@ -100,7 +105,9 @@ DockGlassPanel {
                 required property var modelData
                 readonly property bool isSep: modelData.kind === "sep"
                 readonly property bool off: !isSep && modelData.disabled === true
-                readonly property bool armedNow: !isSep && modelData.confirm === true && menu.armed === modelData.label
+                readonly property string itemLabel: isSep ? "" : String(modelData.label || "")
+                readonly property bool itemConfirm: !isSep && modelData.confirm === true
+                readonly property bool armedNow: itemConfirm && menu.armed === itemLabel
                 width: menuCol.width
                 height: isSep ? Math.round(11 * menu.k) : Math.round(26 * menu.k)
 
@@ -116,7 +123,7 @@ DockGlassPanel {
                     visible: !mi.isSep && !mi.off && mia.containsMouse
                     anchors.fill: parent
                     radius: Math.round(6 * menu.k)
-                    color: mi.armedNow ? "#FF453A" : menu.host.accent
+                    color: mi.armedNow ? "#FF453A" : menu.accentColor
                 }
                 Text {
                     visible: !mi.isSep
@@ -124,21 +131,21 @@ DockGlassPanel {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 2 * Math.round(11 * menu.k)
                     elide: Text.ElideRight
-                    text: mi.isSep ? "" : (mi.armedNow ? I18n.tr("Click again to confirm") : I18n.tr(mi.modelData.label))
+                    text: mi.isSep ? "" : (mi.armedNow ? I18n.tr("Click again to confirm") : I18n.tr(mi.itemLabel))
                     color: (!mi.isSep && !mi.off && mia.containsMouse) ? "white"
                          : (mi.off ? (menu.dark ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(0, 0, 0, 0.28))
                                    : (menu.dark ? Qt.rgba(1, 1, 1, 0.92) : Qt.rgba(0, 0, 0, 0.86)))
                     font.pixelSize: Math.max(9, Math.round(13 * menu.k))
-                    font.family: menu.host.fontForWeight(Font.Normal, menu.host.fontFamily)
+                    font.family: menu.normalFont
                 }
                 MouseArea {
                     id: mia
                     anchors.fill: parent
                     enabled: !mi.isSep && !mi.off
                     hoverEnabled: true
-                    onContainsMouseChanged: if (!containsMouse && menu.armed === mi.modelData.label) menu.armed = ""
+                    onContainsMouseChanged: if (!containsMouse && menu.armed === mi.itemLabel) menu.armed = ""
                     onClicked: {
-                        if (mi.modelData.confirm === true && menu.armed !== mi.modelData.label) { menu.armed = mi.modelData.label; return; }
+                        if (mi.itemConfirm && menu.armed !== mi.itemLabel) { menu.armed = mi.itemLabel; return; }
                         var run = mi.modelData.run;
                         menu.dismissed();
                         if (run) run();

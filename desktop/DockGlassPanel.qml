@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Shapes
 import UI
@@ -68,41 +70,128 @@ Item {
         Component.onCompleted: paintIfActive()
     }
 
-    function repaintCanvases() {
-        if (gp.visible && !gp.nativeLiquidSkin) {
-            shadowCv.requestPaint();
-            skin.requestPaint();
-        }
+    function repaintCanvases(): void {
+        var it = fallbackCanvases.item as CanvasHost;
+        if (gp.visible && !gp.nativeLiquidSkin && it)
+            it.repaintAll();
     }
 
     onVisibleChanged: repaintCanvases()
     onShapeKeyChanged: repaintCanvases()
 
-    ShapeCanvas {
-        id: shadowCv
-        visible: !gp.nativeLiquidSkin
-        pad: gp.sp
-        onPaint: {
-            var ctx = getContext("2d");
-            ctx.reset();
-            if (gp.width < 2 || gp.bodyH < 2) return;
-            var sa = gp.dark
-                ? (gp.frosted ? Math.min(gp.shadowDark, 0.20) : gp.shadowDark)
-                : (gp.frosted ? Math.min(gp.shadowLight, 0.16) : gp.shadowLight);
-            ctx.shadowColor = "rgba(0,0,0," + sa + ")";
-            ctx.shadowBlur = 20 * gp.k;
-            ctx.shadowOffsetX = 0;
-            ctx.shadowOffsetY = 6 * gp.k;
-            ctx.fillStyle = "#000000";
-            GS.build(ctx, gp.sp, gp.sp, gp.width, gp.bodyH, gp.radius, gp.tailX, gp.tailW, gp.tailH, gp.tailTipR);
-            ctx.fill();
-            ctx.shadowColor = "rgba(0,0,0,0)";
-            ctx.shadowBlur = 0;
-            ctx.shadowOffsetY = 0;
-            ctx.globalCompositeOperation = "destination-out";
-            GS.build(ctx, gp.sp, gp.sp, gp.width, gp.bodyH, gp.radius, gp.tailX, gp.tailW, gp.tailH, gp.tailTipR);
-            ctx.fill();
+    component CanvasHost: Item {
+        anchors.fill: parent
+
+        function repaintAll(): void {
+            shadowCv.requestPaint();
+            skin.requestPaint();
         }
+
+        ShapeCanvas {
+            id: shadowCv
+            pad: gp.sp
+            onPaint: {
+                var ctx = getContext("2d");
+                ctx.reset();
+                if (gp.width < 2 || gp.bodyH < 2) return;
+                var sa = gp.dark
+                    ? (gp.frosted ? Math.min(gp.shadowDark, 0.20) : gp.shadowDark)
+                    : (gp.frosted ? Math.min(gp.shadowLight, 0.16) : gp.shadowLight);
+                ctx.shadowColor = "rgba(0,0,0," + sa + ")";
+                ctx.shadowBlur = 20 * gp.k;
+                ctx.shadowOffsetX = 0;
+                ctx.shadowOffsetY = 6 * gp.k;
+                ctx.fillStyle = "#000000";
+                GS.build(ctx, gp.sp, gp.sp, gp.width, gp.bodyH, gp.radius, gp.tailX, gp.tailW, gp.tailH, gp.tailTipR);
+                ctx.fill();
+                ctx.shadowColor = "rgba(0,0,0,0)";
+                ctx.shadowBlur = 0;
+                ctx.shadowOffsetY = 0;
+                ctx.globalCompositeOperation = "destination-out";
+                GS.build(ctx, gp.sp, gp.sp, gp.width, gp.bodyH, gp.radius, gp.tailX, gp.tailW, gp.tailH, gp.tailTipR);
+                ctx.fill();
+            }
+        }
+
+        ShapeCanvas {
+            id: skin
+            pad: gp.hp
+            onPaint: {
+                var ctx = getContext("2d");
+                ctx.reset();
+                var W = gp.width, H = gp.bodyH, pd = gp.hp, TH = gp.tailH;
+                if (W < 2 || H < 2) return;
+                function outline() { GS.build(ctx, pd, pd, W, H, gp.radius, gp.tailX, gp.tailW, TH, gp.tailTipR); }
+
+                outline();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = gp.frosted
+                    ? (gp.dark ? "rgba(0,0,0,0.42)" : "rgba(0,0,0,0.14)")
+                    : (gp.dark ? "rgba(0,0,0,0.40)" : "rgba(0,0,0,0.13)");
+                ctx.stroke();
+                ctx.globalCompositeOperation = "destination-out";
+                outline();
+                ctx.fillStyle = "#000000";
+                ctx.fill();
+                ctx.globalCompositeOperation = "source-over";
+
+                var g = ctx.createLinearGradient(0, pd, 0, pd + H + TH);
+                if (gp.solid) {
+                    var sc = gp.dark ? "#1b1b1d" : "#f3f3f5";
+                    g.addColorStop(0, sc);
+                    g.addColorStop(1, sc);
+                } else if (gp.frosted) {
+                    if (gp.dark) {
+                        g.addColorStop(0, "rgba(72,72,78,0.52)");
+                        g.addColorStop(1, "rgba(50,50,56,0.56)");
+                    } else {
+                        g.addColorStop(0, "rgba(248,248,252,0.72)");
+                        g.addColorStop(1, "rgba(238,238,244,0.76)");
+                    }
+                } else if (gp.dark) {
+                    g.addColorStop(0, "rgba(56,56,62,0.50)");
+                    g.addColorStop(1, "rgba(30,30,34,0.58)");
+                } else {
+                    g.addColorStop(0, "rgba(255,255,255,0.44)");
+                    g.addColorStop(1, "rgba(255,255,255,0.36)");
+                }
+                outline();
+                ctx.fillStyle = g;
+                ctx.fill();
+
+                ctx.save();
+                outline();
+                ctx.clip();
+                outline();
+                ctx.lineWidth = 2;
+                if (gp.frosted) {
+                    ctx.strokeStyle = gp.dark ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.65)";
+                } else {
+                    var rg = ctx.createLinearGradient(0, pd, 0, pd + H);
+                    if (gp.dark) {
+                        rg.addColorStop(0.00, "rgba(255,255,255,0.30)");
+                        rg.addColorStop(0.30, "rgba(255,255,255,0.10)");
+                        rg.addColorStop(0.70, "rgba(255,255,255,0.08)");
+                        rg.addColorStop(1.00, "rgba(255,255,255,0.18)");
+                    } else {
+                        rg.addColorStop(0.00, "rgba(255,255,255,0.55)");
+                        rg.addColorStop(0.30, "rgba(255,255,255,0.18)");
+                        rg.addColorStop(0.70, "rgba(255,255,255,0.12)");
+                        rg.addColorStop(1.00, "rgba(255,255,255,0.22)");
+                    }
+                    ctx.strokeStyle = rg;
+                }
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+    }
+
+    Loader {
+        id: fallbackCanvases
+        anchors.fill: parent
+        active: !gp.nativeLiquidSkin
+        sourceComponent: Component { CanvasHost {} }
     }
 
     Shape {
@@ -119,80 +208,6 @@ Item {
                       ? GS.svg(0, 0, gp.width, gp.bodyH, gp.radius, gp.tailX, gp.tailW, gp.tailH, gp.tailTipR)
                       : ""
             }
-        }
-    }
-
-    ShapeCanvas {
-        id: skin
-        visible: !gp.nativeLiquidSkin
-        pad: gp.hp
-        onPaint: {
-            var ctx = getContext("2d");
-            ctx.reset();
-            var W = gp.width, H = gp.bodyH, pd = gp.hp, TH = gp.tailH;
-            if (W < 2 || H < 2) return;
-            function outline() { GS.build(ctx, pd, pd, W, H, gp.radius, gp.tailX, gp.tailW, TH, gp.tailTipR); }
-
-            outline();
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = gp.frosted
-                ? (gp.dark ? "rgba(0,0,0,0.42)" : "rgba(0,0,0,0.14)")
-                : (gp.dark ? "rgba(0,0,0,0.40)" : "rgba(0,0,0,0.13)");
-            ctx.stroke();
-            ctx.globalCompositeOperation = "destination-out";
-            outline();
-            ctx.fillStyle = "#000000";
-            ctx.fill();
-            ctx.globalCompositeOperation = "source-over";
-
-            var g = ctx.createLinearGradient(0, pd, 0, pd + H + TH);
-            if (gp.solid) {
-                var sc = gp.dark ? "#1b1b1d" : "#f3f3f5";
-                g.addColorStop(0, sc);
-                g.addColorStop(1, sc);
-            } else if (gp.frosted) {
-                if (gp.dark) {
-                    g.addColorStop(0, "rgba(72,72,78,0.52)");
-                    g.addColorStop(1, "rgba(50,50,56,0.56)");
-                } else {
-                    g.addColorStop(0, "rgba(248,248,252,0.72)");
-                    g.addColorStop(1, "rgba(238,238,244,0.76)");
-                }
-            } else if (gp.dark) {
-                g.addColorStop(0, "rgba(56,56,62,0.50)");
-                g.addColorStop(1, "rgba(30,30,34,0.58)");
-            } else {
-                g.addColorStop(0, "rgba(255,255,255,0.44)");
-                g.addColorStop(1, "rgba(255,255,255,0.36)");
-            }
-            outline();
-            ctx.fillStyle = g;
-            ctx.fill();
-
-            ctx.save();
-            outline();
-            ctx.clip();
-            outline();
-            ctx.lineWidth = 2;
-            if (gp.frosted) {
-                ctx.strokeStyle = gp.dark ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.65)";
-            } else {
-                var rg = ctx.createLinearGradient(0, pd, 0, pd + H);
-                if (gp.dark) {
-                    rg.addColorStop(0.00, "rgba(255,255,255,0.30)");
-                    rg.addColorStop(0.30, "rgba(255,255,255,0.10)");
-                    rg.addColorStop(0.70, "rgba(255,255,255,0.08)");
-                    rg.addColorStop(1.00, "rgba(255,255,255,0.18)");
-                } else {
-                    rg.addColorStop(0.00, "rgba(255,255,255,0.55)");
-                    rg.addColorStop(0.30, "rgba(255,255,255,0.18)");
-                    rg.addColorStop(0.70, "rgba(255,255,255,0.12)");
-                    rg.addColorStop(1.00, "rgba(255,255,255,0.22)");
-                }
-                ctx.strokeStyle = rg;
-            }
-            ctx.stroke();
-            ctx.restore();
         }
     }
 

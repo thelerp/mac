@@ -96,7 +96,7 @@ if (!/function\s+wheelCycle\s*\(/.test(dock)) fail('Dock has no wheelCycle handl
 if (!/DockCycle\.cycleTarget\(/.test(dock)) fail('wheelCycle does not use cycleTarget');
 if (!/Hyprland\.dispatch\('hl\.dsp\.focus\(/.test(dock)) fail('wheelCycle does not focus through Hyprland.dispatch');
 if (/sh\b.*-c/.test(dock.slice(dock.indexOf('function wheelCycle'), dock.indexOf('function wheelCycle') + 1500))) fail('wheelCycle spawns a shell');
-if (!/onWheel:\s*wheel\s*=>\s*\{\s*wheel\.accepted\s*=\s*host\.wheelCycle\(/.test(win)) fail('DockWindow icon MouseArea does not forward the wheel');
+if (!/onWheel:\s*wheel\s*=>\s*\{\s*wheel\.accepted\s*=\s*(?:cell\.|win\.)?host\.wheelCycle\(/.test(win)) fail('DockWindow icon MouseArea does not forward the wheel');
 
 if (bad) process.exit(1);
 console.log('dock-cycle: ok');

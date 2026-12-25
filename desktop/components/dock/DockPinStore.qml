@@ -19,7 +19,7 @@ Scope {
     readonly property var items: host ? host.items : []
     readonly property string configDir: host ? host.configDir : ""
 
-    function rebuild() { if (host) host.rebuild(); }
+    function rebuild(): void { if (host) host.rebuild(); }
 
     function pinKey(v) { return String(v || "").replace(/\.desktop$/i, "").toLowerCase(); }
 
@@ -66,9 +66,9 @@ Scope {
         rebuild();
     }
 
-    function resetPins() { persistPins(defaultPinned); }
+    function resetPins(): void { persistPins(defaultPinned); }
 
-    function isPinned(id) {
+    function isPinned(id: string): bool {
         if (!id) return false;
         var target = pinKey(id), arr = Array.isArray(pinned) ? pinned : [];
         for (var i = 0; i < arr.length; i++) if (pinKey(arr[i]) === target) return true;

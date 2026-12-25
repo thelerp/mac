@@ -9,6 +9,13 @@ Scope {
     id: ctrl
 
     required property var host
+    required property int iconSize
+    required property real uiS
+    required property string appsIconPath
+    required property string logoPath
+    required property bool trashFull
+    required property bool litePolicy
+    required property bool capturePolicy
 
     property var winIdList: []
     property int winIdNext: 1
@@ -16,87 +23,87 @@ Scope {
     property int _clickReqId: 0
     property string _clickStep: ""
     property string _clickAddr: ""
-    property var _clickTl: null
+    property Toplevel _clickTl: null
 
     Timer { id: youngWin; interval: 250; repeat: false; onTriggered: if (ctrl.host) ctrl.host.rebuild() }
     Timer { id: tickDebounce; interval: 120; repeat: false; onTriggered: ctrl.windowTick++ }
 
-    function scheduleWindowTick() { tickDebounce.restart(); }
+    function scheduleWindowTick(): void { tickDebounce.restart(); }
 
-    function isShellApp(appId) { return appId === "org.quickshell"; }
-    function lookup(appId) { return AppHelpers.lookup(appId); }
-    function keyOf(appId) { var e = lookup(appId); return (e ? e.id : appId).toLowerCase(); }
+    function isShellApp(appId: string): bool { return appId === "org.quickshell"; }
+    function lookup(appId: string): DesktopEntry { return AppHelpers.lookup(appId) as DesktopEntry; }
+    function keyOf(appId: string): string { var e = lookup(appId); return (e ? e.id : appId).toLowerCase(); }
 
-    function winIdFor(tl) {
+    function winIdFor(tl: Toplevel): int {
         for (var i = 0; i < winIdList.length; i++) if (winIdList[i].tl === tl) return winIdList[i].id;
         var id = winIdNext++;
         winIdList.push({ tl: tl, id: id, born: Date.now() });
         return id;
     }
 
-    function winAge(tl) {
+    function winAge(tl: Toplevel): real {
         for (var i = 0; i < winIdList.length; i++) if (winIdList[i].tl === tl) return Date.now() - winIdList[i].born;
         return 0;
     }
 
-    function iconSrc(icon, logicalPx) {
-        var px = Math.max(16, Math.round((logicalPx || host.iconSize) * host.uiS));
+    function iconSrc(icon: string, logicalPx: real): string {
+        var px = Math.max(16, Math.round((logicalPx || iconSize) * uiS));
         if (icon) {
             var s = Icons.src(icon, px);
             if (s) return s;
-            if (icon === "view-app-grid" && host.appsIconPath) return host.appsIconPath;
+            if (icon === "view-app-grid" && appsIconPath) return appsIconPath;
         }
         return Icons.src("application-x-executable", px) || "image://icon/application-x-executable";
     }
 
-    function cellIconSrc(it, logicalPx) {
+    function cellIconSrc(it: var, logicalPx: real): string {
         if (!it) return iconSrc("", logicalPx);
-        if (it.special === "trash") return iconSrc(host.trashFull ? "user-trash-full" : "user-trash", logicalPx);
-        return it.iconPath ? it.iconPath : iconSrc(it.icon, logicalPx);
+        if (it.special === "trash") return iconSrc(trashFull ? "user-trash-full" : "user-trash", logicalPx);
+        return it.iconPath ? String(it.iconPath) : iconSrc(String(it.icon || ""), logicalPx);
     }
 
-    function appOf(tl) { return tl ? (tl.appId || "") : ""; }
+    function appOf(tl: Toplevel): string { return tl ? (tl.appId || "") : ""; }
 
-    function hyprFor(tl) {
+    function hyprFor(tl: Toplevel): HyprlandToplevel {
         if (!tl || !Hyprland.toplevels) return null;
-        var list = Hyprland.toplevels.values || [];
+        var list = Hyprland.toplevels.values;
         for (var i = 0; i < list.length; i++) if (list[i] && list[i].wayland === tl) return list[i];
         return null;
     }
 
-    function windowsFor(key) {
+    function windowsFor(key: string): var {
         var k = keyOf(key);
         if (!k || !ToplevelManager.toplevels) return [];
-        var out = [], tls = ToplevelManager.toplevels.values || [];
+        var out = [], tls = ToplevelManager.toplevels.values;
         for (var i = 0; i < tls.length; i++) if (tls[i] && keyOf(appOf(tls[i])) === k) out.push(tls[i]);
         return out;
     }
 
-    function normalizeAddress(raw) {
+    function normalizeAddress(raw: var): string {
         return AppHelpers.normalizeAddress(raw, true);
     }
 
-    function _dispatchFocus(addr) {
+    function _dispatchFocus(addr: string): void {
         Hyprland.dispatch('hl.dsp.focus({ window = "address:' + addr + '" })');
     }
 
-    function _dispatchMinimize(addr) {
+    function _dispatchMinimize(addr: string): void {
         Hyprland.dispatch('hl.dsp.window.minimize({ action = "set", window = "address:' + addr + '" })');
     }
 
-    function _fallbackFocusOrToggle(tl, addr) {
+    function _fallbackFocusOrToggle(tl: Toplevel, addr: string): void {
         var h = hyprFor(tl);
-        var minimized = h && (h.minimized === true || (h.lastIpcObject && h.lastIpcObject.minimized === true));
+        var minimized = Boolean(h && (h.lastIpcObject && h.lastIpcObject.minimized === true));
         if (minimized) _dispatchFocus(addr);
         else if (tl && tl.activated) _dispatchMinimize(addr);
         else _dispatchFocus(addr);
     }
 
-    function focusOrToggleWindow(tl) {
+    function focusOrToggleWindow(tl: Toplevel): void {
         if (!tl) return;
-        var h = hyprFor(tl), addr = normalizeAddress(h && h.address);
+        var h = hyprFor(tl), addr = normalizeAddress(h ? h.address : "");
         if (!addr) {
-            if (tl.activate) tl.activate();
+            tl.activate();
             return;
         }
         // Use compositor-pushed toplevel state to avoid two IPC round-trips on click.
@@ -119,7 +126,7 @@ Scope {
 
     Connections {
         target: HyprlandRequest
-        function onFinished(requestId, reply, ok) {
+        function onFinished(requestId: int, reply: string, ok: bool): void {
             if (requestId !== ctrl._clickReqId) return;
             var step = ctrl._clickStep;
             var addr = ctrl._clickAddr;
@@ -174,7 +181,7 @@ Scope {
         }
     }
 
-    function launchDesktopEntry(entry) {
+    function launchDesktopEntry(entry: var): void {
         if (!entry) return;
         if (entry.execute) { entry.execute(); return; }
         var cmd = entry.command || [];
@@ -191,7 +198,7 @@ Scope {
         if (entry.id) Quickshell.execDetached(["gtk-launch", entry.id]);
     }
 
-    function activate(item, forceNew, screenName) {
+    function activate(item: var, forceNew: bool, screenName: string): void {
         if (!item) return;
         if (item.kind === "win") { if (item.tl) focusOrToggleWindow(item.tl); return; }
         if (item.special === "apps") { if (host.bar && host.bar.spotOpen) host.bar.spotOpen("apps"); return; }
@@ -226,7 +233,7 @@ Scope {
         else if (item.key) Quickshell.execDetached(["gtk-launch", item.key]);
     }
 
-    function menuFor(item, screenName) {
+    function menuFor(item: var, screenName: string): var {
         var m = [];
         if (!item) return m;
         var prefsEntry = { kind: "item", label: I18n.tr("Settings\u2026"), run: function () { host.openPrefs(); } };
@@ -256,7 +263,7 @@ Scope {
         }
         if (item.special === "trash") {
             m.push({ kind: "item", label: I18n.tr("Open"), run: function () { activate(item, false, screenName); } });
-            m.push({ kind: "item", label: I18n.tr("Empty Trash"), confirm: true, disabled: !host.trashFull, run: function () { host.emptyTrash(); } });
+            m.push({ kind: "item", label: I18n.tr("Empty Trash"), confirm: true, disabled: !trashFull, run: function () { host.emptyTrash(); } });
             m.push({ kind: "sep" }); m.push(prefsEntry); return m;
         }
 
@@ -286,7 +293,7 @@ Scope {
         return m;
     }
 
-    function buildPrefixAndWins(pinned, launching) {
+    function buildPrefixAndWins(pinned: var, launching: var): var {
         var tls = ToplevelManager.toplevels ? ToplevelManager.toplevels.values : [];
         var running = ({}), runOrder = [];
         for (var ti = 0; ti < tls.length; ti++) {
@@ -327,18 +334,18 @@ Scope {
             prefix.push({
                 kind: "app", key: extras[xi].key, appId: e2 ? e2.id : extras[xi].appId,
                 name: own ? "Lerp" : (e2 ? e2.name : extras[xi].appId),
-                icon: own ? host.logoPath : (e2 ? e2.icon : extras[xi].appId.toLowerCase()),
+                icon: own ? logoPath : (e2 ? e2.icon : extras[xi].appId.toLowerCase()),
                 entry: e2, running: true, pinned: false
             });
         }
 
-        var screens = Quickshell.screens || [], owner = ({}), winsByMon = ({}), cfgByMon = ({});
+        var screens = Quickshell.screens, owner = ({}), winsByMon = ({}), cfgByMon = ({});
         for (var si = 0; si < screens.length; si++) {
             var nm = screens[si] ? screens[si].name : "";
             if (!nm) continue;
             winsByMon[nm] = []; cfgByMon[nm] = host.dockCfgFor(nm);
             var wid = host.previewWorkspaceId(nm);
-            if (wid !== null && wid >= 0 && owner[wid] === undefined) owner[wid] = nm;
+            if (wid >= 0 && owner[wid] === undefined) owner[wid] = nm;
         }
 
         var liveWins = [];
@@ -351,15 +358,15 @@ Scope {
             var monName = owner[wsObj.id];
             if (monName === undefined) continue;
             var monCfg = cfgByMon[monName] || ({});
-            if (host.litePolicy || monCfg.showThumbs === false) continue;
-            if ((!host.capturePolicy || monCfg.windowCapture === false) && seen[keyOf(appOf(tl))]) continue;
+            if (litePolicy || monCfg.showThumbs === false) continue;
+            if ((!capturePolicy || monCfg.windowCapture === false) && seen[keyOf(appOf(tl))]) continue;
             var e3 = lookup(appOf(tl)), winId = winIdFor(tl);
             liveWins.push(tl);
             if (winAge(tl) < 200) { if (!youngWin.running) youngWin.start(); continue; }
             var own3 = isShellApp(tl.appId);
             winsByMon[monName].push({
                 kind: "win", key: "win:" + winId, tl: tl, name: own3 ? (tl.title || "Lerp") : (e3 ? e3.name : tl.appId),
-                icon: own3 ? host.logoPath : (e3 ? e3.icon : tl.appId.toLowerCase()), entry: null, running: false, pinned: false
+                icon: own3 ? logoPath : (e3 ? e3.icon : tl.appId.toLowerCase()), entry: null, running: false, pinned: false
             });
         }
         var keep = [];

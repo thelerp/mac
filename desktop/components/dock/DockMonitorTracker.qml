@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Wayland
 import Lerp.System
 
 Scope {
@@ -27,7 +28,7 @@ Scope {
     property var _busySeq: ({})
     property var _pendingClients: []
 
-    function _setMonitorBusy(monName, busy) {
+    function _setMonitorBusy(monName: string, busy: bool): void {
         if (!monName) return;
         var nextBusy = !!busy;
         if (!!busyMonitors[monName] === nextBusy) return;
@@ -37,7 +38,7 @@ Scope {
         busyMonitors = next;
     }
 
-    function _syncDockRect(monName, rect) {
+    function _syncDockRect(monName: string, rect: var): void {
         var sock = Hyprland.requestSocketPath;
         if (!sock || !monName) return;
         var prevId = _dockReqByMon[monName];
@@ -58,13 +59,13 @@ Scope {
         }
     }
 
-    function _syncAllDockRects() {
+    function _syncAllDockRects(): void {
         var keys = Object.keys(dockRects);
         for (var i = 0; i < keys.length; i++)
             _syncDockRect(keys[i], dockRects[keys[i]]);
     }
 
-    function setDockRect(monName, x, w, h) {
+    function setDockRect(monName: string, x: real, w: real, h: real): void {
         if (!monName) return;
         var prev = dockRects[monName];
         if (prev && Math.abs(prev.x - x) < 1 && Math.abs(prev.w - w) < 1 && Math.abs(prev.h - h) < 1)
@@ -76,7 +77,7 @@ Scope {
         if (!_compositorBusy && monData.length > 0) computeBusy(lastClients);
     }
 
-    function clearDockRect(monName) {
+    function clearDockRect(monName: string): void {
         if (!monName || !dockRects[monName]) return;
         var hadPendingReq = (_dockReqByMon[monName] || 0) > 0;
         var next = Object.assign({}, dockRects);
@@ -90,7 +91,7 @@ Scope {
         }
     }
 
-    function refreshBusy(forceMon) {
+    function refreshBusy(forceMon: bool): void {
         var sock = Hyprland.requestSocketPath;
         if (!sock) return;
         var wantMon = !!forceMon || _needMonRefresh || monData.length === 0;
@@ -129,7 +130,7 @@ Scope {
         }
     }
 
-    function _parseArray(ok, reply) {
+    function _parseArray(ok: bool, reply: string): var {
         if (!ok || !reply) return [];
         try {
             var parsed = JSON.parse(reply);
@@ -139,7 +140,7 @@ Scope {
         }
     }
 
-    function _monLayoutEqual(a, b) {
+    function _monLayoutEqual(a: var, b: var): bool {
         if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
         for (var i = 0; i < a.length; i++) {
             var ma = a[i], mb = b[i];
@@ -153,7 +154,7 @@ Scope {
         return true;
     }
 
-    function _monDataEqual(a, b) {
+    function _monDataEqual(a: var, b: var): bool {
         if (!_monLayoutEqual(a, b)) return false;
         for (var i = 0; i < a.length; i++) {
             var ma = a[i], mb = b[i];
@@ -166,7 +167,7 @@ Scope {
         return true;
     }
 
-    function _busyEqual(a, b) {
+    function _busyEqual(a: var, b: var): bool {
         if (!a || !b) return a === b;
         var ka = Object.keys(a), kb = Object.keys(b);
         if (ka.length !== kb.length) return false;
@@ -178,7 +179,7 @@ Scope {
 
     Connections {
         target: HyprlandRequest
-        function onFinished(requestId, reply, ok) {
+        function onFinished(requestId: int, reply: string, ok: bool): void {
             var dockReq = tracker._dockReqMon[requestId];
             if (dockReq) {
                 delete tracker._dockReqMon[requestId];
@@ -226,7 +227,7 @@ Scope {
         for (var i = 0; i < ids.length; i++) HyprlandRequest.cancel(Number(ids[i]));
     }
 
-    function computeBusy(clients) {
+    function computeBusy(clients: var): void {
         if (!Array.isArray(clients)) clients = [];
         lastClients = clients;
         var busy = ({});
@@ -240,8 +241,9 @@ Scope {
             var activeWsId = (hm && hm.activeWorkspace && hm.activeWorkspace.id !== undefined)
                 ? hm.activeWorkspace.id
                 : (mon.activeWorkspace && mon.activeWorkspace.id !== undefined ? mon.activeWorkspace.id : -999);
-            var specialWsId = (hm && hm.specialWorkspace && hm.specialWorkspace.id !== undefined)
-                ? hm.specialWorkspace.id
+            var hmSpecial = (hm && hm.lastIpcObject) ? hm.lastIpcObject.specialWorkspace : null;
+            var specialWsId = (hmSpecial && hmSpecial.id !== undefined)
+                ? hmSpecial.id
                 : (mon.specialWorkspace && mon.specialWorkspace.id !== undefined ? mon.specialWorkspace.id : 0);
             var ids = [activeWsId];
             if (specialWsId !== 0)
@@ -277,39 +279,40 @@ Scope {
             busyMonitors = busy;
     }
 
-    function monitorSnapshot(name) {
+    function monitorSnapshot(name: string): var {
         var list = Array.isArray(monData) ? monData : [];
         for (var i = 0; i < list.length; i++) if (list[i] && list[i].name === name) return list[i];
         return null;
     }
 
-    function screenForName(name) {
-        var list = Quickshell.screens || [];
+    function screenForName(name: string): ShellScreen {
+        var list = Quickshell.screens;
         for (var i = 0; i < list.length; i++) if (list[i] && list[i].name === name) return list[i];
         return null;
     }
 
-    function previewWorkspaceId(name) {
+    function previewWorkspaceId(name: string): int {
         var scr = screenForName(name);
-        if (scr && Hyprland.monitorFor) {
+        if (scr) {
             var hm = Hyprland.monitorFor(scr);
-            if (hm && hm.activeWorkspace && hm.activeWorkspace.id !== undefined) return hm.activeWorkspace.id;
+            if (hm && hm.activeWorkspace) return hm.activeWorkspace.id;
         }
         var snap = monitorSnapshot(name);
         return (snap && snap.activeWorkspace && snap.activeWorkspace.id !== undefined) ? snap.activeWorkspace.id : -1;
     }
 
-    function activeWorkspaceIds(name) {
+    function activeWorkspaceIds(name: string): var {
         var ids = [], scr = screenForName(name), liveActive = false;
-        if (scr && Hyprland.monitorFor) {
+        if (scr) {
             var hm = Hyprland.monitorFor(scr);
             if (hm) {
                 if (hm.activeWorkspace && hm.activeWorkspace.id > 0) {
                     ids.push(hm.activeWorkspace.id);
                     liveActive = true;
                 }
-                if (hm.specialWorkspace && hm.specialWorkspace.id > 0 && ids.indexOf(hm.specialWorkspace.id) < 0)
-                    ids.push(hm.specialWorkspace.id);
+                var hmSpecial = hm.lastIpcObject ? hm.lastIpcObject.specialWorkspace : null;
+                if (hmSpecial && hmSpecial.id > 0 && ids.indexOf(hmSpecial.id) < 0)
+                    ids.push(hmSpecial.id);
             }
         }
         var snap = monitorSnapshot(name);
@@ -322,12 +325,12 @@ Scope {
         return ids;
     }
 
-    function workspaceIdOf(tl) {
+    function workspaceIdOf(tl: Toplevel): int {
         var h = host.hyprFor(tl), ws = h && h.lastIpcObject ? h.lastIpcObject.workspace : null;
         return (ws && ws.id !== undefined) ? ws.id : -1;
     }
 
-    function monitorNameOf(tl) {
+    function monitorNameOf(tl: Toplevel): string {
         var wsId = workspaceIdOf(tl);
         if (wsId > 0 && winOwner && winOwner[wsId] !== undefined) return winOwner[wsId];
         var h = host.hyprFor(tl);
@@ -340,7 +343,7 @@ Scope {
         return "";
     }
 
-    function orderWindows(wins, screenName) {
+    function orderWindows(wins: var, screenName: string): var {
         if (!Array.isArray(wins) || wins.length <= 1) return wins ? wins.slice() : [];
         var wsIds = screenName ? activeWorkspaceIds(screenName) : [], copy = wins.slice();
         copy.sort(function (a, b) {
@@ -353,7 +356,7 @@ Scope {
         return copy;
     }
 
-    function preferredWindow(key, screenName) {
+    function preferredWindow(key: string, screenName: string): Toplevel {
         var wins = orderWindows(host.windowsFor(key), screenName);
         return wins.length > 0 ? wins[0] : null;
     }
@@ -377,7 +380,7 @@ Scope {
 
     Connections {
         target: Hyprland
-        function onRawEvent(event) {
+        function onRawEvent(event: HyprlandEvent): void {
             if (!event) return;
             if (event.name === "dockbusy") {
                 var data = String(event.data || "");

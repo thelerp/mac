@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import ".."
 import UI
@@ -6,17 +7,21 @@ import Lerp.System
 
 Item {
     id: chrome
-    required property var host
     required property bool solid
     required property int cornerRadius
     required property int bgHeight
     required property color paneColor
+    required property bool dockDark
+    required property bool frostActive
+    required property bool nativeActive
+    required property real glassOpacity
+    required property bool gaming
+    required property color menuBorderColor
     // Activate analytical BackdropShape immediately when the compositor binds lerp_blur_manager_v1
     // instead of waiting for GlassPolicy's async IPC probe (avoids a login blur_input_region box flash).
-    readonly property bool nativeReady: bd.available && GlassPolicy.blurOn && !GlassPolicy.solid
-        && !(chrome.host.bar && chrome.host.bar.gaming)
+    readonly property bool nativeReady: bd.available && GlassPolicy.blurOn && !GlassPolicy.solid && !chrome.gaming
     readonly property bool useAnalytical: bd.available && (chrome.nativeReady
-        || (!chrome.solid && GlassPolicy.nativeMaterial && (chrome.host.frostActive || chrome.host.nativeActive)))
+        || (!chrome.solid && GlassPolicy.nativeMaterial && (chrome.frostActive || chrome.nativeActive)))
     GlassDropShadow {
         visible: chrome.useAnalytical && chrome.width > 1 && chrome.height > 1
         targetWidth: chrome.width
@@ -36,46 +41,46 @@ Item {
     }
 
     Rectangle {
-        visible: chrome.useAnalytical || chrome.host.frostActive || chrome.host.nativeActive
+        visible: chrome.useAnalytical || chrome.frostActive || chrome.nativeActive
         anchors.fill: parent
         radius: chrome.cornerRadius
         color: chrome.useAnalytical ? "transparent" : chrome.paneColor
         border.width: 0
         // Light-mode Dock keeps a subtle dark veil in Clear style so white glyphs stay readable.
         Rectangle {
-            visible: (chrome.host.nativeActive || (chrome.nativeReady && GlassPolicy.mode === "liquid")) && !chrome.host.dockDark && Theme.iconStyle === "clear"
+            visible: (chrome.nativeActive || (chrome.nativeReady && GlassPolicy.mode === "liquid")) && !chrome.dockDark && Theme.iconStyle === "clear"
             anchors.fill: parent
-            radius: parent.radius
+            radius: chrome.cornerRadius
             color: Qt.rgba(8 / 255, 16 / 255, 28 / 255, 0.24)
             border.width: 0
         }
         Rectangle {
-            visible: !chrome.useAnalytical && !chrome.host.nativeActive
+            visible: !chrome.useAnalytical && !chrome.nativeActive
             anchors.fill: parent
-            radius: parent.radius - 0.35
+            radius: chrome.cornerRadius - 0.35
             color: "transparent"
             border.width: 0.25
-            border.color: chrome.host.dockDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.12)
+            border.color: chrome.dockDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.12)
         }
     }
 
     Rectangle {
-        visible: !chrome.useAnalytical && !chrome.host.frostActive && !chrome.host.nativeActive
+        visible: !chrome.useAnalytical && !chrome.frostActive && !chrome.nativeActive
         anchors.fill: parent
         radius: chrome.cornerRadius
         color: chrome.solid
-               ? (chrome.host.dockDark ? "#1b1b1d" : "#f3f3f5")
-               : (chrome.host.dockDark ? Qt.rgba(0.10, 0.10, 0.11, chrome.host.glassOpacity)
-                                       : Qt.rgba(1, 1, 1, chrome.host.glassOpacity * 0.55))
+               ? (chrome.dockDark ? "#1b1b1d" : "#f3f3f5")
+               : (chrome.dockDark ? Qt.rgba(0.10, 0.10, 0.11, chrome.glassOpacity)
+                                  : Qt.rgba(1, 1, 1, chrome.glassOpacity * 0.55))
         border.width: 0
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: 0
-            radius: parent.radius - 0.35
+            radius: chrome.cornerRadius - 0.35
             color: "transparent"
             border.width: 0.25
-            border.color: chrome.host.dockDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.12)
+            border.color: chrome.dockDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.12)
         }
     }
 
@@ -83,14 +88,14 @@ Item {
         visible: !Theme.glassCompositorRim && !chrome.useAnalytical
         anchors.fill: parent
         cornerR: chrome.cornerRadius
-        dark: chrome.host.dockDark
-        tint: chrome.host.bar ? chrome.host.bar.menuBorderColor : "#8A9AB5"
+        dark: chrome.dockDark
+        tint: chrome.menuBorderColor
         outline: false
     }
 
     // Two mirrored end caps paint the fading side hairline once instead of repainting a full-width Canvas on magnification.
     Repeater {
-        model: (chrome.useAnalytical || chrome.host.nativeActive) ? 0 : 2
+        model: (chrome.useAnalytical || chrome.nativeActive) ? 0 : 2
         delegate: Canvas {
             id: cap
             required property int index
@@ -101,11 +106,11 @@ Item {
             antialiasing: true
             x: index === 0 ? -3 : parent.width + 3 - width
             transform: Scale { origin.x: cap.width / 2; xScale: cap.index === 0 ? 1 : -1 }
-            readonly property real strength: chrome.host.dockDark ? 0.14 : 0.12
+            readonly property real strength: chrome.dockDark ? 0.14 : 0.12
             onStrengthChanged: requestPaint()
             onWidthChanged: requestPaint()
             onHeightChanged: requestPaint()
-            Connections { target: chrome.host; function onCornerRadiusChanged() { cap.requestPaint(); } }
+            Connections { target: chrome; function onCornerRadiusChanged(): void { cap.requestPaint(); } }
             onPaint: {
                 var ctx = getContext("2d");
                 ctx.reset();
@@ -142,12 +147,12 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: !chrome.useAnalytical && !chrome.host.nativeActive && !chrome.host.frostActive
+        active: !chrome.useAnalytical && !chrome.nativeActive && !chrome.frostActive
         sourceComponent: CornerBorder {
             anchors.fill: parent
             cornerR: chrome.cornerRadius
-            dark: chrome.host.dockDark
-            tint: chrome.host.bar ? chrome.host.bar.menuBorderColor : "#8A9AB5"
+            dark: chrome.dockDark
+            tint: chrome.menuBorderColor
             amount: 0.12
             lineW: 0.35
             fade: false

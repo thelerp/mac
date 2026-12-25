@@ -21,24 +21,24 @@ Scope {
         onTriggered: drag.pinDropFull = false
     }
 
-    function beginPinDrag(screenName, globalX, entry) {
+    function beginPinDrag(screenName: string, globalX: real, entry: var): void {
         pinDragActive = true;
         pinDragScreen = screenName || "";
         pinDragX = globalX;
         pinDragEntry = entry;
     }
 
-    function updatePinDrag(screenName, globalX) {
+    function updatePinDrag(screenName: string, globalX: real): void {
         if (pinDragActive && pinDragScreen === screenName) pinDragX = globalX;
     }
 
-    function setPinDropIndex(screenName, idx) {
+    function setPinDropIndex(screenName: string, idx: int): void {
         var next = pinDropIndexes;
         next[screenName] = idx;
         pinDropIndexes = next;
     }
 
-    function dropPin(screenName) {
+    function dropPin(screenName: string): bool {
         if (!pinDragActive || pinDragScreen !== screenName) return false;
         var at = pinDropIndexes[screenName], entry = pinDragEntry;
         pinDropCommit = true; pinDropFull = true; pinDropFullTimer.restart();
@@ -49,7 +49,7 @@ Scope {
         return ok;
     }
 
-    function clearPinDrag(defer) {
+    function clearPinDrag(defer: bool): void {
         pinDropCommit = defer === true;
         pinDragActive = false;
         pinDragScreen = "";
@@ -57,13 +57,13 @@ Scope {
         pinDragEntry = null;
     }
 
-    function beginDropCommit() {
+    function beginDropCommit(): void {
         pinDropCommit = true;
         pinDropFull = true;
         pinDropFullTimer.restart();
     }
 
-    function endDropCommit() {
+    function endDropCommit(): void {
         host.rebuild();
         pinDropCommit = false;
     }

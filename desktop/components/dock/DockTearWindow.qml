@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import UI
@@ -9,7 +10,7 @@ import Lerp.Core
 PanelWindow {
     id: tearWin
     required property var host
-    required property var mon
+    required property ShellScreen mon
     required property real dockWinHeight
     required property int iconSize
     required property real activeTop
@@ -74,26 +75,26 @@ PanelWindow {
         else if (tearing && tearAddr && tearGhost.liftRaw >= 1) handoff();
     }
 
-    function wsel() {
+    function wsel(): string {
         var addr = String(tearAddr || "");
         if (AppHelpers.hasControlChars(addr)) return 'window = "address:"';
         return 'window = "address:' + AppHelpers.luaEscape(addr) + '"';
     }
 
-    function realPos() {
-        return {
-            x: Math.round(tearWin.mon.x + tearX - tearW / 2),
-            y: Math.round(tearWin.mon.y + tearGhost.offY + tearY - tearH * 0.035)
-        };
+    function realPos(): point {
+        return Qt.point(
+            Math.round(tearWin.mon.x + tearX - tearW / 2),
+            Math.round(tearWin.mon.y + tearGhost.offY + tearY - tearH * 0.035)
+        );
     }
 
-    function moveReal() {
+    function moveReal(): void {
         if (!following || !tearAddr) return;
         var p = realPos();
         Hyprland.dispatch('hl.dsp.window.move({ x = ' + p.x + ', y = ' + p.y + ', "exact", ' + wsel() + ' })');
     }
 
-    function handoff() {
+    function handoff(): void {
         if (following || !tearAddr) return;
         following = true;
         var monObj = Hyprland.monitorFor(tearWin.mon);
@@ -111,7 +112,7 @@ PanelWindow {
         ghostFade.restart();
     }
 
-    function finishFollow() {
+    function finishFollow(): void {
         following = false;
         tearing = false;
         if (tearAddr) Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "no_anim", value = "0", ' + wsel() + ' })');
@@ -119,7 +120,7 @@ PanelWindow {
         if (!ghostFade.running) tearItem = null;
     }
 
-    function beginTear(item, src, homeX, homeY, startX, startY) {
+    function beginTear(item: var, src: string, homeX: real, homeY: real, startX: real, startY: real): void {
         tearX = startX; tearY = startY;
         tearItem = item; tearSrc = src; tearHomeX = homeX; tearHomeY = homeY;
         tearGhost.opacity = 1; tearGhost.zoom = 1;
@@ -145,12 +146,12 @@ PanelWindow {
         tearing = true;
     }
 
-    function updatePosition(x, y) {
+    function updatePosition(x: real, y: real): void {
         tearX = x;
         tearY = y;
     }
 
-    function abortTear() {
+    function abortTear(): void {
         if (!tearing) return;
         if (following) {
             finishFollow();
@@ -166,7 +167,7 @@ PanelWindow {
 
     Component.onDestruction: if (following && tearAddr) finishFollow()
 
-    function endTear() {
+    function endTear(): void {
         if (!tearing) return;
         if (tearAddr && (following || tearY < activeTop - 30)) {
             if (!following) handoff();

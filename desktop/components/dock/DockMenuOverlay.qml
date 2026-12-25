@@ -6,43 +6,44 @@ PanelWindow {
     id: menuWin
 
     required property var dockWindow
-    required property var dockUi
+    required property Item dockUi
+    required property DockPointerState pointerState
     required property var host
 
     readonly property real menuY: menu.y
     readonly property real menuTailX: menu.menuTailX
-    function updateMenuTail() { menu.updateMenuTail(); }
+    function updateMenuTail(): void { menu.updateMenuTail(); }
 
     screen: dockWindow.screenInfo
     anchors { left: true; right: true; top: true; bottom: true }
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
-    visible: dockUi.menuOpen || menu.opacity > 0
+    visible: pointerState.menuOpen || menu.opacity > 0
     WlrLayershell.namespace: "lerp-bar"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: dockUi.menuOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    mask: Region { item: dockUi.menuOpen ? menuScrim : null }
+    WlrLayershell.keyboardFocus: pointerState.menuOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    mask: Region { item: menuWin.pointerState.menuOpen ? menuScrim : null }
 
     FocusScope {
         id: menuKeys
         anchors.fill: parent
-        focus: menuWin.dockUi.menuOpen
-        Component.onCompleted: if (menuWin.dockUi.menuOpen) forceActiveFocus()
-        Keys.onEscapePressed: menuWin.dockUi.menuItem = null
+        focus: menuWin.pointerState.menuOpen
+        Component.onCompleted: if (menuWin.pointerState.menuOpen) forceActiveFocus()
+        Keys.onEscapePressed: menuWin.pointerState.menuItem = null
 
         Connections {
-            target: menuWin.dockUi
-            function onMenuOpenChanged() {
-                if (menuWin.dockUi.menuOpen) menuKeys.forceActiveFocus();
+            target: menuWin.pointerState
+            function onMenuOpenChanged(): void {
+                if (menuWin.pointerState.menuOpen) menuKeys.forceActiveFocus();
             }
         }
 
         MouseArea {
             id: menuScrim
             anchors.fill: parent
-            enabled: menuWin.dockUi.menuOpen
+            enabled: menuWin.pointerState.menuOpen
             acceptedButtons: Qt.AllButtons
-            onPressed: menuWin.dockUi.menuItem = null
+            onPressed: menuWin.pointerState.menuItem = null
         }
 
         Item {
@@ -54,15 +55,15 @@ PanelWindow {
             DockContextMenu {
                 id: menu
                 host: menuWin.host
-                open: menuWin.dockUi.menuOpen
-                menuModel: menuWin.dockUi.menuModel
-                menuCx: menuWin.dockUi.menuCx
-                menuIconTop: menuWin.dockUi.menuIconTop
+                open: menuWin.pointerState.menuOpen
+                menuModel: menuWin.pointerState.menuModel
+                menuCx: menuWin.pointerState.menuCx
+                menuIconTop: menuWin.pointerState.menuIconTop
                 panelWidth: menuWin.dockUi.width
                 fallbackY: menuWin.dockUi.height - menuWin.dockWindow.dMargin - menuWin.dockWindow.dBgHeight - menuWin.dockWindow.dIconSize * (menuWin.dockWindow.dEffMag - 1)
                 shadowDark: 0.20
                 shadowLight: 0.18
-                onDismissed: menuWin.dockUi.menuItem = null
+                onDismissed: menuWin.pointerState.menuItem = null
             }
         }
     }

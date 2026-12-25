@@ -4,65 +4,72 @@ import Quickshell
 Scope {
     id: ps
 
-    required property var dockWindow
-    required property var dockUi
-    required property var dockRow
-    required property var hoverHandler
+    required property bool showLabels
+    required property Item dockUi
+    required property bool dragging
+    required property bool tucked
+    required property real strength
+    required property real activeTop
+    required property Item dockRow
+    required property HoverHandler hoverHandler
     required property var menuOverlay
+    required property real menuTailX
 
     // Throttle raw pointer x into mx once per frame without per-event QML signals.
     property real mx: 0
-    readonly property var ptr: ({ x: 0, y: 0 })
+    property real ptrX: 0
+    property real ptrY: 0
     property bool ptrDirty: false
     property int tipSettle: 0
     property bool pointerInBand: false
-    property Item pendingTipCell: null
-    property Item tipCell: null
+    property DockCell pendingTipCell: null
+    property DockCell tipCell: null
     property var tipCellData: ({ kind: "sep", name: "" })
     property real tipAnchorX: 0
     property real tipAnchorY: 0
-    readonly property bool tipOn: dockWindow.dShowLabels && tipCell !== null && !menuOpen && !dockUi.dragging && !dockUi.tucked
+    readonly property bool tipOn: showLabels && tipCell !== null && !menuOpen && !dragging && !tucked
     onTipOnChanged: if (tipOn) tipSettle = 2
 
-    function scheduleTip(c) {
+    function scheduleTip(c: DockCell): void {
         pendingTipCell = c;
         tipDwell.restart();
     }
 
-    function clearTip(c) {
+    function clearTip(c: DockCell): void {
         if (pendingTipCell === c) { pendingTipCell = null; tipDwell.stop(); }
         if (tipCell === c) tipCell = null;
     }
 
-    function syncTipAnchor() {
+    function syncTipAnchor(): void {
         var c = tipCell;
-        if (!c || !c.iconImg) return;
+        if (!c) return;
         tipAnchorX = dockRow.x + c.x + c.width / 2;
-        tipAnchorY = dockRow.y + c.height - c.iconImg.height - c.iconImg.lift;
+        tipAnchorY = dockRow.y + c.height - c.iconHeight - c.iconLift;
     }
 
     Timer {
         id: tipDwell
         interval: 90
         onTriggered: {
-            if (ps.pendingTipCell && !ps.pendingTipCell.isSep) {
-                ps.tipCell = ps.pendingTipCell;
-                ps.tipCellData = ps.pendingTipCell.cellData;
+            var c = ps.pendingTipCell;
+            if (c && !c.isSep) {
+                ps.tipCell = c;
+                ps.tipCellData = c.cellData;
                 ps.tipSettle = 2;
                 ps.syncTipAnchor();
             }
         }
     }
 
-    readonly property bool strengthMoving: dockUi.strength > 0.001 && dockUi.strength < 0.999
+    readonly property bool strengthMoving: strength > 0.001 && strength < 0.999
 
     FrameAnimation {
-        running: (ps.hoverHandler.hovered && !ps.dockUi.dragging && ps.ptrDirty) || (ps.tipOn && (ps.tipSettle > 0 || ps.strengthMoving))
+        running: (ps.hoverHandler.hovered && !ps.dragging && ps.ptrDirty) || (ps.tipOn && (ps.tipSettle > 0 || ps.strengthMoving))
         onTriggered: {
             if (ps.ptrDirty) {
                 ps.ptrDirty = false;
-                if (ps.hoverHandler.hovered && !ps.dockUi.dragging && ps.mx !== ps.ptr.x && (!ps.menuOpen || ps.ptr.y > ps.dockUi.activeTop))
-                    ps.mx = ps.ptr.x;
+                if (ps.hoverHandler.hovered && !ps.dragging && ps.mx !== ps.ptrX && (!ps.menuOpen || ps.ptrY > ps.activeTop))
+                    ps.mx = ps.ptrX;
                 if (ps.tipOn) ps.tipSettle = 2;
             }
             if (ps.tipOn) {
@@ -75,7 +82,7 @@ Scope {
 
     property var menuItem: null
     property var menuModel: []
-    property Item menuCell: null
+    property DockCell menuCell: null
     property real menuIconTop: -1
     property bool menuSyncActive: false
     property int menuSettle: 0
@@ -99,14 +106,14 @@ Scope {
         }
     }
 
-    function wakeMenuSync() {
+    function wakeMenuSync(): void {
         if (menuOpen && menuCell !== null) {
             menuSettle = 3;
             menuSyncActive = true;
         }
     }
 
-    function syncMenu() {
+    function syncMenu(): void {
         var c = menuCell;
         if (!c || !c.iconImg) { menuSyncActive = false; return; }
         var moved = false;
@@ -114,7 +121,7 @@ Scope {
         if (Math.abs(p.x - menuCx) > 0.05) { menuCx = p.x; moved = true; }
         var t = c.iconImg.mapToItem(dockUi, 0, 0).y;
         if (Math.abs(t - menuIconTop) > 0.05) { menuIconTop = t; moved = true; }
-        if (menuOverlay.menuTailX < 0) { menuOverlay.updateMenuTail(); moved = true; }
+        if (menuTailX < 0) { menuOverlay.updateMenuTail(); moved = true; }
         if (moved || strengthMoving) {
             menuSettle = 2;
         } else if (--menuSettle <= 0) {

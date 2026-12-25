@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import UI
 import Quickshell
@@ -11,12 +12,28 @@ import "DockRects.js" as DockRects
 PanelWindow {
     id: win
     required property var host
-    required property var screenInfo
-    readonly property var mon: screenInfo || ({})
+    required property ShellScreen screenInfo
+    readonly property ShellScreen mon: screenInfo
     readonly property bool solid: GlassPolicy.panelSolid
     screen: screenInfo
+    readonly property int dHPad: host.hPad
+    readonly property int dTopPad: host.topPad
+    readonly property int dBottomPad: host.bottomPad
+    readonly property int dSepWidth: host.sepWidth
+    readonly property bool dHasDockPlugins: host.hasDockPlugins
+    readonly property int dDockPluginCount: dHasDockPlugins ? host.dockPluginItems.length : 0
+    readonly property bool dDockDark: host.dockDark
+    readonly property bool dFrostActive: host.frostActive
+    readonly property bool dNativeActive: host.nativeActive
+    readonly property real dGlassOpacity: host.glassOpacity
+    readonly property bool dGaming: Boolean(host.bar && host.bar.gaming)
+    readonly property color dMenuBorderColor: host.bar ? host.bar.menuBorderColor : "#8A9AB5"
+    readonly property int dLeaveMs: host.leaveMs
+    readonly property real dLabelK: host.labelK
+    readonly property bool dPinDropCommit: host.pinDropCommit
+    readonly property bool dHubWindowCapture: !(host.hub && !host.hub.windowCapture)
     readonly property var sd: {
-        Settings.generation;
+        void Settings.generation;
         return (host && host.dockForScreen && screenInfo) ? host.dockForScreen(screenInfo.name) : ({});
     }
     readonly property DockViewMetrics metrics: DockViewMetrics {
@@ -26,12 +43,12 @@ PanelWindow {
     readonly property int dIconSize: {
         var base = metrics.iconSize;
         var sw = (screenInfo && screenInfo.width > 0) ? screenInfo.width : 0;
-        var count = win.localAppCount + (host.hasDockPlugins ? host.dockPluginItems.length : 0);
+        var count = win.localAppCount + win.dDockPluginCount;
         if (sw <= 0 || count <= 0) return base;
-        var fixedW = host.hPad * 2
+        var fixedW = win.dHPad * 2
                      + Math.max(0, win.localAppCount + win.localSepCount - 1) * metrics.spacing
-                     + win.localSepCount * host.sepWidth
-                     + (host.hasDockPlugins ? metrics.spacing + Math.max(0, host.dockPluginItems.length - 1) * Math.max(2, Math.round(metrics.spacing / 2)) : 0);
+                     + win.localSepCount * win.dSepWidth
+                     + (win.dHasDockPlugins ? metrics.spacing + Math.max(0, win.dDockPluginCount - 1) * Math.max(2, Math.round(metrics.spacing / 2)) : 0);
         var avail = sw - 24 - fixedW;
         if (avail <= 0) return Math.min(base, 28);
         return Math.max(24, Math.min(base, Math.floor(avail / count)));
@@ -50,13 +67,13 @@ PanelWindow {
     readonly property string dIconTintColor: metrics.iconTintColor
     readonly property real dIconTintStrength: metrics.iconTintStrength
     readonly property real dEffMag: metrics.effMag
-    readonly property int dBgHeight: dIconSize + host.topPad + host.bottomPad
+    readonly property int dBgHeight: dIconSize + win.dTopPad + win.dBottomPad
     readonly property real dMagRadius: (dIconSize + dSpacing) * 2.6
     readonly property int dWindowHeight: Math.min(metrics.windowHeight, screenInfo && screenInfo.height > 0 ? screenInfo.height : metrics.windowHeight)
     readonly property real dMonScale: {
         var sc = (screenInfo && screenInfo.devicePixelRatio > 0) ? screenInfo.devicePixelRatio : 1.0;
         var list = host && host.monData ? host.monData : [];
-        var name = mon && mon.name ? mon.name : "";
+        var name = mon ? mon.name : "";
         for (var i = 0; i < list.length; i++)
             if (list[i] && list[i].name === name && list[i].scale)
                 return list[i].scale;
@@ -69,7 +86,7 @@ PanelWindow {
     readonly property real pinGapTarget: gapWanted ? win.dIconSize + win.dSpacing : 0
     property real pinGap: pinGapTarget
     Behavior on pinGap {
-        enabled: !host.pinDropCommit
+        enabled: !win.dPinDropCommit
         NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
     }
     // Latched while the gap closes so cells right of it slide back with the glass instead of snapping.
@@ -79,20 +96,20 @@ PanelWindow {
     property int fileDropAt: -1
     onFileDragXChanged: recomputePinGap()
 
-    function recomputePinGap() {
+    function recomputePinGap(): void {
         var mode = pinHere ? "app" : (ui.fileDrag ? "path" : "");
         if (mode !== "app") host.setPinDropIndex(screenInfo.name, -1);
         if (mode !== "path") fileDropAt = -1;
         if (mode === "") {
             gapWanted = false;
-            if (host.pinDropCommit) pinGapIndex = -1;
+            if (win.dPinDropCommit) pinGapIndex = -1;
             return;
         }
         // Compare against rest positions (+pinGap/2 cancels the row's centering offset) so a still pointer does not oscillate.
         var x = mode === "app" ? host.pinDragX - screenInfo.x : win.fileDragX;
         var before = 0, gapAt = -1, lastIdx = -1, firstPath = -1, lastPathRight = -1, afterIdx = -1, afterMid = -1;
         for (var j = 0; j < rep.count; j++) {
-            var c = rep.itemAt(j);
+            var c = rep.itemAt(j) as DockCell;
             var md = c ? c.cellData : null;
             if (!md || md.leaving) continue;
             var left = row.mapToItem(ui, c.x, 0).x + win.pinGap / 2;
@@ -141,7 +158,9 @@ PanelWindow {
 
     DockListModel {
         id: listModel
-        dockWindow: win
+        mon: win.mon
+        windowVisible: win.visible
+        leaveMs: win.dLeaveMs
         host: win.host
     }
     property alias dockValues: listModel.dockValues
@@ -152,26 +171,26 @@ PanelWindow {
     property alias localAppCount: listModel.localAppCount
     property alias localSepCount: listModel.localSepCount
     property alias localSig: listModel.localSig
-    function cloneCells(src) { return listModel.cloneCells(src); }
-    function syncList() { listModel.syncList(); }
+    function cloneCells(src: var): var { return listModel.cloneCells(src); }
+    function syncList(): void { listModel.syncList(); }
 
     readonly property real localTotalW0: Math.max(0, localAppCount * (win.dIconSize + win.dSpacing)
-                                                     + localSepCount * (host.sepWidth + win.dSpacing) - win.dSpacing)
+                                                     + localSepCount * (win.dSepWidth + win.dSpacing) - win.dSpacing)
     readonly property real dDockPluginSpacing: Math.max(2, Math.round(win.dSpacing / 2))
-    readonly property real dDockPluginsWidth: host.hasDockPlugins
-        ? host.dockPluginItems.length * win.dIconSize + (host.dockPluginItems.length - 1) * win.dDockPluginSpacing : 0
-    readonly property real dDockPluginsRoom: host.hasDockPlugins ? win.dDockPluginsWidth + win.dSpacing : 0
+    readonly property real dDockPluginsWidth: win.dHasDockPlugins
+        ? win.dDockPluginCount * win.dIconSize + (win.dDockPluginCount - 1) * win.dDockPluginSpacing : 0
+    readonly property real dDockPluginsRoom: win.dHasDockPlugins ? win.dDockPluginsWidth + win.dSpacing : 0
 
     Connections {
         target: win.host
-        function onRebuildTickChanged() { win.syncList(); }
-        function onPinDragXChanged() { win.recomputePinGap(); }
-        function onPinDragActiveChanged() { win.recomputePinGap(); }
+        function onRebuildTickChanged(): void { win.syncList(); }
+        function onPinDragXChanged(): void { win.recomputePinGap(); }
+        function onPinDragActiveChanged(): void { win.recomputePinGap(); }
     }
     Component.onCompleted: { win.syncList(); win.host.setDockDropRect(win.screenInfo.name, win.dockDropRect); rectTimer.restart(); }
 
     property var rectsSent: []
-    function reportRects() {
+    function reportRects(): void {
         var entries = [];
         if (win.visible && win.mon && win.mon.name && win.width > 0 && win.height > 0) {
             var hover = (ui.active && !ui.dragging && win.dEffMag > 1)
@@ -182,10 +201,10 @@ PanelWindow {
                 surfaceHeight: win.height,
                 iconSize: win.dIconSize,
                 spacing: win.dSpacing,
-                sepWidth: host.sepWidth,
-                hPad: host.hPad,
-                topPad: host.topPad,
-                bottomPad: host.bottomPad,
+                sepWidth: win.dSepWidth,
+                hPad: win.dHPad,
+                topPad: win.dTopPad,
+                bottomPad: win.dBottomPad,
                 margin: win.dMargin,
                 pluginsRoom: win.dDockPluginsRoom,
                 hover: hover
@@ -198,7 +217,7 @@ PanelWindow {
                 entries.push({ tls: tls, rect: placed[i].rect });
             }
         }
-        var mine = win.mon.name || "";
+        var mine = win.mon ? win.mon.name : "";
         var onlyScreen = (Quickshell.screens && Quickshell.screens.length === 1);
         var p = DockRects.plan(entries, function (tl) {
             return DockRects.owns(mine, host.monitorNameOf(tl), host.monitor, onlyScreen);
@@ -211,18 +230,18 @@ PanelWindow {
         win.rectsSent = p.want;
     }
     Timer { id: rectTimer; interval: 16; onTriggered: win.reportRects() }
-    Connections { target: ToplevelManager.toplevels; function onValuesChanged() { rectTimer.restart(); } }
-    Connections { target: Hyprland.toplevels; function onValuesChanged() { rectTimer.restart(); } }
+    Connections { target: ToplevelManager.toplevels; function onValuesChanged(): void { rectTimer.restart(); } }
+    Connections { target: Hyprland.toplevels; function onValuesChanged(): void { rectTimer.restart(); } }
     Connections {
         target: win.host
-        function onRebuildTickChanged() { rectTimer.restart(); }
-        function onMonDataChanged() { rectTimer.restart(); }
+        function onRebuildTickChanged(): void { rectTimer.restart(); }
+        function onMonDataChanged(): void { rectTimer.restart(); }
     }
     Connections {
         target: ui
-        function onTuckedChanged() { rectTimer.restart(); }
-        function onActiveChanged() { rectTimer.restart(); }
-        function onPendingTipCellChanged() { if (ui.active) rectTimer.restart(); }
+        function onTuckedChanged(): void { rectTimer.restart(); }
+        function onActiveChanged(): void { rectTimer.restart(); }
+        function onPendingTipCellChanged(): void { if (ui.active) rectTimer.restart(); }
     }
     onLocalSigChanged: rectTimer.restart()
     onWidthChanged: rectTimer.restart()
@@ -255,53 +274,61 @@ PanelWindow {
         id: tearWin
         property bool tearRequested: false
         property var _pendingTear: null
-        readonly property bool tearing: item ? item.tearing : false
-        readonly property var tearItem: item ? item.tearItem : null
+        readonly property var tearItemObj: item
+        readonly property bool tearing: tearItemObj ? Boolean(tearItemObj.tearing) : false
+        readonly property var tearItem: tearItemObj ? tearItemObj.tearItem : null
+        readonly property string tearItemKey: tearItem && tearItem.key !== undefined ? String(tearItem.key) : ""
 
-        wantOpen: tearRequested || (item !== null && item.visible)
+        wantOpen: tearRequested || (tearItemObj !== null && Boolean(tearItemObj.visible))
         unloadMs: 600
+        source: Qt.resolvedUrl("dock/DockTearWindow.qml").toString()
+        initialProperties: ({
+            host: win.host,
+            mon: win.mon,
+            dockWinHeight: win.height,
+            iconSize: win.dIconSize,
+            activeTop: ui.activeTop
+        })
 
-        function beginTear(it, src, homeX, homeY, startX, startY) {
-            _pendingTear = { item: it, src: src, homeX: homeX, homeY: homeY, startX: startX, startY: startY };
-            tearRequested = true;
-            if (item && _pendingTear) {
+        function _flushPendingTear(): void {
+            if (tearItemObj && _pendingTear) {
                 var p = _pendingTear;
                 _pendingTear = null;
-                item.beginTear(p.item, p.src, p.homeX, p.homeY, p.startX, p.startY);
+                tearItemObj.beginTear(p.item, p.src, p.homeX, p.homeY, p.startX, p.startY);
             }
         }
-        function updatePosition(x, y) {
-            if (item) item.updatePosition(x, y);
-        }
-        function abortTear() {
-            _pendingTear = null;
-            tearRequested = false;
-            if (item) item.abortTear();
-        }
-        function endTear() {
-            _pendingTear = null;
-            tearRequested = false;
-            if (item) item.endTear();
-        }
+        onTearItemObjChanged: _flushPendingTear()
 
-        DockTearWindow {
-            host: win.host
-            mon: win.mon
-            dockWinHeight: win.height
-            iconSize: win.dIconSize
-            activeTop: ui.activeTop
-            Component.onCompleted: {
-                if (tearWin._pendingTear) {
-                    var p = tearWin._pendingTear;
-                    tearWin._pendingTear = null;
-                    beginTear(p.item, p.src, p.homeX, p.homeY, p.startX, p.startY);
-                }
-            }
-            onTearEnded: {
-                tearWin.tearRequested = false;
-                ui.justDragged = true;
-                Qt.callLater(function () { ui.justDragged = false; });
-            }
+        function beginTear(it: var, src: string, homeX: real, homeY: real, startX: real, startY: real): void {
+            _pendingTear = { item: it, src: src, homeX: homeX, homeY: homeY, startX: startX, startY: startY };
+            tearRequested = true;
+            _flushPendingTear();
+        }
+        function updatePosition(x: real, y: real): void {
+            if (tearItemObj) tearItemObj.updatePosition(x, y);
+        }
+        function abortTear(): void {
+            _pendingTear = null;
+            tearRequested = false;
+            if (tearItemObj) tearItemObj.abortTear();
+        }
+        function endTear(): void {
+            _pendingTear = null;
+            tearRequested = false;
+            if (tearItemObj) tearItemObj.endTear();
+        }
+    }
+    Binding { target: tearWin.tearItemObj; property: "mon"; value: win.mon; when: tearWin.tearItemObj !== null }
+    Binding { target: tearWin.tearItemObj; property: "dockWinHeight"; value: win.height; when: tearWin.tearItemObj !== null }
+    Binding { target: tearWin.tearItemObj; property: "iconSize"; value: win.dIconSize; when: tearWin.tearItemObj !== null }
+    Binding { target: tearWin.tearItemObj; property: "activeTop"; value: ui.activeTop; when: tearWin.tearItemObj !== null }
+    Connections {
+        target: tearWin.tearItemObj
+        ignoreUnknownSignals: true
+        function onTearEnded(): void {
+            tearWin.tearRequested = false;
+            ui.justDragged = true;
+            Qt.callLater(function () { ui.justDragged = false; });
         }
     }
 
@@ -311,14 +338,20 @@ PanelWindow {
 
         DockPointerState {
             id: ptrState
-            dockWindow: win
+            showLabels: win.dShowLabels
             dockUi: ui
+            dragging: ui.dragging
+            tucked: ui.tucked
+            strength: ui.strength
+            activeTop: ui.activeTop
             dockRow: row
             hoverHandler: hh
             menuOverlay: menuWin
+            menuTailX: menuWin.menuTailX
         }
         property alias mx: ptrState.mx
-        readonly property alias ptr: ptrState.ptr
+        property alias ptrX: ptrState.ptrX
+        property alias ptrY: ptrState.ptrY
         property alias ptrDirty: ptrState.ptrDirty
         property alias tipSettle: ptrState.tipSettle
         property alias pointerInBand: ptrState.pointerInBand
@@ -336,27 +369,34 @@ PanelWindow {
         property alias menuSettle: ptrState.menuSettle
         property alias menuCx: ptrState.menuCx
         readonly property alias menuOpen: ptrState.menuOpen
-        function scheduleTip(c) { ptrState.scheduleTip(c); }
-        function clearTip(c) { ptrState.clearTip(c); }
-        function syncTipAnchor() { ptrState.syncTipAnchor(); }
-        function wakeMenuSync() { ptrState.wakeMenuSync(); }
-        function syncMenu() { ptrState.syncMenu(); }
+        function scheduleTip(c: DockCell): void { ptrState.scheduleTip(c); }
+        function clearTip(c: DockCell): void { ptrState.clearTip(c); }
+        function syncTipAnchor(): void { ptrState.syncTipAnchor(); }
+        function wakeMenuSync(): void { ptrState.wakeMenuSync(); }
+        function syncMenu(): void { ptrState.syncMenu(); }
 
         property bool revealed: false
         property var stackItem: null
         property real stackCx: 0
         readonly property bool wantsHide: win.dHideMode === "always"
-            || (win.dHideMode === "smart" && host.busyMonitors[win.mon.name] === true)
+            || (win.dHideMode === "smart" && win.mon && win.host.busyMonitors[win.mon.name] === true)
         onWantsHideChanged: if (wantsHide && !hh.hovered && !dragging && !menuOpen && ui.stackItem === null && !fileDrag && !dragHover) revealed = false
 
         DockDragController {
             id: dragCtrl
             dockWindow: win
             dockUi: ui
+            pointerState: ptrState
             host: win.host
             dockRow: row
             cellRepeater: rep
             tearOverlay: tearWin
+            iconSize: win.dIconSize
+            dockSpacing: win.dSpacing
+            effMag: win.dEffMag
+            magRadius: win.dMagRadius
+            magStrength: ui.strength
+            refLeft: ui.refLeft
         }
         property alias dragging: dragCtrl.dragging
         property alias dragIndex: dragCtrl.dragIndex
@@ -371,13 +411,13 @@ PanelWindow {
         property alias dragCommitting: dragCtrl.dragCommitting
         property alias justDragged: dragCtrl.justDragged
         readonly property bool tearing: tearWin.tearing
-        function startTear(item, src, homeX, homeY, startX, startY) { dragCtrl.startTear(item, src, homeX, homeY, startX, startY); }
-        function pinnedCount() { return dragCtrl.pinnedCount(); }
-        function naturalCenter(i) { return dragCtrl.naturalCenter(i); }
-        function beginDrag(index, key, pressX) { dragCtrl.beginDrag(index, key, pressX); }
-        function dragUpdate(absX) { dragCtrl.dragUpdate(absX); }
-        function shiftSignFor(i) { return dragCtrl.shiftSignFor(i); }
-        function endDrag() { dragCtrl.endDrag(); }
+        function startTear(item: var, src: string, homeX: real, homeY: real, startX: real, startY: real): void { dragCtrl.startTear(item, src, homeX, homeY, startX, startY); }
+        function pinnedCount(): int { return dragCtrl.pinnedCount(); }
+        function naturalCenter(i: int): real { return dragCtrl.naturalCenter(i); }
+        function beginDrag(index: int, key: string, pressX: real): void { dragCtrl.beginDrag(index, key, pressX); }
+        function dragUpdate(absX: real): void { dragCtrl.dragUpdate(absX); }
+        function shiftSignFor(i: int): int { return dragCtrl.shiftSignFor(i); }
+        function endDrag(): void { dragCtrl.endDrag(); }
 
         property bool fileDrag: false
         property bool dragHover: false
@@ -387,14 +427,14 @@ PanelWindow {
         function fileDragEnter(drag, xInUi) {
             drag.accept(Qt.CopyAction); // CopyAction only; Move would delete source files in the file manager.
             fileDragEnd.stop();
-            if (!ui.fileDrag) host.probeDragUrls(drag.urls);
+            if (!ui.fileDrag) win.host.probeDragUrls(drag.urls);
             ui.revealed = true;
             hideTimer.stop();
             win.fileDragX = xInUi;
             ui.dragHover = true;
             ui.fileDrag = true;
         }
-        function anyDragEnter(drag) {
+        function anyDragEnter(drag: var): void {
             drag.accept(Qt.CopyAction);
             fileDragEnd.stop();
             ui.revealed = true;
@@ -403,10 +443,10 @@ PanelWindow {
         }
         function fileDropPin(drop) {
             var at = win.fileDropAt, inZone = win.gapWanted;
-            host.beginDropCommit();
+            win.host.beginDropCommit();
             ui.fileDrag = false;
-            var ok = host.pinDroppedUrls(drop.urls, inZone ? at : undefined);
-            host.endDropCommit();
+            var ok = win.host.pinDroppedUrls(drop.urls, inZone ? at : undefined);
+            win.host.endDropCommit();
             ui.dragHover = false;
             hideTimer.restart();
             return ok;
@@ -429,17 +469,17 @@ PanelWindow {
             onPointChanged: {
                 if (!hovered || ui.dragging) return;
                 var pt = point.position;
-                ui.ptr.x = pt.x;
-                ui.ptr.y = pt.y;
-                ui.ptrDirty = true;
-                var inBand = pt.y > ui.activeTop || (ui.menuOpen && pt.y > menuWin.menuY);
-                if (inBand !== ui.pointerInBand) ui.pointerInBand = inBand;
-                if (ui.strength < 0.02) ui.mx = pt.x;
-                ui.wakeMenuSync();
+                ptrState.ptrX = pt.x;
+                ptrState.ptrY = pt.y;
+                ptrState.ptrDirty = true;
+                var inBand = pt.y > ui.activeTop || (ptrState.menuOpen && pt.y > menuWin.menuY);
+                if (inBand !== ptrState.pointerInBand) ptrState.pointerInBand = inBand;
+                if (ui.strength < 0.02) ptrState.mx = pt.x;
+                ptrState.wakeMenuSync();
             }
             onHoveredChanged: {
-                if (hovered) { hideTimer.stop(); ui.revealed = true; ui.ptrDirty = true; }
-                else { ui.ptrDirty = false; ui.pointerInBand = false; ui.clearTip(ui.pendingTipCell); ui.tipCell = null; hideTimer.restart(); }
+                if (hovered) { hideTimer.stop(); ui.revealed = true; ptrState.ptrDirty = true; }
+                else { ptrState.ptrDirty = false; ptrState.pointerInBand = false; ptrState.clearTip(ptrState.pendingTipCell); ptrState.tipCell = null; hideTimer.restart(); }
             }
         }
         Timer { id: hideTimer; interval: win.dHideDelay; onTriggered: if (!ui.dragging) ui.revealed = false }
@@ -448,7 +488,7 @@ PanelWindow {
             id: maskItem
             readonly property bool fullInput: ui.menuOpen || ui.stackItem !== null
             readonly property real dockRestY: ui.height - win.dMargin - win.dBgHeight
-            readonly property real restDockW: win.localTotalW0 + host.hPad * 2 + win.dDockPluginsRoom + win.pinGap
+            readonly property real restDockW: win.localTotalW0 + win.dHPad * 2 + win.dDockPluginsRoom + win.pinGap
             // Keep one fixed hover mask width so the input region and SDF buffer stay stable mid-sweep.
             readonly property real hoverMaskW: Math.min(ui.width, Math.ceil((restDockW + (win.dEffMag - 1) * win.dIconSize * 3.2 + 16) / 64) * 64)
             readonly property real maskW: (hh.hovered || ui.strength > 0.01) ? hoverMaskW : restDockW
@@ -456,7 +496,7 @@ PanelWindow {
             readonly property real restDockX: Math.max(0, (ui.width - restDockW) / 2)
             readonly property real restDockH: win.dBgHeight + win.dMargin
             readonly property string hideMode: win.dHideMode
-            function reportDockRect() {
+            function reportDockRect(): void {
                 if (!win.host || !win.mon || !win.mon.name) return;
                 if (win.dHideMode !== "smart") {
                     win.host.clearDockRect(win.mon.name);
@@ -493,15 +533,15 @@ PanelWindow {
                 if (!drop.hasUrls) { drop.accepted = false; fileDragEnd.restart(); return; }
                 drop.accept(Qt.CopyAction);
                 win.fileDragX = fileDrop.x + drop.x;
-                if (ui.fileDropPin(drop) && host.bar) host.bar.playSound("pop", 0.5);
+                if (ui.fileDropPin(drop) && win.host.bar) win.host.bar.playSound("pop", 0.5);
             }
         }
 
         Item {
             id: dock
-            property bool introSettled: Quickshell.env("GREETD_SEAMLESS_HANDOVER") !== "1" || host.reduceMotionPolicy
+            property bool introSettled: Quickshell.env("GREETD_SEAMLESS_HANDOVER") !== "1" || win.host.reduceMotionPolicy
             readonly property real targetY: ui.height - win.dMargin - height + ((ui.tucked || !introSettled) ? height + win.dMargin + 6 : 0)
-            width: row.width + host.hPad * 2 + win.dDockPluginsRoom + win.pinGap
+            width: row.width + win.host.hPad * 2 + win.dDockPluginsRoom + win.pinGap
             height: win.dBgHeight
             anchors.horizontalCenter: parent.horizontalCenter
             y: targetY
@@ -522,11 +562,16 @@ PanelWindow {
 
             DockGlassChrome {
                 anchors.fill: parent
-                host: win.host
                 solid: win.solid
                 cornerRadius: win.dCornerRadius
                 bgHeight: win.dBgHeight
-                paneColor: GlassPolicy.paneColor(host.dockDark, host.glassOpacity)
+                paneColor: GlassPolicy.paneColor(win.dDockDark, win.dGlassOpacity)
+                dockDark: win.dDockDark
+                frostActive: win.dFrostActive
+                nativeActive: win.dNativeActive
+                glassOpacity: win.dGlassOpacity
+                gaming: win.dGaming
+                menuBorderColor: win.dMenuBorderColor
             }
 
             Row {
@@ -537,7 +582,7 @@ PanelWindow {
                 // Leave room for the plugin strip on the right so the two rows never overlap inside the glass.
                 anchors.horizontalCenterOffset: -win.dDockPluginsRoom / 2 - win.pinGap / 2
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: host.bottomPad
+                anchors.bottomMargin: win.dBottomPad
 
                 Repeater {
                     id: rep
@@ -551,22 +596,61 @@ PanelWindow {
                         dockBar: dock
                         tearOverlay: tearWin
                         dragEndTimer: fileDragEnd
+                        mon: win.mon
+                        iconSize: win.dIconSize
+                        dockSpacing: win.dSpacing
+                        sepWidth: win.dSepWidth
+                        bottomPad: win.dBottomPad
+                        leaveMs: win.dLeaveMs
+                        effMag: win.dEffMag
+                        magnification: win.dMagnification
+                        magRadius: win.dMagRadius
+                        localTotalW0: win.localTotalW0
+                        monScale: win.dMonScale
+                        barTargetY: dock.targetY
+                        windowVisible: win.visible
+                        showIndicators: win.dShowIndicators
+                        windowCapture: win.dWindowCapture
+                        bounceOnLaunch: win.dBounceOnLaunch
+                        iconTint: win.dIconTint
+                        iconTintColor: win.dIconTintColor
+                        iconTintStrength: win.dIconTintStrength
+                        dockDark: win.dDockDark
+                        hubWindowCapture: win.dHubWindowCapture
+                        pointerMx: ptrState.mx
+                        refLeft: ui.refLeft
+                        magStrength: ui.strength
+                        dockTucked: ui.tucked
+                        dockDragging: dragCtrl.dragging
+                        dockDragIndex: dragCtrl.dragIndex
+                        dockDragTarget: dragCtrl.dragTarget
+                        dockDragKey: dragCtrl.dragKey
+                        dockDragTail: dragCtrl.dragTail
+                        dockDragPointerX: dragCtrl.dragPointerX
+                        dockDragGrabOffset: dragCtrl.dragGrabOffset
+                        dockDragShiftW: dragCtrl.dragShiftW
+                        dockDragCommitting: dragCtrl.dragCommitting
+                        dockTearing: tearWin.tearing
+                        tearItemKey: tearWin.tearItemKey
+                        pinGapIndex: win.pinGapIndex
+                        pinGapVal: win.pinGap
+                        pinDropCommit: win.dPinDropCommit
                     }
                 }
             }
 
             Row {
                 id: dockPlugins
-                visible: host.hasDockPlugins
+                visible: win.dHasDockPlugins
                 spacing: win.dDockPluginSpacing
                 height: win.dIconSize
                 anchors.right: parent.right
-                anchors.rightMargin: host.hPad
+                anchors.rightMargin: win.dHPad
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: host.bottomPad
+                anchors.bottomMargin: win.dBottomPad
 
                 Repeater {
-                    model: host.dockPluginItems
+                    model: win.host.dockPluginItems
                     delegate: PluginLoader {
                         required property var modelData
                         descriptor: modelData
@@ -581,9 +665,9 @@ PanelWindow {
 
         Connections {
             target: win.host
-            function onStackRequest(path) {
+            function onStackRequest(path: string): void {
                 if (!win.visible) return;
-                if (host.monitor === "" && Quickshell.screens.length > 1) {
+                if (win.host.monitor === "" && Quickshell.screens.length > 1) {
                     var fm = Hyprland.focusedMonitor;
                     var targetName = "";
                     if (fm && fm.name) {
@@ -601,14 +685,15 @@ PanelWindow {
                     if (targetName && win.screenInfo && win.screenInfo.name !== targetName) return;
                 }
                 var it = null;
-                for (var i = 0; i < host.dockAppTail.length; i++) {
-                    var m = host.dockAppTail[i];
+                var tail = win.host.dockAppTail;
+                for (var i = 0; i < tail.length; i++) {
+                    var m = tail[i];
                     if (m.kind === "folder" && m.path === path) { it = m; break; }
                 }
                 if (!it) return;
                 ui.stackCx = ui.width / 2;
                 ui.stackItem = it;
-                host.loadStack(path);
+                win.host.loadStack(path);
             }
         }
 
@@ -623,73 +708,102 @@ PanelWindow {
                 anchors { left: true; right: true; top: true; bottom: true }
                 color: "transparent"
                 exclusionMode: ExclusionMode.Ignore
-                visible: ui.stackItem !== null || folderStack.visible
+                visible: ui.stackItem !== null || (folderStackLoader.stackItemRef !== null && folderStackLoader.stackItemRef.visible)
                 WlrLayershell.namespace: "lerp-dock"
                 WlrLayershell.layer: WlrLayer.Overlay
-                WlrLayershell.keyboardFocus: folderStack.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-                mask: Region { item: ui.stackItem !== null ? folderStack : null }
+                WlrLayershell.keyboardFocus: folderStackLoader.stackOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+                mask: Region { item: ui.stackItem !== null ? folderStackLoader.stackItemRef : null }
 
-                DockFolderStack {
-                    id: folderStack
-                    host: win.host
-                    metrics: win.metrics
-                    iconSize: win.dIconSize
-                    bgHeight: win.dBgHeight
-                    panel: stackOverlay
-                    hover: hh
-                    files: win.host.stackFiles
-                    cx: ui.stackCx
-                    shown: ui.stackItem !== null
-                    focus: folderStack.open
-                    Keys.onEscapePressed: folderStack.close()
-                    onClose: ui.stackItem = null
+                Loader {
+                    id: folderStackLoader
+                    anchors.fill: parent
+                    readonly property Item stackItemRef: item as Item
+                    readonly property var stackObj: item
+                    readonly property bool stackOpen: stackObj !== null && Boolean(stackObj.open)
+                    focus: stackOpen
+                    Keys.onEscapePressed: if (stackObj) stackObj.close()
+                    Component.onCompleted: setSource(Qt.resolvedUrl("DockFolderStack.qml"), {
+                        host: win.host,
+                        metrics: win.metrics,
+                        iconSize: win.dIconSize,
+                        bgHeight: win.dBgHeight,
+                        panel: stackOverlay,
+                        hover: hh,
+                        files: win.host.stackFiles,
+                        cx: ui.stackCx,
+                        shown: ui.stackItem !== null
+                    })
+                    Binding { target: folderStackLoader.item; property: "iconSize"; value: win.dIconSize; when: folderStackLoader.item !== null }
+                    Binding { target: folderStackLoader.item; property: "bgHeight"; value: win.dBgHeight; when: folderStackLoader.item !== null }
+                    Binding { target: folderStackLoader.item; property: "files"; value: win.host.stackFiles; when: folderStackLoader.item !== null }
+                    Binding { target: folderStackLoader.item; property: "cx"; value: ui.stackCx; when: folderStackLoader.item !== null }
+                    Binding { target: folderStackLoader.item; property: "shown"; value: ui.stackItem !== null; when: folderStackLoader.item !== null }
+                    Binding { target: folderStackLoader.item; property: "focus"; value: folderStackLoader.stackOpen; when: folderStackLoader.item !== null }
+                    Connections {
+                        target: folderStackLoader.item
+                        ignoreUnknownSignals: true
+                        function onClose(): void { ui.stackItem = null; }
+                    }
                 }
             }
         }
 
-        // Separate click-through surface so the hover tooltip renders Regular adaptive Liquid Glass
-        // independently from the Dock bar's Clear glass surface.
-        PanelWindow {
-            id: tipWin
-            screen: win.screenInfo
-            anchors { left: true; right: true; bottom: true }
-            implicitHeight: win.dWindowHeight
-            color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
-            visible: ui.tipOn || sharedTip.opacity > 0.001
-            WlrLayershell.namespace: "lerp-bar"
-            WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-            mask: Region {}
+        // Separate click-through tooltip surface so hover labels don't inflate the dock window.
+        DeferredLoader {
+            id: tipWinLoader
+            wantOpen: ui.tipOn
+            unloadMs: 15000
 
-            DockHoverLabel {
-                id: sharedTip
-                z: 20
-                visible: opacity > 0.001
-                opacity: ui.tipOn ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: Theme.fast } }
-                host: win.host
-                cellData: ui.tipCell ? ui.tipCell.cellData : ui.tipCellData
-                isSep: !cellData || cellData.kind === "sep"
-                shadowDark: 0.20
-                shadowLight: 0.18
-                x: Math.max(8, Math.min(ui.width - width - 8, Math.round(dock.x + ui.tipAnchorX - width / 2)))
-                y: Math.round(dock.y + ui.tipAnchorY - height - Math.round(9 * host.labelK))
+            PanelWindow {
+                id: tipWin
+                screen: win.screenInfo
+                anchors { left: true; right: true; bottom: true }
+                implicitHeight: win.dWindowHeight
+                color: "transparent"
+                exclusionMode: ExclusionMode.Ignore
+                visible: ui.tipOn || sharedTip.opacity > 0.001
+                WlrLayershell.namespace: "lerp-bar"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                mask: Region {}
+
+                Loader {
+                    id: sharedTip
+                    z: 20
+                    visible: opacity > 0.001
+                    opacity: ui.tipOn ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+                    readonly property var tipData: ptrState.tipCell ? ptrState.tipCell.cellData : ptrState.tipCellData
+                    readonly property bool tipIsSep: !tipData || tipData.kind === "sep"
+                    x: Math.max(8, Math.min(ui.width - width - 8, Math.round(dock.x + ptrState.tipAnchorX - width / 2)))
+                    y: Math.round(dock.y + ptrState.tipAnchorY - height - Math.round(9 * win.dLabelK))
+                    Component.onCompleted: setSource(Qt.resolvedUrl("dock/DockHoverLabel.qml"), {
+                        host: win.host,
+                        cellData: tipData,
+                        isSep: tipIsSep,
+                        shadowDark: 0.20,
+                        shadowLight: 0.18
+                    })
+                    Binding { target: sharedTip.item; property: "cellData"; value: sharedTip.tipData; when: sharedTip.item !== null }
+                    Binding { target: sharedTip.item; property: "isSep"; value: sharedTip.tipIsSep; when: sharedTip.item !== null }
+                }
             }
         }
 
         DeferredLoader {
             id: menuWin
             wantOpen: ui.menuOpen
-            readonly property real menuY: item ? item.menuY : 0
-            readonly property real menuTailX: item ? item.menuTailX : -1
-            function updateMenuTail() { if (item) item.updateMenuTail(); }
-
-            DockMenuOverlay {
-                dockWindow: win
-                dockUi: ui
+            source: Qt.resolvedUrl("dock/DockMenuOverlay.qml").toString()
+            initialProperties: ({
+                dockWindow: win,
+                dockUi: ui,
+                pointerState: ptrState,
                 host: win.host
-            }
+            })
+            readonly property var menuObj: item
+            readonly property real menuY: menuObj ? menuObj.menuY : 0
+            readonly property real menuTailX: menuObj ? menuObj.menuTailX : -1
+            function updateMenuTail(): void { if (menuObj) menuObj.updateMenuTail(); }
         }
     }
 }
