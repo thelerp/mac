@@ -7,7 +7,7 @@ QtObject {
     id: root
 
     property bool dark: true
-    property color accent: "#0a84ff"
+    property color accent: "#FF402C"
     property bool reduceMotion: false
     property bool reduceTransparency: false
     property bool highContrast: false

@@ -142,9 +142,6 @@ QtObject {
     property string displayError: ""
     readonly property var monList: displayState.monList || []
     readonly property string monitorPrimary: displayState.monitorPrimary || ""
-    readonly property string pendingOut: displayState.pendingOut || ""
-    readonly property real pendingScale: Number(displayState.pendingScale) || 0
-    readonly property int revertLeft: displayState.revertLeft || 0
     readonly property bool settingsOpen: facade.settingsWindow
         ? facade.settingsWindow.visible === true : false
 
@@ -195,30 +192,12 @@ QtObject {
     function refreshDisplays() {
         if (!displayQuery.running) displayQuery.running = true;
     }
-    // Fast refresh surfaces pending/keep banner state immediately; settled refresh catches Hyprland's post-commit snapshot.
+    // Fast refresh surfaces immediate snapshot updates; settled refresh catches Hyprland's post-commit state.
     function scheduleDisplayRefresh(settled) {
         displayRefreshFast.restart();
         if (settled) displayRefresh.restart();
     }
     function refreshMons() { facade.liveCall(["displayRefresh"]); scheduleDisplayRefresh(false); }
-    function tryMode(out, mode) {
-        facade.liveCall(["displayTryMode", String(out), String(mode)]);
-        scheduleDisplayRefresh(true);
-    }
-    function tryPosition(out, pos) {
-        facade.liveCall(["displayTryPosition", String(out), String(pos)]);
-        scheduleDisplayRefresh(true);
-    }
-    function tryScale(out, scale) {
-        facade.liveCall(["displayTryScale", String(out), String(scale)]);
-        scheduleDisplayRefresh(true);
-    }
-    function setScale(out, scale) {
-        facade.liveCall(["displaySetScale", String(out), String(scale)]);
-        scheduleDisplayRefresh(true);
-    }
-    function keepMode() { facade.liveCall(["displayKeep"]); scheduleDisplayRefresh(false); }
-    function revertMode() { facade.liveCall(["displayRevert"]); scheduleDisplayRefresh(true); }
     function setPrimary(name) {
         facade.liveCall(["displaySetPrimary", String(name)]);
         scheduleDisplayRefresh(false);
@@ -238,7 +217,7 @@ QtObject {
             facade.refreshPins();
     }
 
-    // Poll only while a display/dock/apps route is active; tick at 1s during a mode-revert countdown.
+    // Poll only while a display/dock/apps route is active.
     onActiveRouteChanged: if (!facade.eagerRefresh) facade.syncRouteRefresh()
     onSettingsOpenChanged: if (facade.settingsOpen) facade.syncRouteRefresh()
     property Connections screenConnections: Connections {
@@ -255,12 +234,6 @@ QtObject {
         running: facade.settingsOpen
             && (facade.eagerRefresh || facade.routeNeedsDisplays(facade.activeRoute) || facade.routeNeedsPins(facade.activeRoute))
         onTriggered: facade.syncRouteRefresh()
-    }
-    property Timer displayCountdown: Timer {
-        interval: 1000
-        repeat: true
-        running: facade.settingsOpen && facade.pendingOut !== ""
-        onTriggered: facade.refreshDisplays()
     }
     property Timer displayRefreshFast: Timer {
         interval: 250

@@ -57,7 +57,7 @@ PageBase {
     function logicalH(m) { return Math.round(m.height / (m.scale || 1)); }
     function place(side) {
         var p = page.primaryMonitor(), m = page.monitor;
-        if (!p || !m || p.name === m.name || !page.dock) return;
+        if (!p || !m || p.name === m.name || !page.dock || typeof page.dock.tryPosition !== "function") return;
         var x = p.x, y = p.y;
         if (side === "right") x = p.x + logicalW(p);
         else if (side === "left") x = p.x - logicalW(m);
@@ -73,45 +73,15 @@ PageBase {
     readonly property var modes: DisplayHelpers.parseModes(page.monitor)
     readonly property var resolutions: DisplayHelpers.resolutionsFor(page.modes, page.monitor)
     readonly property var rates: DisplayHelpers.ratesFor(page.modes, page.selRes, page.monitor)
-    readonly property bool pending: page.dock && page.output !== "" && page.dock.pendingOut === page.output
-    property real draftScale: 0
-    property string draftScaleOut: ""
-    readonly property real pendingScale: (page.pending && Number(page.dock.pendingScale) > 0)
-        ? Number(page.dock.pendingScale) : 0
-    readonly property real shownScale: {
-        if (page.pendingScale > 0) return page.pendingScale;
-        if (page.draftScale > 0 && page.draftScaleOut === page.output) return page.draftScale;
-        return 0;
-    }
-    readonly property var scales: DisplayHelpers.scalesFor(page.monitor, page.shownScale)
-
-    Timer {
-        id: draftScaleTimer
-        interval: 1500
-        onTriggered: { page.draftScale = 0; page.draftScaleOut = ""; }
-    }
-
-    Connections {
-        target: page.dock
-        function onPendingOutChanged() {
-            if (!page.dock || page.dock.pendingOut === "") {
-                draftScaleTimer.stop();
-                page.draftScale = 0;
-                page.draftScaleOut = "";
-            }
-        }
-    }
+    readonly property var scales: DisplayHelpers.scalesFor(page.monitor, 0)
 
     function applyScale(scale) {
-        if (!page.dock || !page.monitor) return;
-        page.draftScale = scale;
-        page.draftScaleOut = page.monitor.name;
-        draftScaleTimer.restart();
+        if (!page.dock || !page.monitor || typeof page.dock.setScale !== "function") return;
         page.dock.setScale(page.monitor.name, scale);
     }
 
     function applyMode(res, hz) {
-        if (!page.dock || !page.monitor) return;
+        if (!page.dock || !page.monitor || typeof page.dock.tryMode !== "function") return;
         var h = DisplayHelpers.bestHz(page.modes, res, hz);
         page.selRes = res;
         page.dock.tryMode(page.monitor.name, res + "@" + Number(h).toFixed(2));
@@ -131,14 +101,8 @@ PageBase {
 
     Component.onCompleted: page.retryDisplay()
     onRoutePropsChanged: page.resyncRes()
-    // Resync selRes from the snapshot after a revert or rejected tryMode.
+    // Resync selRes from the snapshot when monitor state changes.
     onMonitorChanged: page.resyncRes()
-
-    DisplayRevertBanner {
-        visible: page.pending
-        dock: page.dock
-        onVisibleChanged: if (visible) page.scrollToTop()
-    }
 
     DisplayHero {
         builtIn: DisplayHelpers.isBuiltIn(page.output)
@@ -213,7 +177,7 @@ PageBase {
             title: I18n.tr("Scale")
             SPopUp {
                 model: page.scales.map(DisplayHelpers.scaleLabel)
-                current: DisplayHelpers.scaleIndexFor(page.scales, page.monitor, page.shownScale)
+                current: DisplayHelpers.scaleIndexFor(page.scales, page.monitor, 0)
                 onPicked: i => {
                     if (i >= 0 && i < page.scales.length)
                         page.applyScale(page.scales[i]);

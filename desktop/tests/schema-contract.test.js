@@ -15,7 +15,7 @@ const sections = schemaDoc.sections || {};
 let bad = 0;
 const ok = (cond, msg) => { if (!cond) { console.error(msg); bad++; } };
 
-const expectedSections = ['appearance', 'glass', 'bar', 'input', 'power', 'notifications', 'spotlight', 'system', 'dock', 'widgets', 'tokens', 'plugins', 'titlebars'];
+const expectedSections = ['appearance', 'glass', 'bar', 'input', 'power', 'notifications', 'spotlight', 'system', 'accessibility', 'dock', 'widgets', 'tokens', 'plugins', 'titlebars'];
 ok(JSON.stringify(Object.keys(defaults).sort()) === JSON.stringify(expectedSections.slice().sort()),
    'defaults.json sections changed: ' + Object.keys(defaults).join(', '));
 ok(JSON.stringify(Object.keys(sections).sort()) === JSON.stringify(expectedSections.slice().sort()),

@@ -23,18 +23,9 @@ Scope {
     readonly property string userName: XdgDirs.userName
 
     readonly property var monList: DisplayService.monList
-    readonly property var pendingOut: DisplayService.pendingOut
-    readonly property var pendingScale: DisplayService.pendingOut !== "" ? DisplayService.pendingScale : 0
-    readonly property var revertLeft: DisplayService.revertLeft
     readonly property var monitorPrimary: DisplayService.monitorPrimary
 
     function refreshMons() { DisplayService.refresh(); }
-    function tryMode(out, mode) { DisplayService.tryMode(out, mode); }
-    function tryPosition(out, pos) { DisplayService.tryPosition(out, pos); }
-    function tryScale(out, scale) { DisplayService.tryScale(out, scale); }
-    function setScale(out, scale) { DisplayService.setScale(out, scale); }
-    function keepMode() { DisplayService.keepMode(); }
-    function revertMode() { DisplayService.revertMode(); }
     function setPrimary(name) { DisplayService.setPrimary(name); }
 
     readonly property var dockCfgCache: ({})
@@ -106,9 +97,9 @@ Scope {
     property bool windowCapture: true
     property int hideDelay: 450
 
-    readonly property color accent: (Settings.bar && Settings.bar.accent) || "#0A84FF"
+    readonly property color accent: (Settings.bar && Settings.bar.accent) || "#FF402C"
     property bool iconTint: false
-    property string iconTintColor: "#0a84ff"
+    property string iconTintColor: "#FF402C"
     property real iconTintStrength: 1.0
 
     readonly property var tintChoices: [

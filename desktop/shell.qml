@@ -7,11 +7,11 @@ import Lerp.Core
 import Look.Surface
 
 ShellRoot {
-    SurfaceFonts {}
+    SurfaceFonts { id: surfaceFonts }
 
     // Theme tokens come from Settings unless an active theme plugin overrides them.
     Binding { target: Theme; property: "dark"; value: Settings.bar.darkMode !== false; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
-    Binding { target: Theme; property: "accent"; value: Settings.bar.accent || "#0a84ff"; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "accent"; value: Settings.bar.accent || "#FF402C"; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "fontFamily"; value: Settings.bar.fontFamily || "Inter"; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "reduceMotion"; value: Settings.bar.reduceMotion === true; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "reduceTransparency"; value: Settings.glass.reduceTransparency === true; when: !pluginTheme.themeActive; restoreMode: Binding.RestoreNone }
@@ -43,7 +43,7 @@ ShellRoot {
         dock: shellDock
         desktop: desktopIcons
         windowCapture: shellDock.windowCapture
-        boldFontFamily: uiBoldFontLoader.status === FontLoader.Ready ? uiBoldFontLoader.name : "Open Runde Semibold"
+        boldFontFamily: surfaceFonts.uiBoldFontLoader.status === FontLoader.Ready ? surfaceFonts.uiBoldFontLoader.name : "Open Runde Semibold"
     }
 
     Binding { target: WallpaperService; property: "monData"; value: sharedHub.monData }
@@ -104,7 +104,6 @@ ShellRoot {
     PluginTheme { id: pluginTheme; themeTarget: Theme }
     Idle { id: idle }
 
-    TitleBars { id: titleBars }
     Bar { id: shellBar; hub: sharedHub }
     Dock { id: shellDock; hub: sharedHub; bar: shellBar }
     SettingsIpc { id: settingsIpc; dock: shellDock }

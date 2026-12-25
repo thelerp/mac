@@ -31,9 +31,6 @@ QtObject {
     readonly property var margin: target ? target.margin : undefined
     readonly property var monitor: target ? target.monitor : undefined
     readonly property var monitorPrimary: target ? target.monitorPrimary : undefined
-    readonly property var pendingOut: target ? target.pendingOut : undefined
-    readonly property var pendingScale: target ? target.pendingScale : undefined
-    readonly property var revertLeft: target ? target.revertLeft : undefined
     readonly property var showIndicators: target ? target.showIndicators : undefined
     readonly property var showLabels: target ? target.showLabels : undefined
     readonly property var showThumbs: target ? target.showThumbs : undefined
@@ -52,10 +49,6 @@ QtObject {
         return target ? target.iconSrc.apply(target, arguments) : undefined;
     }
 
-    function keepMode() {
-        return target ? target.keepMode.apply(target, arguments) : undefined;
-    }
-
     function unpinFolder() {
         return target ? target.unpinFolder.apply(target, arguments) : undefined;
     }
@@ -72,10 +65,6 @@ QtObject {
         return target ? target.resetPins.apply(target, arguments) : undefined;
     }
 
-    function revertMode() {
-        return target ? target.revertMode.apply(target, arguments) : undefined;
-    }
-
     function setAppearance() {
         return target ? target.setAppearance.apply(target, arguments) : undefined;
     }
@@ -88,23 +77,7 @@ QtObject {
         return target ? target.setPrimary.apply(target, arguments) : undefined;
     }
 
-    function setScale() {
-        return target ? target.setScale.apply(target, arguments) : undefined;
-    }
-
     function togglePin() {
         return target ? target.togglePin.apply(target, arguments) : undefined;
-    }
-
-    function tryMode() {
-        return target ? target.tryMode.apply(target, arguments) : undefined;
-    }
-
-    function tryPosition() {
-        return target ? target.tryPosition.apply(target, arguments) : undefined;
-    }
-
-    function tryScale() {
-        return target ? target.tryScale.apply(target, arguments) : undefined;
     }
 }

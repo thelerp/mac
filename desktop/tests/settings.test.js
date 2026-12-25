@@ -250,9 +250,12 @@ for (const k of ['desktopIcons', 'showThumbs', 'windowCapture', 'magnificationEn
 
 // defaults mirror the live surfaces
 // wpPairLight/wpPairDark are persisted wallpaper-pair state consumed directly
-// by WallpaperService; they are not mirrored on the bar surface.
+// by WallpaperService; serif/mono/icon/cursor keys are mirrored in defaults.bar
+// for the appearance domain and are not rendered on the bar surface.
 checkDefaultsMatch('Bar', defaultsBar, barOwnerSrcs, 'Bar.qml',
-                   new Set(['wpPairLight', 'wpPairDark']));
+                   new Set(['wpPairLight', 'wpPairDark',
+                            'serifFontFamily', 'monoFontFamily',
+                            'iconTheme', 'cursorTheme', 'cursorSize']));
 checkDefaultsMatch('Dock', defaultsDock, shellDockSrc, 'Dock.qml');
 
 // one Liquid Glass policy, no per-surface duplicates
@@ -277,8 +280,11 @@ if (defaultsGlass.reduceTransparency !== false) fail('defaultGlass.reduceTranspa
 if (defaultsDoc.schemaVersion !== 1) {
   fail('settings/schema/defaults.json schemaVersion is not 1');
 }
-if (!/QJsonObject SettingsStore::buildObject\(\) const[\s\S]*?_version[\s\S]*?Defaults::instance\(\)\.schemaVersion\(\)/.test(coreSrc)) {
-  fail('the C++ SettingsStore does not persist the glass section with _version');
+const hasLegacyPersist = /QJsonObject SettingsStore::buildObject\(\) const[\s\S]*?_version[\s\S]*?Defaults::instance\(\)\.schemaVersion\(\)/.test(coreSrc);
+const hasDaemonGlass = /int SettingsStore::schemaVersion\(\) const[\s\S]*?Defaults::instance\(\)\.schemaVersion\(\)/.test(coreSrc)
+  && /QVariantMap SettingsStore::glass\(\) const[\s\S]*?LerpSchema::Glass::Section/.test(coreSrc);
+if (!hasLegacyPersist && !hasDaemonGlass) {
+  fail('the C++ SettingsStore does not expose the glass section with schemaVersion');
 }
 if (!Object.prototype.hasOwnProperty.call(allDefaults, 'glass') || !/reset\(const QString &section\)[\s\S]*?Defaults::instance\(\)\.section\(section\)/.test(coreSrc)) {
   fail('the C++ SettingsStore.reset does not restore the glass section');

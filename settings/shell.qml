@@ -38,7 +38,7 @@ ShellRoot {
     SurfaceFonts {}
 
     Binding { target: Theme; property: "dark"; value: SettingsFacade.bar.darkMode !== false; restoreMode: Binding.RestoreNone }
-    Binding { target: Theme; property: "accent"; value: SettingsFacade.bar.accent || "#0a84ff"; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "accent"; value: SettingsFacade.bar.accent || "#FF402C"; restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "fontFamily"; value: SettingsFacade.bar.fontFamily || "Inter"; restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "reduceMotion"; value: SettingsFacade.bar.reduceMotion === true; restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "reduceTransparency"; value: SettingsFacade.glass.reduceTransparency === true; restoreMode: Binding.RestoreNone }

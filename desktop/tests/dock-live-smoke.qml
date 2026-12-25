@@ -218,38 +218,6 @@ Item {
         check(Quickshell.calls.length === 0, "property reads spawned the shell");
 
         // ── actions delegate to the shell's live IPC ──────────────────
-        dock.tryMode("DP-1", "1920x1080@60.00");
-        check(jsonEquals(Quickshell.calls[Quickshell.calls.length - 1],
-              ["qs", "-c", "Lerp", "ipc", "call", "live",
-               "displayTryMode", "DP-1", "1920x1080@60.00"]),
-              "tryMode does not delegate to displayTryMode");
-
-        dock.tryPosition("HDMI-A-1", "2560x0");
-        check(jsonEquals(Quickshell.calls[Quickshell.calls.length - 1],
-              ["qs", "-c", "Lerp", "ipc", "call", "live",
-               "displayTryPosition", "HDMI-A-1", "2560x0"]),
-              "tryPosition does not delegate to displayTryPosition");
-
-        dock.tryScale("DP-1", 1.25);
-        check(jsonEquals(Quickshell.calls[Quickshell.calls.length - 1],
-              ["qs", "-c", "Lerp", "ipc", "call", "live",
-               "displayTryScale", "DP-1", "1.25"]),
-              "tryScale does not delegate to displayTryScale");
-
-        dock.setScale("DP-1", 2);
-        check(jsonEquals(Quickshell.calls[Quickshell.calls.length - 1],
-              ["qs", "-c", "Lerp", "ipc", "call", "live",
-               "displaySetScale", "DP-1", "2"]),
-              "setScale does not delegate to displaySetScale");
-
-        dock.keepMode();
-        check(Quickshell.calls[Quickshell.calls.length - 1][6] === "displayKeep",
-              "keepMode does not delegate to displayKeep");
-
-        dock.revertMode();
-        check(Quickshell.calls[Quickshell.calls.length - 1][6] === "displayRevert",
-              "revertMode does not delegate to displayRevert");
-
         dock.setPrimary("HDMI-A-1");
         check(jsonEquals(Quickshell.calls[Quickshell.calls.length - 1],
               ["qs", "-c", "Lerp", "ipc", "call", "live",
