@@ -54,8 +54,6 @@ Item {
         property vector2d srcOffset: Qt.vector2d(0, 0)
         property real pad: 64
         property real radius: 48
-        property real bezel: 32
-        property real thickness: 36
         property real dispersion: 0.06
         property real blurPx: 0
         property real tintMix: 0.35
@@ -64,12 +62,8 @@ Item {
         property real debug: 0
         property real rim: 0.45
         property real grain: 0
-        property real magnify: 0.05
         property real shadowAmt: 0
-        property real rimTint: 0
-        property real ringW: 0
         property real flatMode: 0
-        property real splay: 0.4
     }
 
     Timer {

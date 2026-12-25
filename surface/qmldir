@@ -1,5 +1,6 @@
 module Look.Surface
 Glass 1.0 Glass.qml
+LiquidGlass 1.0 LiquidGlass.qml
 ContourGlow 1.0 ContourGlow.qml
 MorphText 1.0 MorphText.qml
 Glyph 1.0 Glyph.qml

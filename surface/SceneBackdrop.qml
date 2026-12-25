@@ -136,6 +136,7 @@ Item {
         id: sceneTex
         sourceItem: scene
         live: !wallVideo.active
+        mipmap: true
         visible: false
         textureSize: Qt.size(Math.max(1, Math.round(root.width / 2)), Math.max(1, Math.round(root.height / 2)))
         onLiveChanged: if (!live) scheduleUpdate()

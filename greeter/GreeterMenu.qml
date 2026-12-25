@@ -204,7 +204,6 @@ Item {
         src: menu.glassSrc
         frame: menu.glassFrame
         cornerR: 16 * menu.u
-        thickness: 18
         uiScale: menu.u
         tint: menu.dark ? 0.56 : 0.72
         rim: 0.5

@@ -54,7 +54,6 @@ Item {
             dark: Theme.dark
             baseColor: lgp.fallbackFill
             cornerR: height / 2
-            thickness: 14
             strengthMul: 1.0
             liquid: lgp.liquidValue
             rim: lgp.rimValue

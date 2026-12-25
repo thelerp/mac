@@ -99,7 +99,6 @@ Item {
         src: pill.glassSrc
         frame: pill.glassFrame
         cornerR: height / 2
-        thickness: 18
         uiScale: pill.u
         tint: pill.dark ? 0.50 : 0.72
         rim: 0.45

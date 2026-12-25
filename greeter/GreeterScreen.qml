@@ -603,7 +603,6 @@ Item {
                 src: backdrop.glassTexture
                 frame: gs
                 cornerR: height / 2
-                thickness: 18
                 uiScale: gs.u
                 tint: gs.dark ? 0.50 : 0.72
                 rim: 0.45
@@ -734,7 +733,6 @@ Item {
             src: backdrop.glassTexture
             frame: gs
             cornerR: height / 2
-            thickness: 16
             uiScale: gs.u
             tint: gs.dark ? 0.50 : 0.72
             rim: 0.45

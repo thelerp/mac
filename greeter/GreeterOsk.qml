@@ -107,7 +107,6 @@ Item {
         src: osk.glassSrc
         frame: osk.glassFrame
         cornerR: 18 * osk.u
-        thickness: 18
         uiScale: osk.u
         tint: osk.dark ? 0.56 : 0.72
         rim: 0.45

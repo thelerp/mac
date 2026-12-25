@@ -11,7 +11,6 @@ Item {
     property url shaderUrl: Theme.glassShaderUrl
     property bool dark: true
     property real cornerR: height / 2
-    property real bezelRatio: 0.22
     property real blurPx: 0
     property real strengthMul: 0.20
     property real liquid: Theme.glassLiquid
@@ -40,7 +39,6 @@ Item {
                 shaderUrl: root.shaderUrl
                 dark: root.dark
                 cornerR: root.cornerR
-                bezelRatio: root.bezelRatio
                 blurPx: root.blurPx
                 strengthMul: root.strengthMul
                 liquid: root.liquid
