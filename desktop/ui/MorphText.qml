@@ -111,14 +111,19 @@ Item {
             }
         }
 
-        MultiEffect {
+        Loader {
             anchors.fill: sourceBox
-            visible: slot.blurred
-            source: sourceBox
-            autoPaddingEnabled: false
-            blurEnabled: true
-            blur: root.useBlur ? root.morphBlur : 0
-            blurMax: root._blurPad
+            active: slot.blurred
+            sourceComponent: Component {
+                MultiEffect {
+                    anchors.fill: parent
+                    source: sourceBox
+                    autoPaddingEnabled: false
+                    blurEnabled: true
+                    blur: root.useBlur ? root.morphBlur : 0
+                    blurMax: root._blurPad
+                }
+            }
         }
     }
 
