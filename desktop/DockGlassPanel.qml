@@ -3,6 +3,7 @@ import QtQuick.Shapes
 import UI
 import Lerp.Core
 import Lerp.System
+import "components"
 import "GlassShape.js" as GS
 
 Item {
@@ -11,6 +12,7 @@ Item {
     property bool frosted: false
     property bool dark: false
     property bool analytical: true
+    property string variant: GlassPolicy.mode === "liquid" ? "liquid" : "default"
     property real shadowDark: 0.50
     property real shadowLight: 0.26
     property real k: 1
@@ -34,13 +36,23 @@ Item {
         ? ""
         : [width, bodyH, tailW, tailH, tailTipR, tailX, radius, dark, frosted, solid, nativeLiquidSkin, k, shadowDark, shadowLight].join("|")
 
+    GlassDropShadow {
+        visible: gp.useAnalytical && gp.width > 1 && gp.bodyH > 1
+        targetWidth: gp.width
+        targetHeight: gp.bodyH
+        radius: gp.radius
+        spread: gp.bodyH <= 76 ? 13 : 20
+        offsetY: gp.bodyH <= 76 ? 3.5 : 5.5
+        shadowAlpha: gp.bodyH <= 76 ? (gp.dark ? 0.12 : 0.07) : (gp.dark ? 0.16 : 0.09)
+    }
+
     BackdropShape {
         id: bd
         x: 0; y: 0
         width: gp.width
         height: gp.bodyH
         radius: gp.radius
-        variant: "liquid_clear"
+        variant: gp.variant
         active: gp.analytical && gp.nativeLiquidSkin && GlassPolicy.nativeMaterial
     }
 

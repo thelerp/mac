@@ -18,7 +18,7 @@ PanelWindow {
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     visible: dockUi.menuOpen || menu.opacity > 0
-    WlrLayershell.namespace: "lerp-dock"
+    WlrLayershell.namespace: "lerp-bar"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: dockUi.menuOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     mask: Region { item: dockUi.menuOpen ? menuScrim : null }

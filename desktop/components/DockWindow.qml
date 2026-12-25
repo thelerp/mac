@@ -53,6 +53,15 @@ PanelWindow {
     readonly property int dBgHeight: dIconSize + host.topPad + host.bottomPad
     readonly property real dMagRadius: (dIconSize + dSpacing) * 2.6
     readonly property int dWindowHeight: Math.min(metrics.windowHeight, screenInfo && screenInfo.height > 0 ? screenInfo.height : metrics.windowHeight)
+    readonly property real dMonScale: {
+        var sc = (screenInfo && screenInfo.devicePixelRatio > 0) ? screenInfo.devicePixelRatio : 1.0;
+        var list = host && host.monData ? host.monData : [];
+        var name = mon && mon.name ? mon.name : "";
+        for (var i = 0; i < list.length; i++)
+            if (list[i] && list[i].name === name && list[i].scale)
+                return list[i].scale;
+        return sc;
+    }
 
     // Single animated gap value drives glass width (+pinGap), row center (-pinGap/2), and right-side cell shift (+pinGap).
     readonly property bool pinHere: host.pinDragActive && host.pinDragScreen === screenInfo.name
@@ -463,9 +472,9 @@ PanelWindow {
             Component.onCompleted: reportDockRect()
             Component.onDestruction: if (win.host && win.mon && win.mon.name) win.host.clearDockRect(win.mon.name)
             x: fullInput ? 0 : (ui.width - maskW) / 2
-            width: fullInput ? ui.width : maskW
+            width: (!dock.visible && !ui.tucked && !fullInput) ? 0 : (fullInput ? ui.width : maskW)
             y: fullInput ? 0 : (ui.tucked ? (dockVisible ? dockRestY : ui.height - 3) : ((hh.hovered || ui.fileDrag || ui.dragHover || ui.strength > 0.01) ? ui.activeTop : dockRestY))
-            height: ui.height - y
+            height: (!dock.visible && !ui.tucked && !fullInput) ? 0 : (ui.height - y)
         }
 
         DropArea {
@@ -544,22 +553,6 @@ PanelWindow {
                         dragEndTimer: fileDragEnd
                     }
                 }
-            }
-
-            DockHoverLabel {
-                id: sharedTip
-                z: 20
-                visible: opacity > 0.001
-                opacity: ui.tipOn ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: Theme.fast } }
-                host: win.host
-                cellData: ui.tipCell ? ui.tipCell.cellData : ui.tipCellData
-                isSep: !cellData || cellData.kind === "sep"
-                // Keep shadow below the 0.21 dock layer ignore_alpha threshold.
-                shadowDark: 0.20
-                shadowLight: 0.18
-                x: Math.round(ui.tipAnchorX - width / 2)
-                y: Math.round(ui.tipAnchorY - height - Math.round(9 * host.labelK))
             }
 
             Row {
@@ -651,6 +644,37 @@ PanelWindow {
                     Keys.onEscapePressed: folderStack.close()
                     onClose: ui.stackItem = null
                 }
+            }
+        }
+
+        // Separate click-through surface so the hover tooltip renders Regular adaptive Liquid Glass
+        // independently from the Dock bar's Clear glass surface.
+        PanelWindow {
+            id: tipWin
+            screen: win.screenInfo
+            anchors { left: true; right: true; bottom: true }
+            implicitHeight: win.dWindowHeight
+            color: "transparent"
+            exclusionMode: ExclusionMode.Ignore
+            visible: ui.tipOn || sharedTip.opacity > 0.001
+            WlrLayershell.namespace: "lerp-bar"
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            mask: Region {}
+
+            DockHoverLabel {
+                id: sharedTip
+                z: 20
+                visible: opacity > 0.001
+                opacity: ui.tipOn ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+                host: win.host
+                cellData: ui.tipCell ? ui.tipCell.cellData : ui.tipCellData
+                isSep: !cellData || cellData.kind === "sep"
+                shadowDark: 0.20
+                shadowLight: 0.18
+                x: Math.max(8, Math.min(ui.width - width - 8, Math.round(dock.x + ui.tipAnchorX - width / 2)))
+                y: Math.round(dock.y + ui.tipAnchorY - height - Math.round(9 * host.labelK))
             }
         }
 
