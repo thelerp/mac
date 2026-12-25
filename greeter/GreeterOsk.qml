@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import Look.Surface
 
@@ -132,6 +133,7 @@ Item {
         spacing: osk.gap
 
         Row {
+            id: row1Item
             width: parent.width
             spacing: osk.gap
             readonly property real kw: (width - osk.gap * (osk.row1.length - 1)) / osk.row1.length
@@ -140,7 +142,7 @@ Item {
                 delegate: KeyBtn {
                     required property string modelData
                     readonly property string outCh: (!osk.symbols && osk.upper) ? modelData.toUpperCase() : modelData
-                    width: parent.kw
+                    width: row1Item.kw
                     label: outCh
                     onTriggered: {
                         osk.typeChar(outCh);
@@ -151,6 +153,7 @@ Item {
         }
 
         Row {
+            id: row2Item
             anchors.horizontalCenter: parent.horizontalCenter
             width: osk.symbols ? parent.width : parent.width * 0.92
             spacing: osk.gap
@@ -160,7 +163,7 @@ Item {
                 delegate: KeyBtn {
                     required property string modelData
                     readonly property string outCh: (!osk.symbols && osk.upper) ? modelData.toUpperCase() : modelData
-                    width: parent.kw
+                    width: row2Item.kw
                     label: outCh
                     onTriggered: {
                         osk.typeChar(outCh);
@@ -171,6 +174,7 @@ Item {
         }
 
         Row {
+            id: row3Item
             width: parent.width
             spacing: osk.gap
             readonly property real sideW: Math.round(52 * osk.u)
@@ -191,7 +195,7 @@ Item {
                 delegate: KeyBtn {
                     required property string modelData
                     readonly property string outCh: (!osk.symbols && osk.upper) ? modelData.toUpperCase() : modelData
-                    width: parent.kw
+                    width: row3Item.kw
                     label: outCh
                     onTriggered: {
                         osk.typeChar(outCh);

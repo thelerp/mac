@@ -134,7 +134,9 @@ Item {
         var next = root.group;
         if (!next) {
             for (var anc = root.parent; anc; anc = anc.parent) {
+                // qmllint disable missing-property
                 if (anc.isLiquidGlassGroup === true) {
+                // qmllint enable missing-property
                     next = anc;
                     break;
                 }
@@ -192,8 +194,8 @@ Item {
     readonly property vector4d resolvedBackdropRect: {
         if (root.customBackdropRect.z > 0.0001 && root.customBackdropRect.w > 0.0001)
             return root.customBackdropRect;
-        root._geoRev;
-        root.x; root.y; root.width; root.height; root.scale;
+        void root._geoRev;
+        void root.x; void root.y; void root.width; void root.height; void root.scale;
         if (!root.frame || root.frame.width <= 1 || root.frame.height <= 1)
             return Qt.vector4d(0, 0, 1, 1);
         var bw = root.frame.width;
@@ -229,8 +231,8 @@ Item {
             var z = Qt.vector4d(0, 0, 0, 0);
             return { count: 0, geom: [z, z, z, z, z, z], color: [z, z, z, z, z, z] };
         }
-        g.revision;
-        root._geoRev;
+        void g.revision;
+        void root._geoRev;
         return g.collectNeighbors(root);
     }
 

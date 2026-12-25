@@ -1,6 +1,6 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
-import Quickshell
 import Quickshell.Services.UPower
 import Look.Surface
 
@@ -191,16 +191,16 @@ Item {
     }
 
     Connections {
-        target: backdrop
+        target: sceneBackdrop
         function onImageStatusChanged() {
-            if (backdrop.imageStatus === Image.Ready || backdrop.imageStatus === Image.Error) gs.shown = true;
+            if (sceneBackdrop.imageStatus === Image.Ready || sceneBackdrop.imageStatus === Image.Error) gs.shown = true;
         }
     }
 
     opacity: seamless ? (shown ? 1.0 : 0.0) : chromeAlpha
 
     SceneBackdrop {
-        id: backdrop
+        id: sceneBackdrop
         anchors.fill: parent
         wallpaper: gs.st.wallpaper
         wallpaperVideo: gs.st.wallpaperVideo
@@ -456,7 +456,7 @@ Item {
         anchors.rightMargin: 16 * gs.u
         z: 30
         st: gs.st
-        glassSrc: backdrop.glassTexture
+        glassSrc: sceneBackdrop.glassTexture
         glassFrame: gs
         u: gs.u
         fontFamily: gs.fam
@@ -497,7 +497,7 @@ Item {
         timeLetterSpacing: -1.5 * gs.u
         timeTopMargin: -12 * gs.u
         u: gs.u
-        glassSrc: backdrop.glassTexture
+        glassSrc: sceneBackdrop.glassTexture
         frame: gs
         glassMode: gs.ckGlass
         glassIntensity: gs.ckIntensity
@@ -600,7 +600,7 @@ Item {
             Glass {
                 visible: !gs.hc
                 anchors.fill: parent
-                src: backdrop.glassTexture
+                src: sceneBackdrop.glassTexture
                 frame: gs
                 cornerR: height / 2
                 uiScale: gs.u
@@ -663,7 +663,7 @@ Item {
             textScale: gs.ts
             fontFamily: gs.fam
             placeholderPixelSize: 13 * gs.u * gs.ts
-            glassSrc: backdrop.glassTexture
+            glassSrc: sceneBackdrop.glassTexture
             glassFrame: gs
             squishX: 1.03
             squishY: 0.90
@@ -730,7 +730,7 @@ Item {
         Glass {
             visible: !gs.hc
             anchors.fill: parent
-            src: backdrop.glassTexture
+            src: sceneBackdrop.glassTexture
             frame: gs
             cornerR: height / 2
             uiScale: gs.u
@@ -800,7 +800,7 @@ Item {
         anchors.bottomMargin: 8 * gs.u
         z: 30
         st: gs.st
-        glassSrc: backdrop.glassTexture
+        glassSrc: sceneBackdrop.glassTexture
         glassFrame: gs
         u: gs.u
         fontFamily: gs.fam
@@ -815,7 +815,7 @@ Item {
         anchors.bottomMargin: 16 * gs.u
         z: 25
         st: gs.st
-        glassSrc: backdrop.glassTexture
+        glassSrc: sceneBackdrop.glassTexture
         glassFrame: gs
         u: gs.u
         fontFamily: gs.fam

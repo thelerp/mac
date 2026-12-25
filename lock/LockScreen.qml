@@ -1,5 +1,6 @@
 // Per-monitor lock surface. The primary monitor shows the full layout (clock, Now Playing,
 // avatar and password); secondary monitors show the wallpaper and clock and forward typing.
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Quickshell
@@ -55,8 +56,8 @@ Item {
     // entrance: start once the wallpaper is decoded (or after a short timeout), so it never fades in from black
     Timer { id: showTimer; interval: 450; running: true; onTriggered: ls.shown = true }
     Connections {
-        target: backdrop
-        function onImageStatusChanged() { if (backdrop.imageStatus === Image.Ready || backdrop.imageStatus === Image.Error) ls.shown = true; }
+        target: sceneBackdrop
+        function onImageStatusChanged() { if (sceneBackdrop.imageStatus === Image.Ready || sceneBackdrop.imageStatus === Image.Error) ls.shown = true; }
     }
 
     // whole screen fades in over the (xray) desktop and back out on unlock
@@ -64,7 +65,7 @@ Item {
     Behavior on opacity { NumberAnimation { duration: ls.leaving ? 420 : 650; easing.type: Easing.OutQuint } }
 
     SceneBackdrop {
-        id: backdrop
+        id: sceneBackdrop
         anchors.fill: parent
         wallpaper: ls.st.wallpaper
         wallpaperVideo: ls.st.wallpaperVideo
@@ -93,7 +94,7 @@ Item {
                 model: 2
                 delegate: MultiEffect {
                     required property int index
-                    readonly property Item img: index === 0 ? ls.coverOld : ls.coverNew
+                    readonly property Image img: index === 0 ? ls.coverOld : ls.coverNew
                     anchors.fill: parent
                     scale: 1.25
                     source: img
@@ -220,7 +221,7 @@ Item {
             Behavior on height { NumberAnimation { duration: 420; easing.type: Easing.OutQuint } }
             Behavior on opacity { NumberAnimation { duration: 320 } }
             clip: true
-            Glass { anchors.fill: parent; src: backdrop.glassTexture; frame: ls; cornerR: 22 * ls.u; uiScale: ls.u; tint: 0.42; shadowAmt: 0.35 }
+            Glass { anchors.fill: parent; src: sceneBackdrop.glassTexture; frame: ls; cornerR: 22 * ls.u; uiScale: ls.u; tint: 0.42; shadowAmt: 0.35 }
             readonly property var tm: ls.clockSt ? ls.clockSt.timer : null
             readonly property real remain: !tm ? 0 : (tm.state === "running" ? Math.max(0, tm.endAt - ls.nowMs) : tm.left)
             readonly property real swMs: (ls.clockSt && ls.clockSt.sw) ? ls.clockSt.sw.acc + (ls.clockSt.sw.running ? ls.nowMs - ls.clockSt.sw.startAt : 0) : 0
@@ -264,16 +265,17 @@ Item {
                 Repeater {
                     model: ls.liveKind === "ring" && ls.st.allowControls ? (ls.clockSt.ringing.kind === "timer" ? ["Stop"] : ["Snooze", "Stop"]) : []
                     delegate: Rectangle {
+                        id: ringBtnRect
                         required property string modelData
                         width: (liveCard.width - 40 * ls.u) / (ls.clockSt.ringing.kind === "timer" ? 1 : 2); height: 30 * ls.u; radius: height / 2
                         color: modelData === "Stop" ? "#FF9F0A" : Qt.rgba(1, 1, 1, ringBtn.pressed ? 0.32 : 0.2)
-                        Text { anchors.centerIn: parent; text: SurfaceI18n.tr(parent.modelData); color: parent.modelData === "Stop" ? "black" : "white"; font.family: ls.fam; font.pixelSize: 13 * ls.u; font.weight: Font.DemiBold }
+                        Text { anchors.centerIn: parent; text: SurfaceI18n.tr(ringBtnRect.modelData); color: ringBtnRect.modelData === "Stop" ? "black" : "white"; font.family: ls.fam; font.pixelSize: 13 * ls.u; font.weight: Font.DemiBold }
                         MouseArea {
                             id: ringBtn
                             anchors.fill: parent
                             onClicked: {
                                 if (!ls.st.allowControls) { ls.askPassword(); return; }
-                                Quickshell.execDetached(["qs", "-c", "Lerp", "ipc", "call", "clock", parent.modelData === "Stop" ? "stop" : "snooze"]);
+                                Quickshell.execDetached(["qs", "-c", "Lerp", "ipc", "call", "clock", ringBtnRect.modelData === "Stop" ? "stop" : "snooze"]);
                             }
                         }
                     }
@@ -318,7 +320,7 @@ Item {
                     }
                 }
 
-                Glass { anchors.fill: parent; src: backdrop.glassTexture; frame: ls; cornerR: 20 * ls.u; uiScale: ls.u; tint: 0.40; shadowAmt: 0.3 }
+                Glass { anchors.fill: parent; src: sceneBackdrop.glassTexture; frame: ls; cornerR: 20 * ls.u; uiScale: ls.u; tint: 0.40; shadowAmt: 0.3 }
                 Rectangle { anchors.fill: parent; radius: 20 * ls.u; color: "white"; opacity: ncMa.pressed ? 0.12 : (ncMa.containsMouse ? 0.06 : 0); Behavior on opacity { NumberAnimation { duration: 140 } } }
                 Image {
                     x: 14 * ls.u; anchors.verticalCenter: parent.verticalCenter
@@ -415,7 +417,7 @@ Item {
         timeLetterSpacing: (ls.ckWeight < 330 ? 0 : -1.5) * ls.u
         timeTopMargin: -14 * ls.u
         u: ls.u
-        glassSrc: backdrop.glassTexture
+        glassSrc: sceneBackdrop.glassTexture
         frame: ls
         glassMode: ls.ckGlass
         glassIntensity: ls.ckIntensity
@@ -463,8 +465,8 @@ Item {
     NumberAnimation { id: bgAnim; target: ls; property: "bgProg"; from: 0; to: 1; duration: 650; easing.type: Easing.OutCubic }
     Image { id: coverA; visible: false; width: 600; height: 600; fillMode: Image.PreserveAspectCrop; asynchronous: true; mipmap: true; sourceSize: Qt.size(600, 600); onStatusChanged: ls.coverTry() }
     Image { id: coverB; visible: false; width: 600; height: 600; fillMode: Image.PreserveAspectCrop; asynchronous: true; mipmap: true; sourceSize: Qt.size(600, 600); onStatusChanged: ls.coverTry() }
-    readonly property Item coverNew: coverIdx === 0 ? coverA : coverB
-    readonly property Item coverOld: coverIdx === 0 ? coverB : coverA
+    readonly property Image coverNew: coverIdx === 0 ? coverA : coverB
+    readonly property Image coverOld: coverIdx === 0 ? coverB : coverA
 
     // Now Playing
     readonly property var player: {
@@ -620,7 +622,7 @@ Item {
 
         Glass {
             anchors.fill: parent
-            src: backdrop.glassTexture; frame: ls
+            src: sceneBackdrop.glassTexture; frame: ls
             cornerR: 28 * ls.u; uiScale: ls.u; tint: 0.48; shadowAmt: 0.55
         }
         HoverHandler { id: mediaHover }
@@ -665,7 +667,7 @@ Item {
             }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             Glyph {
-                visible: artImg.status !== Image.Ready
+                visible: ls.coverNew.status !== Image.Ready
                 anchors.centerIn: parent; width: 24 * ls.u; height: 24 * ls.u
                 kind: "note"; color: Qt.rgba(1, 1, 1, 0.6)
             }
@@ -674,7 +676,6 @@ Item {
             ShaderEffect {
                 id: artImg
                 anchors.fill: parent
-                readonly property int status: ls.coverNew.status
                 visible: ls.coverUrl !== ""
                 opacity: ls.coverNew.status === Image.Ready ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 400; easing.type: Easing.OutQuint } }
@@ -884,7 +885,7 @@ Item {
             u: ls.u
             fontFamily: ls.fam
             placeholderPixelSize: 14 * ls.u
-            glassSrc: backdrop.glassTexture
+            glassSrc: sceneBackdrop.glassTexture
             glassFrame: ls
             squishX: 1.045
             squishY: 0.86

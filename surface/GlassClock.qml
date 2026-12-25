@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 
@@ -213,42 +214,42 @@ Item {
             height: timeMaskFx.height
             fragmentShader: Qt.resolvedUrl("glasstext.frag.qsb")
             readonly property point fp: {
-                root._geoRev;
-                root.clockPx;
-                root.x;
-                root.y;
-                root.width;
-                root.height;
-                root.scale;
-                timeItem.x;
-                timeItem.y;
-                timeTxt.x;
-                timeTxt.y;
-                timeTxt.width;
-                timeTxt.height;
-                timeGlass.x;
-                timeGlass.y;
+                void root._geoRev;
+                void root.clockPx;
+                void root.x;
+                void root.y;
+                void root.width;
+                void root.height;
+                void root.scale;
+                void timeItem.x;
+                void timeItem.y;
+                void timeTxt.x;
+                void timeTxt.y;
+                void timeTxt.width;
+                void timeTxt.height;
+                void timeGlass.x;
+                void timeGlass.y;
                 if (root.frame) {
-                    root.frame.width;
-                    root.frame.height;
+                    void root.frame.width;
+                    void root.frame.height;
                 }
                 return root.frame ? timeGlass.mapToItem(root.frame, 0, 0) : Qt.point(0, 0);
             }
             readonly property point fs: {
-                root._geoRev;
-                root.clockPx;
-                root.x;
-                root.y;
-                root.width;
-                root.height;
-                root.scale;
-                timeItem.x;
-                timeItem.y;
-                timeGlass.x;
-                timeGlass.y;
+                void root._geoRev;
+                void root.clockPx;
+                void root.x;
+                void root.y;
+                void root.width;
+                void root.height;
+                void root.scale;
+                void timeItem.x;
+                void timeItem.y;
+                void timeGlass.x;
+                void timeGlass.y;
                 if (!root.frame) return Qt.point(1, 1);
-                root.frame.width;
-                root.frame.height;
+                void root.frame.width;
+                void root.frame.height;
                 var o = timeGlass.mapToItem(root.frame, 0, 0);
                 var ex = timeGlass.mapToItem(root.frame, 1, 0);
                 var ey = timeGlass.mapToItem(root.frame, 0, 1);

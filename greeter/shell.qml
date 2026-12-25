@@ -1,4 +1,5 @@
 //@ pragma DropExpensiveFonts
+pragma ComponentBehavior: Bound
 // Visual frontend for Lerp's greetd greeter.
 // All authentication, session discovery, and system state live in LerpGreeterBackend.
 import QtQuick

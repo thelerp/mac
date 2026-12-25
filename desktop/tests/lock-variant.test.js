@@ -135,11 +135,11 @@ ok(/appearance\.variant/.test(shell) && /lerp\/config\.json/.test(shell),
    'shell.qml does not read appearance.variant from config.json');
 ok(/variants\/mac\/tokens\.json/.test(shell),
    'shell.qml does not read the Mac token pack');
-ok(/LockAppearance\s*\{\s*id:\s*appearance\s*\}/.test(shell),
+ok(/LockAppearance\s*\{\s*id:\s*lockAppearance\s*\}/.test(shell),
    'shell.qml has no LockAppearance facade');
-ok(/appearance\.requestedId\s*=\s*s\.variant/.test(shell) &&
-   /appearance\.tokens\s*=\s*s\.tokens/.test(shell) &&
-   /appearance: appearance/.test(shell),
+ok(/lockAppearance\.requestedId\s*=\s*s\.variant/.test(shell) &&
+   /lockAppearance\.tokens\s*=\s*s\.tokens/.test(shell) &&
+   /appearance:\s*lockAppearance/.test(shell),
    'shell.qml does not pass the resolved variant to the lock screen');
 
 // ── the visible presentation follows the pack ──────────────────────────────

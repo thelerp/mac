@@ -1,4 +1,5 @@
 // Blur + morph for icons: changing `kind` blurs the old glyph out while the new one sharpens in.
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Look.Surface

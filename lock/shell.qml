@@ -1,4 +1,5 @@
 //@ pragma DropExpensiveFonts
+pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -413,7 +414,9 @@ ShellRoot {
     function createOptionalBridge(qmlSource, name) {
         try {
             var bridge = Qt.createQmlObject(qmlSource, shell, name);
+            // qmllint disable missing-property
             if (bridge && bridge.available) return bridge;
+            // qmllint enable missing-property
             if (bridge) bridge.destroy();
         } catch (e) {}
         return null;
@@ -510,8 +513,8 @@ ShellRoot {
                 if (!shell.clockOverride) lockState.clockCfg = s.clockCfg;
                 lockState.uiScaleAuto = s.uiScaleAuto;
                 lockState.uiScaleManual = s.uiScaleManual;
-                appearance.requestedId = s.variant;
-                appearance.tokens = s.tokens;
+                lockAppearance.requestedId = s.variant;
+                lockAppearance.tokens = s.tokens;
                 shell.probeDone = true;
                 shell.playLockSound();
             }
@@ -621,7 +624,7 @@ ShellRoot {
         function onScreensChanged() { shell.ensurePrimary(); }
     }
 
-    LockAppearance { id: appearance }
+    LockAppearance { id: lockAppearance }
 
     SurfaceFonts {}
 
@@ -779,7 +782,7 @@ ShellRoot {
             LockScreen {
                 anchors.fill: parent
                 st: lockState
-                appearance: appearance
+                appearance: lockAppearance
                 isPrimary: shell.isPrimaryScreen(lockSurface.screen)
             }
         }
@@ -805,7 +808,7 @@ ShellRoot {
             LockScreen {
                 anchors.fill: parent
                 st: lockState
-                appearance: appearance
+                appearance: lockAppearance
                 isPrimary: shell.isPrimaryScreen(win.screen)
             }
         }

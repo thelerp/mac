@@ -432,7 +432,7 @@ Item {
                 driver.check("preview writes no sentinel", driver.sentinelCalls().length === 0);
                 var locks = driver.previewLocks();
                 driver.check("preview LockScreens", locks.length === 2, String(locks.length));
-                driver.check("preview has no appearance", locks.length === 2 && locks[0].appearance === null && locks[1].appearance === null);
+                driver.check("preview passes appearance", locks.length === 2 && locks[0].appearance !== null && locks[1].appearance !== null);
                 driver.check("primary follows focus (DP-2)", locks.length === 2 && locks[1].isPrimary === true && locks[0].isPrimary === false);
                 driver.check("CLOCK override applies in debug", driver.st().clockCfg.f === "serif", JSON.stringify(driver.st().clockCfg));
                 driver.check("NP wins over ART", driver.st().npMode === "lyrics", driver.st().npMode);

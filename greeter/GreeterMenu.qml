@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import Look.Surface
 
@@ -397,6 +398,7 @@ Item {
                     { label: "2×", val: 2.0 }
                 ]
                 delegate: Item {
+                    id: magItem
                     required property var modelData
                     readonly property bool active: Math.abs(menu.st.zoomLevel - modelData.val) < 0.05
                     width: Math.round((col.width - 20 * menu.u) / 4)
@@ -405,18 +407,18 @@ Item {
                     Rectangle {
                         anchors.fill: parent
                         radius: 7 * menu.u
-                        color: active
-                            ? (modelData.val > 1.01 ? "#0a84ff" : (menu.dark ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(0, 0, 0, 0.16)))
+                        color: magItem.active
+                            ? (magItem.modelData.val > 1.01 ? "#0a84ff" : (menu.dark ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(0, 0, 0, 0.16)))
                             : (zmMa.containsMouse ? menu.hoverBg : menu.badgeBg)
                     }
 
                     Text {
                         anchors.centerIn: parent
-                        text: modelData.label
-                        color: (active && modelData.val > 1.01) ? "#ffffff" : menu.fg
+                        text: magItem.modelData.label
+                        color: (magItem.active && magItem.modelData.val > 1.01) ? "#ffffff" : menu.fg
                         font.family: menu.fontFamily
                         font.pixelSize: 11.5 * menu.u * menu.ts
-                        font.weight: active ? Font.DemiBold : Font.Medium
+                        font.weight: magItem.active ? Font.DemiBold : Font.Medium
                     }
 
                     MouseArea {
@@ -424,7 +426,7 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: menu.st.setZoomLevel(modelData.val)
+                        onClicked: menu.st.setZoomLevel(magItem.modelData.val)
                     }
                 }
             }
