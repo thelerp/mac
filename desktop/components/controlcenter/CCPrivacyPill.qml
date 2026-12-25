@@ -55,6 +55,7 @@ CCTile {
             Repeater {
                 model: pill.privacyKinds()
                 Rectangle {
+                    id: privDot
                     required property string modelData
                     width: 16
                     height: 16
@@ -64,7 +65,7 @@ CCTile {
                         anchors.centerIn: parent
                         width: 10
                         height: 10
-                        kind: modelData
+                        kind: privDot.modelData
                         color: "#FFFFFF"
                     }
                 }

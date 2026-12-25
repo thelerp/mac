@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import UI
 import Lerp.Core
@@ -38,7 +39,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: 20; height: 20
         kind: modeHeader.modeGlyph
-        color: barPal.fg2
+        color: modeHeader.barPal.fg2
     }
 
     Rectangle {
@@ -49,14 +50,14 @@ Item {
         width: visible ? (modeChipText.implicitWidth + 18) : 0
         height: 26
         radius: 8
-        color: host.panelDarkMode ? Qt.rgba(1, 1, 1, chipMa.containsMouse ? 0.22 : 0.14) : Qt.rgba(0, 0, 0, chipMa.containsMouse ? 0.14 : 0.08)
-        Behavior on color { ColorAnimation { duration: host.reduceMotion ? 0 : Theme.fast } }
+        color: modeHeader.host.panelDarkMode ? Qt.rgba(1, 1, 1, chipMa.containsMouse ? 0.22 : 0.14) : Qt.rgba(0, 0, 0, chipMa.containsMouse ? 0.14 : 0.08)
+        Behavior on color { ColorAnimation { duration: modeHeader.host.reduceMotion ? 0 : Theme.fast } }
         Text {
             id: modeChipText
             anchors.centerIn: parent
             text: modeHeader.activeChipLabel
-            color: barPal.fg
-            font.family: host.fontForWeight(Font.Medium, barPal.fam); font.pixelSize: 13; font.weight: Font.Medium
+            color: modeHeader.barPal.fg
+            font.family: modeHeader.host.fontForWeight(Font.Medium, modeHeader.barPal.fam); font.pixelSize: 13; font.weight: Font.Medium
         }
         MouseArea {
             id: chipMa
@@ -71,21 +72,21 @@ Item {
     }
 
     Rectangle {
-        visible: panel.spMode === "apps" && modeHeader.appsCat !== "" && modeInput.text === "" && modeHeader.appsHoverName !== ""
+        visible: modeHeader.panel.spMode === "apps" && modeHeader.appsCat !== "" && modeInput.text === "" && modeHeader.appsHoverName !== ""
         x: modeChip.x + modeChip.width + 8
         anchors.verticalCenter: parent.verticalCenter
         width: visible ? Math.min(modeGhostText.implicitWidth + 18, 220) : 0
         height: 26
         radius: 8
-        color: host.panelDarkMode ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.06)
+        color: modeHeader.host.panelDarkMode ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.06)
         Text {
             id: modeGhostText
             anchors.centerIn: parent
             width: parent.width - 16
             elide: Text.ElideRight
             text: "\u2014 " + modeHeader.appsHoverName
-            color: barPal.fg2
-            font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 13
+            color: modeHeader.barPal.fg2
+            font.family: modeHeader.host.fontForWeight(Font.Normal, modeHeader.barPal.fam); font.pixelSize: 13
         }
     }
 
@@ -94,8 +95,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         visible: modeInput.text === "" && modeHeader.activeChipLabel === ""
         text: modeHeader.modePlaceholder
-        color: barPal.fg2
-        font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 19
+        color: modeHeader.barPal.fg2
+        font.family: modeHeader.host.fontForWeight(Font.Normal, modeHeader.barPal.fam); font.pixelSize: 19
     }
 
     TextInput {
@@ -104,41 +105,41 @@ Item {
         width: Math.max(40, parent.width - x - (modeHeader.hasMenuBtn ? 50 : 20) - (modeClear.visible ? 28 : 0))
         anchors.verticalCenter: parent.verticalCenter
         clip: true
-        color: barPal.fg
-        selectionColor: host.accent
+        color: modeHeader.barPal.fg
+        selectionColor: modeHeader.host.accent
         selectedTextColor: "white"
-        font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 19
-        onTextChanged: if (panel.spFull) panel.spSetQuery(text)
+        font.family: modeHeader.host.fontForWeight(Font.Normal, modeHeader.barPal.fam); font.pixelSize: 19
+        onTextChanged: if (modeHeader.panel.spFull) modeHeader.panel.spSetQuery(text)
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Backspace && text === "" && modeHeader.activeChipLabel !== "") {
                 modeHeader.chipCleared();
                 event.accepted = true;
                 return;
             }
-            if (panel.spMode === "clip" && modeHeader.clipFilter !== "all" && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+            if (modeHeader.panel.spMode === "clip" && modeHeader.clipFilter !== "all" && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
                 const list = modeHeader.clipFilteredItems;
                 if (list.length > 0) {
-                    const it = list[Math.max(0, Math.min(panel.spSel, list.length - 1))];
-                    panel.pop = "";
-                    if (event.modifiers & Qt.ShiftModifier) host.clipPick(it, false);
+                    const it = list[Math.max(0, Math.min(modeHeader.panel.spSel, list.length - 1))];
+                    modeHeader.panel.pop = "";
+                    if (event.modifiers & Qt.ShiftModifier) modeHeader.host.clipPick(it, false);
                     else if (it && it.run) it.run();
                 }
                 event.accepted = true;
                 return;
             }
-            if (panel.spMode === "actions" && modeHeader.actionsTab !== "all" && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+            if (modeHeader.panel.spMode === "actions" && modeHeader.actionsTab !== "all" && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
                 const alist = modeHeader.actionsFilteredItems;
                 if (alist.length > 0) {
-                    const ai = alist[Math.max(0, Math.min(panel.spSel, alist.length - 1))];
+                    const ai = alist[Math.max(0, Math.min(modeHeader.panel.spSel, alist.length - 1))];
                     if (ai) {
-                        if (ai.confirm === true && panel.armed !== ai.title) panel.armed = ai.title;
-                        else { panel.pop = ""; if (ai.run) ai.run(); }
+                        if (ai.confirm === true && modeHeader.panel.armed !== ai.title) modeHeader.panel.armed = ai.title;
+                        else { modeHeader.panel.pop = ""; if (ai.run) ai.run(); }
                     }
                 }
                 event.accepted = true;
                 return;
             }
-            panel.spKey(event);
+            modeHeader.panel.spKey(event);
         }
     }
 
@@ -148,9 +149,9 @@ Item {
         anchors.rightMargin: modeHeader.hasMenuBtn ? 46 : 14
         anchors.verticalCenter: parent.verticalCenter
         shown: modeInput.text !== ""
-        darkMode: host.panelDarkMode
-        reduceMotion: host.reduceMotion
-        fgColor: barPal.fg2
+        darkMode: modeHeader.host.panelDarkMode
+        reduceMotion: modeHeader.host.reduceMotion
+        fgColor: modeHeader.barPal.fg2
         onTriggered: { modeInput.text = ""; modeInput.forceActiveFocus(); }
     }
 
@@ -162,13 +163,13 @@ Item {
         width: 28; height: 28
         Rectangle {
             anchors.fill: parent; radius: 14
-            readonly property bool menuOpen: (panel.spMode === "apps" && modeHeader.appsMenuOpen) || (panel.spMode === "clip" && panel.clipMenu)
-            color: host.panelDarkMode
+            readonly property bool menuOpen: (modeHeader.panel.spMode === "apps" && modeHeader.appsMenuOpen) || (modeHeader.panel.spMode === "clip" && modeHeader.panel.clipMenu)
+            color: modeHeader.host.panelDarkMode
                 ? Qt.rgba(1, 1, 1, menuOpen ? 0.18 : (dotsMa.containsMouse ? 0.12 : 0))
                 : Qt.rgba(0, 0, 0, menuOpen ? 0.12 : (dotsMa.containsMouse ? 0.08 : 0))
-            Behavior on color { ColorAnimation { duration: host.reduceMotion ? 0 : Theme.fast } }
+            Behavior on color { ColorAnimation { duration: modeHeader.host.reduceMotion ? 0 : Theme.fast } }
         }
-        BarGlyph { anchors.centerIn: parent; width: 18; height: 18; kind: "dots"; color: barPal.fg2 }
+        BarGlyph { anchors.centerIn: parent; width: 18; height: 18; kind: "dots"; color: modeHeader.barPal.fg2 }
         MouseArea {
             id: dotsMa
             anchors.fill: parent
@@ -181,6 +182,6 @@ Item {
     Rectangle {
         x: 0; y: parent.height - 1
         width: parent.width; height: 1
-        color: barPal.sep
+        color: modeHeader.barPal.sep
     }
 }

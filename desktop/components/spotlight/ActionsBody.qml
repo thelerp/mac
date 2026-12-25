@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import UI
 import Lerp.Core
@@ -58,10 +59,10 @@ ModeBody {
                 required property var modelData
                 label: modelData.label
                 active: actionsBody.actionsTab === modelData.id
-                darkMode: host.panelDarkMode
-                reduceMotion: host.reduceMotion
-                fgColor: barPal.fg
-                fontFamily: host.fontForWeight(active ? Font.Medium : Font.Normal, barPal.fam)
+                darkMode: actionsBody.host.panelDarkMode
+                reduceMotion: actionsBody.host.reduceMotion
+                fgColor: actionsBody.barPal.fg
+                fontFamily: actionsBody.host.fontForWeight(active ? Font.Medium : Font.Normal, actionsBody.barPal.fam)
                 width: Math.floor((actionTabs.width - 8) / 2)
                 height: 28
                 onTriggered: actionsBody.tabSelected(modelData.id)
@@ -71,11 +72,11 @@ ModeBody {
 
     SectionHeader {
         y: 46
-        title: panel.spQuery.trim() !== "" ? I18n.tr("Results")
+        title: actionsBody.panel.spQuery.trim() !== "" ? I18n.tr("Results")
             : (actionsBody.actionsTab === "system" ? I18n.tr("System") : I18n.tr("Suggestions"))
-        fgColor: barPal.fg
-        sepColor: barPal.sep
-        fontFamily: host.fontForWeight(Font.DemiBold, barPal.fam)
+        fgColor: actionsBody.barPal.fg
+        sepColor: actionsBody.barPal.sep
+        fontFamily: actionsBody.host.fontForWeight(Font.DemiBold, actionsBody.barPal.fam)
     }
 
     ListView {
@@ -90,8 +91,8 @@ ModeBody {
             id: ar
             required property var modelData
             required property int index
-            readonly property bool sel: index === Math.min(panel.spSel, actionsBody.filteredItems.length - 1)
-            readonly property bool armedNow: modelData && modelData.confirm === true && panel.armed === modelData.title
+            readonly property bool sel: index === Math.min(actionsBody.panel.spSel, actionsBody.filteredItems.length - 1)
+            readonly property bool armedNow: modelData && modelData.confirm === true && actionsBody.panel.armed === modelData.title
             width: ListView.view.width
             height: actionsBody.rowH
 
@@ -99,10 +100,10 @@ ModeBody {
                 anchors.fill: parent
                 anchors.topMargin: 2; anchors.bottomMargin: 2
                 radius: 12
-                color: ar.armedNow ? "#FF453A" : host.accent
+                color: ar.armedNow ? "#FF453A" : actionsBody.host.accent
                 opacity: ar.sel ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: host.reduceMotion ? 0 : Theme.fast } }
-                Behavior on color { ColorAnimation { duration: host.reduceMotion ? 0 : Theme.fast } }
+                Behavior on opacity { NumberAnimation { duration: actionsBody.host.reduceMotion ? 0 : Theme.fast } }
+                Behavior on color { ColorAnimation { duration: actionsBody.host.reduceMotion ? 0 : Theme.fast } }
             }
             Rectangle {
                 x: 12; anchors.verticalCenter: parent.verticalCenter
@@ -120,36 +121,36 @@ ModeBody {
                 width: parent.width - 56 - actionKeyChip.width - 24
                 elide: Text.ElideRight
                 text: ar.armedNow ? I18n.tr("Press Return again to confirm") : (ar.modelData ? ar.modelData.title : "")
-                color: ar.sel ? "white" : barPal.fg
-                font.family: host.fontForWeight(Font.Medium, barPal.fam); font.pixelSize: 14; font.weight: Font.Medium
+                color: ar.sel ? "white" : actionsBody.barPal.fg
+                font.family: actionsBody.host.fontForWeight(Font.Medium, actionsBody.barPal.fam); font.pixelSize: 14; font.weight: Font.Medium
             }
             Text {
                 x: 56; y: 28
                 width: parent.width - 56 - actionKeyChip.width - 24
                 elide: Text.ElideRight
                 text: actionsBody.rowCategory(ar.modelData)
-                color: ar.sel ? Qt.rgba(1, 1, 1, 0.78) : barPal.fg3
-                font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 12
+                color: ar.sel ? Qt.rgba(1, 1, 1, 0.78) : actionsBody.barPal.fg3
+                font.family: actionsBody.host.fontForWeight(Font.Normal, actionsBody.barPal.fam); font.pixelSize: 12
             }
             KeyHintChip {
                 id: actionKeyChip
                 anchors.right: parent.right; anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
                 inverted: ar.sel
-                darkMode: host.panelDarkMode
-                fgColor: barPal.fg2
-                fontFamily: host.fontForWeight(Font.Normal, barPal.fam)
+                darkMode: actionsBody.host.panelDarkMode
+                fgColor: actionsBody.barPal.fg2
+                fontFamily: actionsBody.host.fontForWeight(Font.Normal, actionsBody.barPal.fam)
                 label: ar.armedNow ? I18n.tr("Confirm \u21B5")
                     : (ar.modelData && ar.modelData.confirm === true ? I18n.tr("Confirm") : I18n.tr("\u21B5 Run"))
             }
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
-                onEntered: { if (panel.spSel !== ar.index) { panel.spHover = true; panel.spSel = ar.index; } }
+                onEntered: { if (actionsBody.panel.spSel !== ar.index) { actionsBody.panel.spHover = true; actionsBody.panel.spSel = ar.index; } }
                 onClicked: {
                     if (!ar.modelData) return;
-                    if (ar.modelData.confirm === true && panel.armed !== ar.modelData.title) { panel.armed = ar.modelData.title; return; }
-                    panel.pop = "";
+                    if (ar.modelData.confirm === true && actionsBody.panel.armed !== ar.modelData.title) { actionsBody.panel.armed = ar.modelData.title; return; }
+                    actionsBody.panel.pop = "";
                     if (ar.modelData.run) ar.modelData.run();
                 }
             }
@@ -160,7 +161,7 @@ ModeBody {
         visible: actionsBody.filteredItems.length === 0
         anchors.centerIn: actionsListView
         text: I18n.tr("No Results")
-        color: barPal.fg2
-        font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 14
+        color: actionsBody.barPal.fg2
+        font.family: actionsBody.host.fontForWeight(Font.Normal, actionsBody.barPal.fam); font.pixelSize: 14
     }
 }

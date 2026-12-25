@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import UI
 import Lerp.Core
@@ -34,9 +35,9 @@ Item {
     height: 58
     opacity: !panel.spFull ? 1 : 0
     visible: opacity > 0.001
-    Behavior on opacity { NumberAnimation { duration: host.reduceMotion ? 0 : Theme.fast; easing.type: Easing.OutCubic } }
+    Behavior on opacity { NumberAnimation { duration: spRow.host.reduceMotion ? 0 : Theme.fast; easing.type: Easing.OutCubic } }
 
-    Timer { id: spHoverClear; interval: 350; onTriggered: panel.spHoverLabel = "" }
+    Timer { id: spHoverClear; interval: 350; onTriggered: spRow.panel.spHoverLabel = "" }
 
     // Analytical v2 metaball BackdropShapes (zero JFA passes, exact smooth-union SDF in compositor).
     BackdropShape {
@@ -120,22 +121,22 @@ Item {
         z: 1
         x: 0
         width: spRow.joined ? spRow.homeW : (spRow.splitMorphActive ? spRow.metaState.pillW : spRow.restPillW)
-        Behavior on width { enabled: !spRow.splitMorphActive; NumberAnimation { duration: host.reduceMotion ? 0 : 200; easing.type: Easing.OutCubic } }
+        Behavior on width { enabled: !spRow.splitMorphActive; NumberAnimation { duration: spRow.host.reduceMotion ? 0 : 200; easing.type: Easing.OutCubic } }
         height: spRow.height
         GGlass {
             visible: !spRow.showMetaGlass; anchors.fill: parent; gx: spRow.glassCtx; cornerR: spRow.height / 2
             opacity: spRow.joined ? 0 : 1
-            Behavior on opacity { NumberAnimation { duration: host.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: spRow.host.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic } }
         }
         MenuBorder {
-            visible: !spRow.showMetaGlass && !Theme.glassCompositorRim; amount: 0.3; anchors.fill: parent; cornerR: spRow.height / 2; dark: host.panelDarkMode; tint: host.menuBorderColor
+            visible: !spRow.showMetaGlass && !Theme.glassCompositorRim; amount: 0.3; anchors.fill: parent; cornerR: spRow.height / 2; dark: spRow.host.panelDarkMode; tint: spRow.host.menuBorderColor
             opacity: spRow.joined ? 0 : 1
-            Behavior on opacity { NumberAnimation { duration: host.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: spRow.host.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic } }
         }
         BarGlyph {
             x: 20; anchors.verticalCenter: parent.verticalCenter
             width: 20; height: 20
-            kind: "search"; color: barPal.fg2
+            kind: "search"; color: spRow.barPal.fg2
         }
         MorphText {
             x: spInput.x + 2
@@ -145,9 +146,9 @@ Item {
             animateWidth: false
             duration: 460
             blurMax: 48
-            text: panel.spHoverLabel !== "" ? panel.spHoverLabel : I18n.tr("Spotlight Search")
-            color: barPal.fg2
-            font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 19
+            text: spRow.panel.spHoverLabel !== "" ? spRow.panel.spHoverLabel : I18n.tr("Spotlight Search")
+            color: spRow.barPal.fg2
+            font.family: spRow.host.fontForWeight(Font.Normal, spRow.barPal.fam); font.pixelSize: 19
             elide: Text.ElideRight
         }
         TextInput {
@@ -156,28 +157,28 @@ Item {
             width: Math.max(40, parent.width - 52 - 46)
             anchors.verticalCenter: parent.verticalCenter
             clip: true
-            color: barPal.fg
-            selectionColor: host.accent
+            color: spRow.barPal.fg
+            selectionColor: spRow.host.accent
             selectedTextColor: "white"
-            font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 19
+            font.family: spRow.host.fontForWeight(Font.Normal, spRow.barPal.fam); font.pixelSize: 19
             horizontalAlignment: /[\u0590-\u08ff]/.test(text) ? Text.AlignRight : Text.AlignLeft
             onTextChanged: {
-                if (panel.spFull) return;
-                panel.spSetQuery(text);
+                if (spRow.panel.spFull) return;
+                spRow.panel.spSetQuery(text);
                 if (/^(file|find)\s+/i.test(text) && text.replace(/^(file|find)\s+/i, "").trim() === "")
-                    host.loadRecents();
+                    spRow.host.loadRecents();
             }
-            Keys.onPressed: event => panel.spKey(event)
+            Keys.onPressed: event => spRow.panel.spKey(event)
         }
         ClearButton {
             id: spClear
             anchors.right: parent.right; anchors.rightMargin: 14
             anchors.verticalCenter: parent.verticalCenter
-            shown: spInput.text !== "" && !panel.spFull
+            shown: spInput.text !== "" && !spRow.panel.spFull
             popScale: true
-            darkMode: host.panelDarkMode
-            reduceMotion: host.reduceMotion
-            fgColor: barPal.fg2
+            darkMode: spRow.host.panelDarkMode
+            reduceMotion: spRow.host.reduceMotion
+            fgColor: spRow.barPal.fg2
             onTriggered: { spInput.text = ""; spInput.forceActiveFocus(); }
         }
     }
@@ -194,7 +195,7 @@ Item {
             required property var modelData
             required property int index
             z: 1
-            t: barPal; gx: spRow.glassCtx
+            t: spRow.barPal; gx: spRow.glassCtx
             d: spRow.height
             x: spRow.splitMorphActive ? (spRow.metaState.cx[index] - width / 2) : (spRow.restPillW + spRow.navGap + index * spRow.navPitch)
             y: 0
@@ -207,31 +208,31 @@ Item {
             enabled: !spRow.joined && (!spRow.splitMorphActive || spRow.splitT > 0.35)
             Behavior on opacity {
                 enabled: !spRow.splitMorphActive
-                NumberAnimation { duration: host.reduceMotion ? 0 : Theme.fast; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: spRow.host.reduceMotion ? 0 : Theme.fast; easing.type: Easing.OutCubic }
             }
             bounce: true
             kind: modelData.k
-            on: modelData.id === "files" ? (panel.spMode === "home" && /^(file|find)\s/i.test(panel.spQuery)) : panel.spMode === modelData.id
+            on: modelData.id === "files" ? (spRow.panel.spMode === "home" && /^(file|find)\s/i.test(spRow.panel.spQuery)) : spRow.panel.spMode === modelData.id
             HoverHandler {
                 onHoveredChanged: {
                     if (hovered) {
                         if (!spRow.splitMorphActive || spRow.splitT > 0.45) {
                             spHoverClear.stop();
-                            panel.spHoverLabel = modelData.label;
+                            spRow.panel.spHoverLabel = navBtn.modelData.label;
                         }
-                    } else if (panel.spHoverLabel === modelData.label) {
+                    } else if (spRow.panel.spHoverLabel === navBtn.modelData.label) {
                         spHoverClear.restart();
                     }
                 }
             }
             onClicked: {
                 if (modelData.id === "files") {
-                    if (panel.spMode !== "home") panel.spSetMode("home");
+                    if (spRow.panel.spMode !== "home") spRow.panel.spSetMode("home");
                     spInput.text = /^(file|find)\s/i.test(spInput.text) ? "" : "file ";
                     spInput.cursorPosition = spInput.text.length;
                     spInput.forceActiveFocus();
                 } else {
-                    panel.spSetMode(panel.spMode === modelData.id ? "home" : modelData.id);
+                    spRow.panel.spSetMode(spRow.panel.spMode === modelData.id ? "home" : modelData.id);
                 }
             }
         }

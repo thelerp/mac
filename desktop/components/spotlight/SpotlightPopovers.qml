@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import Lerp.Core
 
@@ -25,21 +26,21 @@ Item {
     MouseArea {
         anchors.fill: parent
         z: 8
-        visible: popovers.appsMenu || popovers.appsCtxEntry !== null || panel.clipMenu
+        visible: popovers.appsMenu || popovers.appsCtxEntry !== null || popovers.panel.clipMenu
         onClicked: popovers.dismissAll()
     }
 
     OverlayPopover {
-        visible: panel.spMode === "apps" && popovers.appsMenu
-        darkMode: host.panelDarkMode
+        visible: popovers.panel.spMode === "apps" && popovers.appsMenu
+        darkMode: popovers.host.panelDarkMode
         x: parent.width - width - 12; y: 44
         width: 152; height: 92
         Text {
             x: 10; height: 20
             verticalAlignment: Text.AlignVCenter
             text: I18n.tr("View")
-            color: barPal.fg3
-            font.family: host.fontForWeight(Font.DemiBold, barPal.fam); font.pixelSize: 11; font.weight: Font.DemiBold
+            color: popovers.barPal.fg3
+            font.family: popovers.host.fontForWeight(Font.DemiBold, popovers.barPal.fam); font.pixelSize: 11; font.weight: Font.DemiBold
         }
         Repeater {
             model: [
@@ -50,9 +51,9 @@ Item {
                 required property var modelData
                 label: modelData.label
                 checked: popovers.appsListView === modelData.list
-                accentColor: host.accent
-                fgColor: barPal.fg
-                fontFamily: host.fontForWeight(Font.Normal, barPal.fam)
+                accentColor: popovers.host.accent
+                fgColor: popovers.barPal.fg
+                fontFamily: popovers.host.fontForWeight(Font.Normal, popovers.barPal.fam)
                 onTriggered: popovers.appsListViewPicked(modelData.list)
             }
         }
@@ -60,8 +61,8 @@ Item {
 
     OverlayPopover {
         id: appsCtxPop
-        visible: panel.spMode === "apps" && popovers.appsCtxEntry !== null
-        darkMode: host.panelDarkMode
+        visible: popovers.panel.spMode === "apps" && popovers.appsCtxEntry !== null
+        darkMode: popovers.host.panelDarkMode
         x: popovers.appsCtxX; y: popovers.appsCtxY
         width: 164; height: 68
         readonly property bool isPinned: {
@@ -74,16 +75,16 @@ Item {
                 required property string modelData
                 height: 27
                 textX: 10
-                accentColor: host.accent
-                fgColor: barPal.fg
-                fontFamily: host.fontForWeight(Font.Normal, barPal.fam)
+                accentColor: popovers.host.accent
+                fgColor: popovers.barPal.fg
+                fontFamily: popovers.host.fontForWeight(Font.Normal, popovers.barPal.fam)
                 label: modelData === "open" ? I18n.tr("Open")
                     : (appsCtxPop.isPinned ? I18n.tr("Remove from Dock") : I18n.tr("Pin to Dock"))
                 onTriggered: {
                     const e = popovers.appsCtxEntry;
                     popovers.appsCtxCleared();
                     if (!e) return;
-                    if (modelData === "open") { panel.pop = ""; host.launchApp(e); }
+                    if (modelData === "open") { popovers.panel.pop = ""; popovers.host.launchApp(e); }
                     else if (popovers.dock) popovers.dock.togglePin(e);
                 }
             }
@@ -91,8 +92,8 @@ Item {
     }
 
     OverlayPopover {
-        visible: panel.spMode === "clip" && panel.clipMenu
-        darkMode: host.panelDarkMode
+        visible: popovers.panel.spMode === "clip" && popovers.panel.clipMenu
+        darkMode: popovers.host.panelDarkMode
         x: parent.width - width - 12; y: 44
         width: 230; height: 3 * 34 + 12
         spacing: 0
@@ -100,16 +101,16 @@ Item {
             model: ["auto", "del", "clear"]
             delegate: OverlayMenuItem {
                 required property string modelData
-                readonly property bool armedNow: modelData === "clear" && panel.armed === "clipclear"
+                readonly property bool armedNow: modelData === "clear" && popovers.panel.armed === "clipclear"
                 height: 34
                 checkX: 10
                 textX: 32
-                checked: modelData === "auto" && host.clipAutoPaste
+                checked: modelData === "auto" && popovers.host.clipAutoPaste
                 destructive: modelData === "clear"
                 armed: armedNow
-                accentColor: host.accent
-                fgColor: barPal.fg
-                fontFamily: host.fontForWeight(Font.Normal, barPal.fam)
+                accentColor: popovers.host.accent
+                fgColor: popovers.barPal.fg
+                fontFamily: popovers.host.fontForWeight(Font.Normal, popovers.barPal.fam)
                 label: modelData === "auto" ? I18n.tr("Paste Automatically")
                     : (modelData === "del" ? I18n.tr("Delete Selected")
                     : (armedNow ? I18n.tr("Click again to confirm") : I18n.tr("Clear History")))
@@ -117,11 +118,11 @@ Item {
                     if (modelData === "auto") ClipboardService.setAutoPaste(!ClipboardService.clipAutoPaste);
                     else if (modelData === "del") {
                         const list = popovers.clipFilteredItems;
-                        if (list.length > 0) host.clipDelete(list[Math.min(panel.spSel, list.length - 1)]);
-                        panel.clipMenu = false;
+                        if (list.length > 0) popovers.host.clipDelete(list[Math.min(popovers.panel.spSel, list.length - 1)]);
+                        popovers.panel.clipMenu = false;
                     } else {
-                        if (panel.armed === "clipclear") { panel.armed = ""; host.clipClear(); panel.clipMenu = false; }
-                        else panel.armed = "clipclear";
+                        if (popovers.panel.armed === "clipclear") { popovers.panel.armed = ""; popovers.host.clipClear(); popovers.panel.clipMenu = false; }
+                        else popovers.panel.armed = "clipclear";
                     }
                 }
             }

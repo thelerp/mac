@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import UI
@@ -195,11 +196,14 @@ Item {
 
     function tileRectFor(pageId) {
         var tid = pageId === "bt" ? "bluetooth" : pageId;
-        for (var i = 0; i < ccRep.count; i++) {
-            var it = ccRep.itemAt(i);
-            if (it && it.tileId === tid && it.inPlan) {
-                var p = it.mapToItem(cc, 0, 0);
-                return { x: p.x, y: p.y, w: it.width, h: it.height, r: 20 };
+        var catalog = cc.host.ccCatalog || [];
+        for (var i = 0; i < catalog.length && i < ccRep.count; i++) {
+            if (catalog[i].id === tid && planItemFor(tid) !== null && addingId !== tid) {
+                var it = ccRep.itemAt(i);
+                if (it) {
+                    var p = it.mapToItem(cc, 0, 0);
+                    return { x: p.x, y: p.y, w: it.width, h: it.height, r: 20 };
+                }
             }
         }
         return { x: 0, y: 0, w: cc.width, h: 64, r: 22 };
@@ -301,10 +305,10 @@ Item {
 
     GlassCtx {
         id: ccg
-        dark: GlassPolicy.nativeLiquid ? true : host.effDark
+        dark: GlassPolicy.nativeLiquid ? true : cc.host.effDark
         variant: "liquid_control"
-        tint: cc.grouped ? (host.glassBlurActive ? Math.max(host.glassOpacity * 0.30, cc.groupedFrostTintMin) : host.glassOpacity * 0.30) : host.glassOpacity
-        borderTint: host.menuBorderColor
+        tint: cc.grouped ? (cc.host.glassBlurActive ? Math.max(cc.host.glassOpacity * 0.30, cc.groupedFrostTintMin) : cc.host.glassOpacity * 0.30) : cc.host.glassOpacity
+        borderTint: cc.host.menuBorderColor
         whiteEdge: false
     }
 
@@ -318,7 +322,7 @@ Item {
             active: cc.grouped
             sourceComponent: Item {
                 GGlass { anchors.fill: parent; gx: ccg; cornerR: 24 }
-                CornerBorder { z: 2; anchors.fill: parent; cornerR: 24; dark: ccg.dark; tint: host.menuBorderColor; amount: ccg.borderAmount; lineW: 0.8 }
+                CornerBorder { z: 2; anchors.fill: parent; cornerR: 24; dark: ccg.dark; tint: cc.host.menuBorderColor; amount: ccg.borderAmount; lineW: 0.8 }
             }
         }
 
@@ -338,7 +342,7 @@ Item {
                 id: privacyPill
                 anchors.horizontalCenter: parent.horizontalCenter
                 host: cc.host
-                t: barPal
+                t: cc.barPal
                 gx: ccg
                 maxWidth: ccCol.innerW
                 demiFont: cc.demiFont
@@ -364,16 +368,16 @@ Item {
                     readonly property real unitW: (width - (cols - 1) * gap) / cols
                     readonly property int occupiedRows: cc.planRows()
                     // Keep at least one empty circular slot row at the bottom while customizing.
-                    readonly property int rows: panel.ccEdit ? Math.max(2, occupiedRows + 1) : occupiedRows
+                    readonly property int rows: cc.panel.ccEdit ? Math.max(2, occupiedRows + 1) : occupiedRows
 
                     Behavior on height {
-                        enabled: panel.ccEdit && cc.mounted
+                        enabled: cc.panel.ccEdit && cc.mounted
                         NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
                     }
 
                     // Circular slot guide shown behind unoccupied cells and at the bottom in edit mode.
                     Repeater {
-                        model: panel.ccEdit ? (ccGrid.rows * ccGrid.cols) : 0
+                        model: cc.panel.ccEdit ? (ccGrid.rows * ccGrid.cols) : 0
 
                         Rectangle {
                             id: slotDot
@@ -442,7 +446,7 @@ Item {
 
                     Repeater {
                         id: ccRep
-                        model: host.ccCatalog || []
+                        model: cc.host.ccCatalog || []
 
                         Item {
                             id: tileWrap
@@ -493,7 +497,7 @@ Item {
                             width: resizeActive ? resizeW : (inPlan ? gridW : lastW)
                             height: resizeActive ? resizeH : (inPlan ? gridH : lastH)
                             opacity: tileInT
-                            scale: (0.94 + 0.06 * tileInT) * (dragActive ? 1.04 : (panel.ccEdit ? 0.985 : 1.0))
+                            scale: (0.94 + 0.06 * tileInT) * (dragActive ? 1.04 : (cc.panel.ccEdit ? 0.985 : 1.0))
 
                             onInPlanChanged: {
                                 if (inPlan) {
@@ -522,23 +526,23 @@ Item {
                             }
 
                             Behavior on scale {
-                                enabled: panel.ccEdit
+                                enabled: cc.panel.ccEdit
                                 NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic }
                             }
                             Behavior on x {
-                                enabled: !tileWrap.dragActive && panel.ccEdit && tileWrap.inPlan
+                                enabled: !tileWrap.dragActive && cc.panel.ccEdit && tileWrap.inPlan
                                 NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
                             }
                             Behavior on y {
-                                enabled: !tileWrap.dragActive && panel.ccEdit && tileWrap.inPlan
+                                enabled: !tileWrap.dragActive && cc.panel.ccEdit && tileWrap.inPlan
                                 NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
                             }
                             Behavior on width {
-                                enabled: !tileWrap.resizeActive && panel.ccEdit && tileWrap.inPlan
+                                enabled: !tileWrap.resizeActive && cc.panel.ccEdit && tileWrap.inPlan
                                 NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
                             }
                             Behavior on height {
-                                enabled: !tileWrap.resizeActive && panel.ccEdit && tileWrap.inPlan
+                                enabled: !tileWrap.resizeActive && cc.panel.ccEdit && tileWrap.inPlan
                                 NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic }
                             }
 
@@ -589,19 +593,20 @@ Item {
 
                             Loader {
                                 id: tileLoader
+                                readonly property var tileItem: item
                                 anchors.fill: parent
                                 active: tileWrap.inPlan || tileWrap.tileInT > 0.01
                                 sourceComponent: cc.ccComp(tileWrap.tileId)
                                 onLoaded: {
-                                    if (item && item.hasOwnProperty("pluginTileId"))
-                                        item.pluginTileId = tileWrap.tileId;
+                                    if (tileItem && tileItem.hasOwnProperty("pluginTileId"))
+                                        tileItem.pluginTileId = tileWrap.tileId;
                                 }
                             }
 
                             MouseArea {
                                 id: editDragMa
                                 anchors.fill: parent; z: 10
-                                visible: panel.ccEdit && tileWrap.inPlan
+                                visible: cc.panel.ccEdit && tileWrap.inPlan
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 preventStealing: true
                                 cursorShape: tileWrap.dragActive ? Qt.ClosedHandCursor : Qt.OpenHandCursor
@@ -623,7 +628,7 @@ Item {
                                     tileWrap.dragStartY = tileWrap.gridY;
                                     tileWrap.dragOffX = 0;
                                     tileWrap.dragOffY = 0;
-                                    tileWrap.dragBaseControls = host.ccControls.slice();
+                                    tileWrap.dragBaseControls = cc.host.ccControls.slice();
                                     tileWrap.lastDropCol = tileWrap.pCol;
                                     tileWrap.lastDropRow = tileWrap.pRow;
                                     leftDown = true;
@@ -646,7 +651,7 @@ Item {
                                     if (tCol !== tileWrap.lastDropCol || tRow !== tileWrap.lastDropRow || !cc.dropSlot) {
                                         tileWrap.lastDropCol = tCol;
                                         tileWrap.lastDropRow = tRow;
-                                        var next = CCLayout.moveTo(tileWrap.dragBaseControls, tileWrap.tileId, tCol, tRow, host.ccHasHardware, host.ccCatalog);
+                                        var next = CCLayout.moveTo(tileWrap.dragBaseControls, tileWrap.tileId, tCol, tRow, cc.host.ccHasHardware, cc.host.ccCatalog);
                                         cc.previewControls = next;
                                         cc.dropSlot = { col: tCol, row: tRow, w: tileWrap.pW, h: tileWrap.pH, id: tileWrap.tileId };
                                     }
@@ -659,7 +664,7 @@ Item {
                                     tileWrap.dragActive = false;
                                     tileWrap.dragBaseControls = null;
                                     cc.clearEditPreview();
-                                    if (toSave) host.ccSetControls(CCLayout.compactEmptyRows(toSave, host.ccHasHardware, host.ccCatalog));
+                                    if (toSave) cc.host.ccSetControls(CCLayout.compactEmptyRows(toSave, cc.host.ccHasHardware, cc.host.ccCatalog));
                                 }
                                 onReleased: finishDrag(true)
                                 onCanceled: finishDrag(false)
@@ -668,21 +673,21 @@ Item {
                             Loader {
                                 anchors.fill: parent
                                 z: 20
-                                active: panel.ccEdit && tileWrap.inPlan && !tileWrap.dragActive
+                                active: cc.panel.ccEdit && tileWrap.inPlan && !tileWrap.dragActive
                                 sourceComponent: Component {
                                     CCTileEditChrome {
-                                        lightSurface: (tileLoader.item && tileLoader.item.onLightSurface !== undefined)
-                                            ? tileLoader.item.onLightSurface : !barPal.dark
+                                        lightSurface: (tileLoader.tileItem && tileLoader.tileItem.onLightSurface !== undefined)
+                                            ? tileLoader.tileItem.onLightSurface : !cc.barPal.dark
                                         resizable: tileWrap.resizable
                                         cornerRadius: cc.cornerRadiusFor(tileWrap.tileId, tileWrap.pW, tileWrap.pH)
                                         gridItem: ccGrid
                                         onRemoveClicked: {
                                             cc.sizeMenuTileId = "";
-                                            host.ccRemove(tileWrap.tileId);
+                                            cc.host.ccRemove(tileWrap.tileId);
                                         }
                                         onResizeClicked: {
                                             cc.sizeMenuTileId = "";
-                                            host.ccResize(tileWrap.tileId);
+                                            cc.host.ccResize(tileWrap.tileId);
                                         }
                                         onResizeStarted: {
                                             cc.sizeMenuTileId = "";
@@ -690,7 +695,7 @@ Item {
                                             tileWrap.resizeStartH = tileWrap.gridH;
                                             tileWrap.resizeW = tileWrap.gridW;
                                             tileWrap.resizeH = tileWrap.gridH;
-                                            tileWrap.resizeBaseControls = host.ccControls.slice();
+                                            tileWrap.resizeBaseControls = cc.host.ccControls.slice();
                                             tileWrap.resizeSnapW = tileWrap.pW;
                                             tileWrap.resizeSnapH = tileWrap.pH;
                                         }
@@ -707,11 +712,11 @@ Item {
                                             var biasR = dy > 12 ? 0.18 : (dy < -12 ? -0.18 : 0);
                                             var desiredCols = (tileWrap.resizeStartW + dx + ccGrid.gap) / step + biasC;
                                             var desiredRows = (tileWrap.resizeStartH + dy + ccGrid.gap) / step + biasR;
-                                            var snapped = CCLayout.nearestSize(tileWrap.tileId, desiredCols, desiredRows, host.ccCatalog);
+                                            var snapped = CCLayout.nearestSize(tileWrap.tileId, desiredCols, desiredRows, cc.host.ccCatalog);
                                             if (snapped[0] !== tileWrap.resizeSnapW || snapped[1] !== tileWrap.resizeSnapH) {
                                                 tileWrap.resizeSnapW = snapped[0];
                                                 tileWrap.resizeSnapH = snapped[1];
-                                                cc.previewControls = CCLayout.setSize(tileWrap.resizeBaseControls, tileWrap.tileId, snapped[0], snapped[1], host.ccHasHardware, host.ccCatalog);
+                                                cc.previewControls = CCLayout.setSize(tileWrap.resizeBaseControls, tileWrap.tileId, snapped[0], snapped[1], cc.host.ccHasHardware, cc.host.ccCatalog);
                                             }
                                             cc.resizingRect = { x: tileWrap.gridX, y: tileWrap.gridY, w: tileWrap.resizeW, h: tileWrap.resizeH };
                                         }
@@ -720,7 +725,7 @@ Item {
                                             tileWrap.resizeActive = false;
                                             tileWrap.resizeBaseControls = null;
                                             cc.clearEditPreview();
-                                            if (toSave) host.ccSetControls(CCLayout.compactEmptyRows(toSave, host.ccHasHardware, host.ccCatalog));
+                                            if (toSave) cc.host.ccSetControls(CCLayout.compactEmptyRows(toSave, cc.host.ccHasHardware, cc.host.ccCatalog));
                                         }
                                         onResizeCanceled: {
                                             tileWrap.resizeActive = false;
@@ -737,7 +742,7 @@ Item {
 
             Item {
                 id: editRow
-                visible: !panel.ccEdit
+                visible: !cc.panel.ccEdit
                 width: ccCol.innerW
                 height: visible ? 28 : 0
 
@@ -759,13 +764,13 @@ Item {
                 CCPill {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    t: barPal
+                    t: cc.barPal
                     gx: ccg
                     text: I18n.tr("Edit Controls")
                     strong: false
                     onClicked: {
                         cc.clearEditPreview();
-                        panel.ccEdit = true;
+                        cc.panel.ccEdit = true;
                     }
                 }
             }
@@ -782,14 +787,14 @@ Item {
         Loader {
             id: sizeMenuLoader
             z: 80
-            active: panel.ccEdit && cc.sizeMenuTileId !== "" && cc.planItemFor(cc.sizeMenuTileId) !== null
+            active: cc.panel.ccEdit && cc.sizeMenuTileId !== "" && cc.planItemFor(cc.sizeMenuTileId) !== null
             sourceComponent: Component {
                 CCSizeMenu {
-                    readonly property var spec: CCLayout.findDef(cc.sizeMenuTileId, host.ccCatalog)
+                    readonly property var spec: CCLayout.findDef(cc.sizeMenuTileId, cc.host.ccCatalog)
                     readonly property var pItem: cc.planItemFor(cc.sizeMenuTileId)
                     readonly property var anchorRect: cc.tileRectFor(cc.sizeMenuTileId)
 
-                    t: barPal
+                    t: cc.barPal
                     gx: ccg
                     demiFont: cc.demiFont
                     sizes: spec && spec.sizes ? spec.sizes : []
@@ -801,12 +806,12 @@ Item {
                     onSizePicked: function (w, h) {
                         var tid = cc.sizeMenuTileId;
                         cc.sizeMenuTileId = "";
-                        host.ccSetSize(tid, w, h);
+                        cc.host.ccSetSize(tid, w, h);
                     }
                     onRemovePicked: {
                         var tid = cc.sizeMenuTileId;
                         cc.sizeMenuTileId = "";
-                        host.ccRemove(tid);
+                        cc.host.ccRemove(tid);
                     }
                 }
             }
@@ -817,7 +822,8 @@ Item {
             z: 20; clip: true
             visible: cc.activePage !== "" && cc.pageT > 0.001
 
-            readonly property real settledH: Math.max(180, ccPageLoader.item ? (ccPageLoader.item.implicitHeight || ccPageLoader.item.height) + 12 : 260)
+            readonly property var pageItem: ccPageLoader.item
+            readonly property real settledH: Math.max(180, pageItem ? (pageItem.implicitHeight || pageItem.height) + 12 : 260)
             readonly property real cornerR: cc.srcR + (22 - cc.srcR) * cc.pageT
 
             x: cc.srcX + (0 - cc.srcX) * cc.pageT
@@ -865,9 +871,11 @@ Item {
             readonly property string pSub: tileData && tileData.subtitle ? String(tileData.subtitle) : ""
             readonly property bool pActive: !!(tileData && tileData.active)
             readonly property real pValue: (tileData && typeof tileData.value === "number") ? tileData.value : 0
-            readonly property bool onLightSurface: plugSliderLoader.item
-                ? plugSliderLoader.item.onLightSurface
-                : (plugToggleLoader.item ? plugToggleLoader.item.onLightSurface : !barPal.dark)
+            readonly property var sliderItem: plugSliderLoader.item
+            readonly property var toggleItem: plugToggleLoader.item
+            readonly property bool onLightSurface: sliderItem
+                ? sliderItem.onLightSurface
+                : (toggleItem ? toggleItem.onLightSurface : !cc.barPal.dark)
 
             anchors.fill: parent
 
@@ -876,10 +884,10 @@ Item {
                 anchors.fill: parent
                 active: plugRoot.pKind === "slider"
                 sourceComponent: CCSliderTile {
-                    t: barPal
+                    t: cc.barPal
                     gx: ccg
                     demiFont: cc.demiFont
-                    editing: panel.ccEdit
+                    editing: cc.panel.ccEdit
                     openable: false
                     title: plugRoot.pTitle
                     value: plugRoot.pValue
@@ -902,7 +910,7 @@ Item {
                 sourceComponent: CCTile {
                     id: plugToggle
                     anchors.fill: parent
-                    t: barPal
+                    t: cc.barPal
                     gx: ccg
                     clickable: true
                     on: plugRoot.pActive
@@ -914,13 +922,13 @@ Item {
                         }
                     }
                     CCToggleBody {
-                        t: barPal
+                        t: cc.barPal
                         gx: ccg
                         fg: plugToggle.fg
                         fg2: plugToggle.fg2
                         demiFont: cc.demiFont
                         medFont: cc.medFont
-                        editing: panel.ccEdit
+                        editing: cc.panel.ccEdit
                         kind: plugRoot.pIcon
                         on: plugToggle.on
                         compactOnTint: "#121216"
@@ -936,16 +944,16 @@ Item {
         id: cWifi
         CCTile {
             id: wifiTile
-            anchors.fill: parent; clickable: true; t: barPal; gx: ccg; on: host.wifiOn
-            onClicked: host.toggleWifi()
+            anchors.fill: parent; clickable: true; t: cc.barPal; gx: ccg; on: cc.host.wifiOn
+            onClicked: cc.host.toggleWifi()
             CCConnectivityBody {
-                t: barPal; gx: ccg; fg: wifiTile.fg; fg2: wifiTile.fg2
-                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
-                kind: "wifi"; level: host.wifiOn ? (host.wifiLevel || 1) : 3
-                flag: !host.wifiOn; on: host.wifiOn
+                t: cc.barPal; gx: ccg; fg: wifiTile.fg; fg2: wifiTile.fg2
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: cc.panel.ccEdit
+                kind: "wifi"; level: cc.host.wifiOn ? (cc.host.wifiLevel || 1) : 3
+                flag: !cc.host.wifiOn; on: cc.host.wifiOn
                 title: I18n.tr("Wi-Fi")
-                subtitle: !host.wifiOn ? I18n.tr("Off") : (host.wifiSsid !== "" ? host.wifiSsid : I18n.tr("Not Connected"))
-                onClicked: { host.clearWifiError(); host.scanWifi(); panel.ccPage = "wifi"; }
+                subtitle: !cc.host.wifiOn ? I18n.tr("Off") : (cc.host.wifiSsid !== "" ? cc.host.wifiSsid : I18n.tr("Not Connected"))
+                onClicked: { cc.host.clearWifiError(); cc.host.scanWifi(); cc.panel.ccPage = "wifi"; }
             }
         }
     }
@@ -954,15 +962,15 @@ Item {
         id: cBt
         CCTile {
             id: btTile
-            anchors.fill: parent; clickable: true; t: barPal; gx: ccg; on: host.btOn
-            onClicked: host.toggleBt()
+            anchors.fill: parent; clickable: true; t: cc.barPal; gx: ccg; on: cc.host.btOn
+            onClicked: cc.host.toggleBt()
             CCConnectivityBody {
-                t: barPal; gx: ccg; fg: btTile.fg; fg2: btTile.fg2
-                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
-                kind: "bluetooth"; flag: !host.btOn; on: host.btOn
+                t: cc.barPal; gx: ccg; fg: btTile.fg; fg2: btTile.fg2
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: cc.panel.ccEdit
+                kind: "bluetooth"; flag: !cc.host.btOn; on: cc.host.btOn
                 title: I18n.tr("Bluetooth")
-                subtitle: !host.btOn ? I18n.tr("Off") : (host.btConnected > 0 ? (host.btConnectedName || (host.btConnected + I18n.tr(" Connected"))) : I18n.tr("Not Connected"))
-                onClicked: { host.clearBtError(); host.scanBt(); host.refreshBt(); panel.ccPage = "bt"; }
+                subtitle: !cc.host.btOn ? I18n.tr("Off") : (cc.host.btConnected > 0 ? (cc.host.btConnectedName || (cc.host.btConnected + I18n.tr(" Connected"))) : I18n.tr("Not Connected"))
+                onClicked: { cc.host.clearBtError(); cc.host.scanBt(); cc.host.refreshBt(); cc.panel.ccPage = "bt"; }
             }
         }
     }
@@ -971,14 +979,14 @@ Item {
         id: cAirplane
         CCTile {
             id: airplaneTile
-            anchors.fill: parent; clickable: true; t: barPal; gx: ccg; on: host.airplane; fillWhole: true
-            onClicked: host.toggleAirplane()
+            anchors.fill: parent; clickable: true; t: cc.barPal; gx: ccg; on: cc.host.airplane; fillWhole: true
+            onClicked: cc.host.toggleAirplane()
             CCToggleBody {
-                t: barPal; gx: ccg; fg: airplaneTile.fg; fg2: airplaneTile.fg2
-                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
-                kind: "airplane"; on: host.airplane; wideOnTint: "#FF9F0A"; compactOnTint: "#121216"
+                t: cc.barPal; gx: ccg; fg: airplaneTile.fg; fg2: airplaneTile.fg2
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: cc.panel.ccEdit
+                kind: "airplane"; on: cc.host.airplane; wideOnTint: "#FF9F0A"; compactOnTint: "#121216"
                 title: I18n.tr("Airplane Mode")
-                subtitle: host.airplane ? I18n.tr("On") : I18n.tr("Off")
+                subtitle: cc.host.airplane ? I18n.tr("On") : I18n.tr("Off")
             }
         }
     }
@@ -987,14 +995,14 @@ Item {
         id: cFocus
         CCTile {
             id: focusTile
-            anchors.fill: parent; clickable: true; t: barPal; gx: ccg; on: host.dnd
-            onClicked: host.toggleDnd()
+            anchors.fill: parent; clickable: true; t: cc.barPal; gx: ccg; on: cc.host.dnd
+            onClicked: cc.host.toggleDnd()
             CCToggleBody {
-                t: barPal; gx: ccg; fg: focusTile.fg; fg2: focusTile.fg2
-                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
-                kind: "moon"; on: host.dnd; wideOnTint: "#5E5CE6"; compactOnTint: "#121216"
+                t: cc.barPal; gx: ccg; fg: focusTile.fg; fg2: focusTile.fg2
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: cc.panel.ccEdit
+                kind: "moon"; on: cc.host.dnd; wideOnTint: "#5E5CE6"; compactOnTint: "#121216"
                 title: I18n.tr("Do Not Disturb")
-                subtitle: host.dnd ? I18n.tr("On") : I18n.tr("Off")
+                subtitle: cc.host.dnd ? I18n.tr("On") : I18n.tr("Off")
             }
         }
     }
@@ -1003,14 +1011,14 @@ Item {
         id: cNight
         CCTile {
             id: nightTile
-            anchors.fill: parent; clickable: true; t: barPal; gx: ccg; on: host.nightOn; fillWhole: true
-            onClicked: host.toggleNight()
+            anchors.fill: parent; clickable: true; t: cc.barPal; gx: ccg; on: cc.host.nightOn; fillWhole: true
+            onClicked: cc.host.toggleNight()
             CCToggleBody {
-                t: barPal; gx: ccg; fg: nightTile.fg; fg2: nightTile.fg2
-                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
-                kind: "nightshift"; on: host.nightOn; wideOnTint: "#FF9F0A"; compactOnTint: "#121216"
+                t: cc.barPal; gx: ccg; fg: nightTile.fg; fg2: nightTile.fg2
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: cc.panel.ccEdit
+                kind: "nightshift"; on: cc.host.nightOn; wideOnTint: "#FF9F0A"; compactOnTint: "#121216"
                 title: I18n.tr("Night Shift")
-                subtitle: host.nightOn ? I18n.tr("On") : I18n.tr("Off")
+                subtitle: cc.host.nightOn ? I18n.tr("On") : I18n.tr("Off")
             }
         }
     }
@@ -1019,14 +1027,14 @@ Item {
         id: cAwake
         CCTile {
             id: awakeTile
-            anchors.fill: parent; clickable: true; t: barPal; gx: ccg; on: host.keepAwake; fillWhole: true
-            onClicked: host.toggleKeepAwake()
+            anchors.fill: parent; clickable: true; t: cc.barPal; gx: ccg; on: cc.host.keepAwake; fillWhole: true
+            onClicked: cc.host.toggleKeepAwake()
             CCToggleBody {
-                t: barPal; gx: ccg; fg: awakeTile.fg; fg2: awakeTile.fg2
-                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
-                kind: "coffee"; on: host.keepAwake; wideOnTint: "#FF9F0A"; compactOnTint: "#121216"
+                t: cc.barPal; gx: ccg; fg: awakeTile.fg; fg2: awakeTile.fg2
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: cc.panel.ccEdit
+                kind: "coffee"; on: cc.host.keepAwake; wideOnTint: "#FF9F0A"; compactOnTint: "#121216"
                 title: I18n.tr("Keep Awake")
-                subtitle: host.keepAwake ? I18n.tr("On") : I18n.tr("Off")
+                subtitle: cc.host.keepAwake ? I18n.tr("On") : I18n.tr("Off")
             }
         }
     }
@@ -1035,14 +1043,14 @@ Item {
         id: cDark
         CCTile {
             id: darkTile
-            anchors.fill: parent; clickable: true; t: barPal; gx: ccg; on: host.darkMode; fillWhole: true
-            onClicked: host.setAppearance(host.darkMode ? "light" : "dark")
+            anchors.fill: parent; clickable: true; t: cc.barPal; gx: ccg; on: cc.host.darkMode; fillWhole: true
+            onClicked: cc.host.setAppearance(cc.host.darkMode ? "light" : "dark")
             CCToggleBody {
-                t: barPal; gx: ccg; fg: darkTile.fg; fg2: darkTile.fg2
-                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
-                kind: "contrast"; on: host.darkMode; wideOnTint: "#121216"; compactOnTint: "#121216"
+                t: cc.barPal; gx: ccg; fg: darkTile.fg; fg2: darkTile.fg2
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: cc.panel.ccEdit
+                kind: "contrast"; on: cc.host.darkMode; wideOnTint: "#121216"; compactOnTint: "#121216"
                 title: I18n.tr("Dark Mode")
-                subtitle: host.darkMode ? I18n.tr("On") : I18n.tr("Off")
+                subtitle: cc.host.darkMode ? I18n.tr("On") : I18n.tr("Off")
             }
         }
     }
@@ -1051,10 +1059,10 @@ Item {
         id: cNowPlaying
         CCNowPlayingTile {
             id: np
-            readonly property var pl: host.player
-            t: barPal; gx: ccg
+            readonly property var pl: cc.host.player
+            t: cc.barPal; gx: ccg
             demiFont: cc.demiFont; medFont: cc.medFont
-            source: np.pl ? host.mediaArtUrl(np.pl.trackArtUrl) : ""
+            source: np.pl ? cc.host.mediaArtUrl(np.pl.trackArtUrl) : ""
             retainWhileLoading: false
             title: np.pl && np.pl.trackTitle ? np.pl.trackTitle : I18n.tr("Not Playing")
             artist: np.pl && np.pl.trackArtist ? np.pl.trackArtist : ""
@@ -1065,9 +1073,9 @@ Item {
                     id: pbtn
                     required property string modelData
                     kind: pbtn.modelData === "play" && np.pl && np.pl.isPlaying ? "pause" : pbtn.modelData
-                    fg: barPal.fg
-                    enabled: host.mediaCan(pbtn.modelData, np.pl)
-                    onClicked: host.mediaAction(pbtn.modelData, np.pl)
+                    fg: cc.barPal.fg
+                    enabled: cc.host.mediaCan(pbtn.modelData, np.pl)
+                    onClicked: cc.host.mediaAction(pbtn.modelData, np.pl)
                 }
             }
         }
@@ -1076,25 +1084,25 @@ Item {
     Component {
         id: cDisplay
         CCSliderTile {
-            t: barPal; gx: ccg; demiFont: cc.demiFont; editing: panel.ccEdit
+            t: cc.barPal; gx: ccg; demiFont: cc.demiFont; editing: cc.panel.ccEdit
             title: I18n.tr("Display")
-            value: host.brightness !== undefined ? host.brightness : 0.5
+            value: cc.host.brightness !== undefined ? cc.host.brightness : 0.5
             leftKind: "sun"; rightKind: "sun"
-            onOpened: { host.refreshBrightness(); panel.ccPage = "display"; }
-            onMoved: function (v) { host.setBrightness(v); }
+            onOpened: { cc.host.refreshBrightness(); cc.panel.ccPage = "display"; }
+            onMoved: function (v) { cc.host.setBrightness(v); }
         }
     }
 
     Component {
         id: cSound
         CCSliderTile {
-            t: barPal; gx: ccg; demiFont: cc.demiFont; editing: panel.ccEdit
+            t: cc.barPal; gx: ccg; demiFont: cc.demiFont; editing: cc.panel.ccEdit
             title: I18n.tr("Sound")
-            value: host.muted ? 0 : (host.volume !== undefined ? host.volume : 0.5)
+            value: cc.host.muted ? 0 : (cc.host.volume !== undefined ? cc.host.volume : 0.5)
             leftKind: "speaker"; rightKind: "speaker"
             accessoryKind: "airplayaudio"
-            onOpened: panel.ccPage = "sound"
-            onMoved: function (v) { host.setVolume(v); }
+            onOpened: cc.panel.ccPage = "sound"
+            onMoved: function (v) { cc.host.setVolume(v); }
         }
     }
 
@@ -1102,15 +1110,15 @@ Item {
         id: cRecord
         CCTile {
             id: recordTile
-            anchors.fill: parent; clickable: true; t: barPal; gx: ccg; on: host.recording; fillWhole: true
-            onClicked: host.toggleRecording()
+            anchors.fill: parent; clickable: true; t: cc.barPal; gx: ccg; on: cc.host.recording; fillWhole: true
+            onClicked: cc.host.toggleRecording()
             CCToggleBody {
-                t: barPal; gx: ccg; fg: recordTile.fg; fg2: recordTile.fg2
-                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
-                kind: host.recording ? "stoprec" : "record"; on: host.recording
+                t: cc.barPal; gx: ccg; fg: recordTile.fg; fg2: recordTile.fg2
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: cc.panel.ccEdit
+                kind: cc.host.recording ? "stoprec" : "record"; on: cc.host.recording
                 wideOnTint: "#FF453A"; compactOnTint: "#FF453A"
                 title: I18n.tr("Record Screen")
-                subtitle: host.recording ? host.recTime() : I18n.tr("Off")
+                subtitle: cc.host.recording ? cc.host.recTime() : I18n.tr("Off")
             }
         }
     }
@@ -1119,10 +1127,10 @@ Item {
         id: cCapture
         CCTile {
             id: capTile
-            anchors.fill: parent; clickable: true; t: barPal; gx: ccg
-            onClicked: { panel.pop = ""; host.shot(""); }
+            anchors.fill: parent; clickable: true; t: cc.barPal; gx: ccg
+            onClicked: { cc.panel.pop = ""; cc.host.shot(""); }
             CCToggleBody {
-                t: barPal; gx: ccg; fg: capTile.fg; demiFont: cc.demiFont; editing: panel.ccEdit
+                t: cc.barPal; gx: ccg; fg: capTile.fg; demiFont: cc.demiFont; editing: cc.panel.ccEdit
                 kind: "monitor"; title: I18n.tr("Capture Screen")
             }
         }
@@ -1132,10 +1140,10 @@ Item {
         id: cCaptureSel
         CCTile {
             id: capSelTile
-            anchors.fill: parent; clickable: true; t: barPal; gx: ccg
-            onClicked: { panel.pop = ""; host.shot("sel"); }
+            anchors.fill: parent; clickable: true; t: cc.barPal; gx: ccg
+            onClicked: { cc.panel.pop = ""; cc.host.shot("sel"); }
             CCToggleBody {
-                t: barPal; gx: ccg; fg: capSelTile.fg; demiFont: cc.demiFont; editing: panel.ccEdit
+                t: cc.barPal; gx: ccg; fg: capSelTile.fg; demiFont: cc.demiFont; editing: cc.panel.ccEdit
                 kind: "photo"; title: I18n.tr("Capture Selection")
             }
         }
@@ -1145,15 +1153,15 @@ Item {
         id: cGaming
         CCTile {
             id: gamingTile
-            anchors.fill: parent; clickable: true; t: barPal; gx: ccg; on: host.gaming; onTint: "#30D158"
-            onClicked: host.setGamingMode(!host.gaming)
+            anchors.fill: parent; clickable: true; t: cc.barPal; gx: ccg; on: cc.host.gaming; onTint: "#30D158"
+            onClicked: cc.host.setGamingMode(!cc.host.gaming)
             CCToggleBody {
-                t: barPal; gx: ccg; fg: gamingTile.fg; fg2: gamingTile.fg2
-                demiFont: cc.demiFont; medFont: cc.medFont; editing: panel.ccEdit
-                kind: "gamepad"; on: host.gaming; wideOnTint: "#30D158"; compactOnTint: "#121216"
+                t: cc.barPal; gx: ccg; fg: gamingTile.fg; fg2: gamingTile.fg2
+                demiFont: cc.demiFont; medFont: cc.medFont; editing: cc.panel.ccEdit
+                kind: "gamepad"; on: cc.host.gaming; wideOnTint: "#30D158"; compactOnTint: "#121216"
                 wrapTitle: false
                 title: I18n.tr("Game Mode")
-                subtitle: (host.gamingAutoActive && !host.gamingMode) ? I18n.tr("On (game detected)") : (host.gaming ? I18n.tr("On") : (host.gamingAuto ? I18n.tr("Auto") : I18n.tr("Off")))
+                subtitle: (cc.host.gamingAutoActive && !cc.host.gamingMode) ? I18n.tr("On (game detected)") : (cc.host.gaming ? I18n.tr("On") : (cc.host.gamingAuto ? I18n.tr("Auto") : I18n.tr("Off")))
             }
         }
     }

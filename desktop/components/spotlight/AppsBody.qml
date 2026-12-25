@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import UI
 import Lerp.Core
@@ -114,10 +115,10 @@ ModeBody {
                     required property string modelData
                     label: modelData
                     toggleable: false
-                    darkMode: host.panelDarkMode
-                    reduceMotion: host.reduceMotion
-                    fgColor: barPal.fg
-                    fontFamily: host.fontForWeight(Font.Normal, barPal.fam)
+                    darkMode: appsBody.host.panelDarkMode
+                    reduceMotion: appsBody.host.reduceMotion
+                    fgColor: appsBody.barPal.fg
+                    fontFamily: appsBody.host.fontForWeight(Font.Normal, appsBody.barPal.fam)
                     onTriggered: {
                         appsFlick.contentY = 0;
                         appsBody.categorySelected(modelData);
@@ -131,10 +132,10 @@ ModeBody {
         id: cell
         property bool trackHover: false
         width: appsBody.cellW; height: appsBody.cellH
-        darkMode: host.panelDarkMode; reduceMotion: host.reduceMotion; fgColor: barPal.fg
-        normalFont: host.fontForWeight(Font.Normal, barPal.fam)
-        boldFont: host.fontForWeight(Font.Bold, barPal.fam)
-        iconSource: host.iconSrc(e.icon, 56)
+        darkMode: appsBody.host.panelDarkMode; reduceMotion: appsBody.host.reduceMotion; fgColor: appsBody.barPal.fg
+        normalFont: appsBody.host.fontForWeight(Font.Normal, appsBody.barPal.fam)
+        boldFont: appsBody.host.fontForWeight(Font.Bold, appsBody.barPal.fam)
+        iconSource: appsBody.host.iconSrc(e.icon, 56)
         dragRoot: appsBody.dragRoot; cardRoot: appsBody.cardRoot
         onHoverChanged: function (h) {
             if (!trackHover) return;
@@ -191,7 +192,7 @@ ModeBody {
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width; height: 1
-                    color: barPal.sep
+                    color: appsBody.barPal.sep
                 }
             }
         }
@@ -211,8 +212,8 @@ ModeBody {
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         text: I18n.tr("No Results")
-        color: barPal.fg2
-        font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 14
+        color: appsBody.barPal.fg2
+        font.family: appsBody.host.fontForWeight(Font.Normal, appsBody.barPal.fam); font.pixelSize: 14
     }
 
     LiquidScrollBar {
@@ -221,7 +222,7 @@ ModeBody {
         anchors.right: parent.right; anchors.rightMargin: 4
         anchors.top: appsFlick.top; anchors.topMargin: 4
         anchors.bottom: appsFlick.bottom; anchors.bottomMargin: 4
-        dark: host.panelDarkMode
+        dark: appsBody.host.panelDarkMode
     }
 
     ListView {
@@ -246,14 +247,14 @@ ModeBody {
                 anchors.fill: parent
                 anchors.topMargin: 2; anchors.bottomMargin: 2
                 radius: 12
-                color: host.accent
+                color: appsBody.host.accent
                 opacity: alr.sel ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: host.reduceMotion ? 0 : Theme.fast } }
+                Behavior on opacity { NumberAnimation { duration: appsBody.host.reduceMotion ? 0 : Theme.fast } }
             }
             TintedIconImage {
                 x: 12; anchors.verticalCenter: parent.verticalCenter
                 width: 26; height: 26
-                source: host.iconSrc(alr.e.icon, 26)
+                source: appsBody.host.iconSrc(alr.e.icon, 26)
                 sourceSize: Qt.size(64, 64)
             }
             Text {
@@ -261,15 +262,15 @@ ModeBody {
                 width: parent.width - 170
                 elide: Text.ElideRight
                 text: alr.e.name
-                color: alr.sel ? "white" : barPal.fg
-                font.family: host.fontForWeight(Font.Medium, barPal.fam); font.pixelSize: 14; font.weight: Font.Medium
+                color: alr.sel ? "white" : appsBody.barPal.fg
+                font.family: appsBody.host.fontForWeight(Font.Medium, appsBody.barPal.fam); font.pixelSize: 14; font.weight: Font.Medium
             }
             Text {
                 anchors.right: parent.right; anchors.rightMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
                 text: alr.modelData.cat
-                color: alr.sel ? Qt.rgba(1, 1, 1, 0.78) : barPal.fg3
-                font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 12
+                color: alr.sel ? Qt.rgba(1, 1, 1, 0.78) : appsBody.barPal.fg3
+                font.family: appsBody.host.fontForWeight(Font.Normal, appsBody.barPal.fam); font.pixelSize: 12
             }
             MouseArea {
                 id: alMa

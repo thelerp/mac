@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import UI
 import Lerp.Core
@@ -37,19 +38,19 @@ Item {
     width: homeW
     opacity: (!panel.spFull && items.length > 0) ? 1 : 0
     visible: opacity > 0
-    Behavior on opacity { NumberAnimation { duration: host.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic } }
+    Behavior on opacity { NumberAnimation { duration: resPanel.host.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic } }
 
     readonly property real targetH: Math.min(maxPanelH, listTop + (liveRows > 0 ? liveRows : keepRows) * 46 + pad)
     height: targetH
-    Behavior on height { enabled: resPanel.visible; NumberAnimation { duration: host.reduceMotion ? 0 : Theme.base; easing.type: Easing.OutCubic } }
+    Behavior on height { enabled: resPanel.visible; NumberAnimation { duration: resPanel.host.reduceMotion ? 0 : Theme.base; easing.type: Easing.OutCubic } }
 
     GGlass { anchors.fill: parent; gx: resPanel.glassCtx; cornerR: resPanel.cornerR }
-    MenuBorder { visible: !Theme.glassCompositorRim; amount: 0.3; anchors.fill: parent; cornerR: resPanel.cornerR; dark: host.panelDarkMode; tint: host.menuBorderColor }
+    MenuBorder { visible: !Theme.glassCompositorRim; amount: 0.3; anchors.fill: parent; cornerR: resPanel.cornerR; dark: resPanel.host.panelDarkMode; tint: resPanel.host.menuBorderColor }
 
     Rectangle {
         x: 0; y: resPanel.searchRowHeight - 1
         width: parent.width; height: 1
-        color: barPal.sep
+        color: resPanel.barPal.sep
     }
 
     Item {
@@ -66,15 +67,15 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             interactive: contentHeight > height
             flickableDirection: Flickable.VerticalFlick
-            Behavior on contentY { enabled: !resFlick.moving && !resFlick.dragging; NumberAnimation { duration: host.reduceMotion ? 0 : Theme.fast; easing.type: Easing.OutCubic } }
+            Behavior on contentY { enabled: !resFlick.moving && !resFlick.dragging; NumberAnimation { duration: resPanel.host.reduceMotion ? 0 : Theme.fast; easing.type: Easing.OutCubic } }
 
             Rectangle {
                 y: resPanel.selIdx * 46 + 2
                 width: parent.width; height: 42; radius: 12
                 color: (resPanel.items[resPanel.selIdx] && resPanel.items[resPanel.selIdx].confirm === true
-                        && panel.armed === resPanel.items[resPanel.selIdx].title) ? "#FF453A" : host.accent
-                Behavior on y { NumberAnimation { duration: host.reduceMotion ? 0 : Theme.fast; easing.type: Easing.OutCubic } }
-                Behavior on color { ColorAnimation { duration: host.reduceMotion ? 0 : Theme.fast } }
+                        && resPanel.panel.armed === resPanel.items[resPanel.selIdx].title) ? "#FF453A" : resPanel.host.accent
+                Behavior on y { NumberAnimation { duration: resPanel.host.reduceMotion ? 0 : Theme.fast; easing.type: Easing.OutCubic } }
+                Behavior on color { ColorAnimation { duration: resPanel.host.reduceMotion ? 0 : Theme.fast } }
             }
 
             Column {
@@ -87,8 +88,8 @@ Item {
                         required property int index
                         readonly property string ico: (modelData && modelData.icon) ? String(modelData.icon) : ""
                         readonly property bool twoLine: !!(modelData && modelData.path)
-                        readonly property bool sel: index === Math.min(panel.spSel, resPanel.items.length - 1)
-                        readonly property bool armedNow: modelData.confirm === true && panel.armed === modelData.title
+                        readonly property bool sel: index === Math.min(resPanel.panel.spSel, resPanel.items.length - 1)
+                        readonly property bool armedNow: modelData.confirm === true && resPanel.panel.armed === modelData.title
                         width: parent.width
                         height: 46
                         property real enterY: 0
@@ -100,8 +101,8 @@ Item {
                             id: rowEnter
                             PauseAnimation { duration: Math.min(rr.index, resPanel.stepCap) * resPanel.stepMs }
                             ParallelAnimation {
-                                NumberAnimation { target: rr; property: "opacity"; to: 1; duration: host.reduceMotion ? 0 : Theme.fast; easing.type: Easing.OutCubic }
-                                NumberAnimation { target: rr; property: "enterY"; to: 0; duration: host.reduceMotion ? 0 : Theme.fast; easing.type: Easing.OutCubic }
+                                NumberAnimation { target: rr; property: "opacity"; to: 1; duration: resPanel.host.reduceMotion ? 0 : Theme.fast; easing.type: Easing.OutCubic }
+                                NumberAnimation { target: rr; property: "enterY"; to: 0; duration: resPanel.host.reduceMotion ? 0 : Theme.fast; easing.type: Easing.OutCubic }
                             }
                         }
                         Item {
@@ -111,7 +112,7 @@ Item {
                             TintedIconImage {
                                 visible: rr.ico !== ""
                                 anchors.fill: parent
-                                source: host.iconSrc(rr.ico, 30)
+                                source: resPanel.host.iconSrc(rr.ico, 30)
                                 sourceSize: Qt.size(64, 64)
                                 asynchronous: true
                                 tintEnabled: !rr.twoLine
@@ -121,7 +122,7 @@ Item {
                                 anchors.centerIn: parent
                                 width: 20; height: 20
                                 kind: (rr.modelData && rr.modelData.glyph) ? rr.modelData.glyph : ""
-                                color: rr.sel ? "white" : barPal.fg
+                                color: rr.sel ? "white" : resPanel.barPal.fg
                             }
                         }
                         Text {
@@ -132,8 +133,8 @@ Item {
                                    : parent.width - 54 - 16 - Math.min(rowSub.implicitWidth, parent.width * 0.4) - 12
                             elide: Text.ElideRight
                             text: rr.armedNow ? I18n.tr("Press Return again to confirm") : ((rr.modelData && rr.modelData.title) ? rr.modelData.title : "")
-                            color: rr.sel ? "white" : barPal.fg
-                            font.family: host.fontForWeight(Font.Medium, barPal.fam); font.pixelSize: 14; font.weight: Font.Medium
+                            color: rr.sel ? "white" : resPanel.barPal.fg
+                            font.family: resPanel.host.fontForWeight(Font.Medium, resPanel.barPal.fam); font.pixelSize: 14; font.weight: Font.Medium
                         }
                         Text {
                             id: rowSub
@@ -143,14 +144,14 @@ Item {
                             width: rr.twoLine ? parent.width - 54 - 16 : Math.min(implicitWidth, parent.width * 0.4)
                             elide: rr.twoLine ? Text.ElideMiddle : Text.ElideRight
                             text: (rr.modelData && rr.modelData.sub) ? rr.modelData.sub : ""
-                            color: rr.sel ? Qt.rgba(1, 1, 1, 0.80) : barPal.fg3
-                            font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 12
+                            color: rr.sel ? Qt.rgba(1, 1, 1, 0.80) : resPanel.barPal.fg3
+                            font.family: resPanel.host.fontForWeight(Font.Normal, resPanel.barPal.fam); font.pixelSize: 12
                         }
                         MouseArea {
                             anchors.fill: parent
                             hoverEnabled: true
-                            onEntered: { if (panel.spSel !== rr.index) { panel.spHover = true; panel.spSel = rr.index; } }
-                            onClicked: panel.spActivate(rr.index)
+                            onEntered: { if (resPanel.panel.spSel !== rr.index) { resPanel.panel.spHover = true; resPanel.panel.spSel = rr.index; } }
+                            onClicked: resPanel.panel.spActivate(rr.index)
                         }
                     }
                 }
@@ -167,7 +168,7 @@ Item {
             anchors.topMargin: 4
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 6
-            dark: host.panelDarkMode
+            dark: resPanel.host.panelDarkMode
         }
     }
 }

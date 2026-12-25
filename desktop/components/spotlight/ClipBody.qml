@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import UI
@@ -59,10 +60,10 @@ ModeBody {
                 required property string modelData
                 label: clipBody.filterLabel(modelData)
                 active: clipBody.clipFilter === modelData
-                darkMode: host.panelDarkMode
-                reduceMotion: host.reduceMotion
-                fgColor: barPal.fg
-                fontFamily: host.fontForWeight(active ? Font.Medium : Font.Normal, barPal.fam)
+                darkMode: clipBody.host.panelDarkMode
+                reduceMotion: clipBody.host.reduceMotion
+                fgColor: clipBody.barPal.fg
+                fontFamily: clipBody.host.fontForWeight(active ? Font.Medium : Font.Normal, clipBody.barPal.fam)
                 onTriggered: clipBody.filterSelected(modelData)
             }
         }
@@ -71,7 +72,7 @@ ModeBody {
     Rectangle {
         x: 16; y: 44
         width: parent.width - 32; height: 1
-        color: barPal.sep
+        color: clipBody.barPal.sep
     }
 
     ListView {
@@ -87,7 +88,7 @@ ModeBody {
             id: cr
             required property var modelData
             required property int index
-            readonly property bool sel: index === Math.min(panel.spSel, clipBody.filteredItems.length - 1)
+            readonly property bool sel: index === Math.min(clipBody.panel.spSel, clipBody.filteredItems.length - 1)
             width: ListView.view.width
             height: clipBody.rowH
 
@@ -95,9 +96,9 @@ ModeBody {
                 anchors.fill: parent
                 anchors.topMargin: 2; anchors.bottomMargin: 2
                 radius: 12
-                color: host.accent
+                color: clipBody.host.accent
                 opacity: cr.sel ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: host.reduceMotion ? 0 : Theme.fast } }
+                Behavior on opacity { NumberAnimation { duration: clipBody.host.reduceMotion ? 0 : Theme.fast } }
             }
             Item {
                 x: 12
@@ -107,12 +108,12 @@ ModeBody {
                     visible: cr.modelData.kind === "text" || cr.modelData.kind === "url"
                     anchors.fill: parent
                     radius: 9
-                    color: cr.sel ? Qt.rgba(1, 1, 1, 0.22) : (host.panelDarkMode ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.06))
+                    color: cr.sel ? Qt.rgba(1, 1, 1, 0.22) : (clipBody.host.panelDarkMode ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.06))
                     BarGlyph {
                         anchors.centerIn: parent
                         width: 18; height: 18
                         kind: cr.modelData.kind === "url" ? "link" : "doc"
-                        color: cr.sel ? "white" : barPal.fg2
+                        color: cr.sel ? "white" : clipBody.barPal.fg2
                     }
                 }
                 Rectangle {
@@ -125,7 +126,7 @@ ModeBody {
                 Item {
                     visible: cr.modelData.kind === "image"
                     anchors.fill: parent
-                    Rectangle { anchors.fill: parent; radius: 9; color: host.panelDarkMode ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.06) }
+                    Rectangle { anchors.fill: parent; radius: 9; color: clipBody.host.panelDarkMode ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.06) }
                     Image {
                         anchors.fill: parent
                         source: cr.modelData.kind === "image" ? cr.modelData.thumb : ""
@@ -154,16 +155,16 @@ ModeBody {
                 width: parent.width - 58 - (cr.sel ? clipHintChip.width + 24 : 18)
                 elide: Text.ElideRight
                 text: cr.modelData ? cr.modelData.title : ""
-                color: cr.sel ? "white" : barPal.fg
-                font.family: host.fontForWeight(Font.Medium, barPal.fam); font.pixelSize: 14; font.weight: Font.Medium
+                color: cr.sel ? "white" : clipBody.barPal.fg
+                font.family: clipBody.host.fontForWeight(Font.Medium, clipBody.barPal.fam); font.pixelSize: 14; font.weight: Font.Medium
             }
             Text {
                 x: 58; y: 29
                 width: parent.width - 58 - (cr.sel ? clipHintChip.width + 24 : 18)
                 elide: Text.ElideRight
                 text: cr.modelData ? cr.modelData.sub : ""
-                color: cr.sel ? Qt.rgba(1, 1, 1, 0.80) : barPal.fg3
-                font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 12
+                color: cr.sel ? Qt.rgba(1, 1, 1, 0.80) : clipBody.barPal.fg3
+                font.family: clipBody.host.fontForWeight(Font.Normal, clipBody.barPal.fam); font.pixelSize: 12
             }
             KeyHintChip {
                 id: clipHintChip
@@ -171,17 +172,17 @@ ModeBody {
                 anchors.right: parent.right; anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
                 inverted: true
-                darkMode: host.panelDarkMode
-                fgColor: barPal.fg2
-                fontFamily: host.fontForWeight(Font.Normal, barPal.fam)
-                label: host.clipAutoPaste ? I18n.tr("\u21B5 Paste") : I18n.tr("\u21B5 Copy")
+                darkMode: clipBody.host.panelDarkMode
+                fgColor: clipBody.barPal.fg2
+                fontFamily: clipBody.host.fontForWeight(Font.Normal, clipBody.barPal.fam)
+                label: clipBody.host.clipAutoPaste ? I18n.tr("\u21B5 Paste") : I18n.tr("\u21B5 Copy")
             }
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
                 property point press: Qt.point(0, 0)
                 property bool dragged: false
-                onEntered: { if (panel.spSel !== cr.index) { panel.spHover = true; panel.spSel = cr.index; } }
+                onEntered: { if (clipBody.panel.spSel !== cr.index) { clipBody.panel.spHover = true; clipBody.panel.spSel = cr.index; } }
                 onPressed: mouse => { press = mapToItem(clipBody.dragRoot, mouse.x, mouse.y); dragged = false; }
                 onPositionChanged: mouse => {
                     if (!pressed) return;
@@ -202,7 +203,7 @@ ModeBody {
                     clipBody.dragDropped(false);
                 }
                 onClicked: if (!dragged) {
-                    panel.pop = "";
+                    clipBody.panel.pop = "";
                     if (cr.modelData && cr.modelData.run) cr.modelData.run();
                 }
             }
@@ -220,16 +221,16 @@ ModeBody {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: clipBody.emptyTitle
-            color: barPal.fg
-            font.family: host.fontForWeight(Font.Medium, barPal.fam); font.pixelSize: 15; font.weight: Font.Medium
+            color: clipBody.barPal.fg
+            font.family: clipBody.host.fontForWeight(Font.Medium, clipBody.barPal.fam); font.pixelSize: 15; font.weight: Font.Medium
         }
         Text {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             text: clipBody.emptySub
-            color: barPal.fg2
-            font.family: host.fontForWeight(Font.Normal, barPal.fam); font.pixelSize: 12
+            color: clipBody.barPal.fg2
+            font.family: clipBody.host.fontForWeight(Font.Normal, clipBody.barPal.fam); font.pixelSize: 12
         }
     }
 }

@@ -29,7 +29,7 @@ CCTile {
     radius: fullW ? 26 : 32
 
     HoverHandler {
-        id: tileHover
+        id: tileHoverHandler
         enabled: !root.editing
     }
 
@@ -57,7 +57,7 @@ CCTile {
         y: 12
         anchors.right: parent.right
         anchors.rightMargin: 14
-        active: tileHover.hovered && !root.editing
+        active: tileHoverHandler.hovered && !root.editing
         color: root.fg2
     }
 
@@ -82,7 +82,7 @@ CCTile {
         y: 29
         width: (root.hasAccessory && root.fullW) ? (parent.width - 24 - 32) : (parent.width - 24)
         showRightIcon: root.fullW
-        tileHover: tileHover.hovered
+        tileHover: tileHoverHandler.hovered
         t: root.t
         gx: root.gx
         value: root.value
@@ -165,7 +165,7 @@ CCTile {
         }
 
         CCBtn {
-            visible: root.tall && root.openable && !root.editing && (root.hasAccessory || tileHover.hovered)
+            visible: root.tall && root.openable && !root.editing && (root.hasAccessory || tileHoverHandler.hovered)
             z: 2
             t: root.t
             gx: root.gx
