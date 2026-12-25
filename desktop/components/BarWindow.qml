@@ -6,6 +6,7 @@ import Quickshell.Services.Pipewire
 import Quickshell.Wayland
 import Lerp.Core
 import Lerp.System
+import "controlcenter"
 
 PanelWindow {
     id: win
@@ -24,6 +25,7 @@ PanelWindow {
     readonly property real screenH: (screenInfo && screenInfo.height > 0) ? screenInfo.height : 1080
     readonly property int fullPopH: Math.min(win.barH + host.popRoom, screenInfo && screenInfo.height > 0 ? screenInfo.height : win.barH + host.popRoom)
     readonly property int baseRightW: Math.min(Math.round(screenW), Math.ceil(Math.max(440, 412 * barPopupScale) + 32))
+    readonly property bool ccEditing: ui.pop === "cc" && ui.ccEdit
     readonly property real activeAnchorX: ui.pop === "tray" ? ui.trayX
         : ((ui.pop === "wifi" || ui.pop === "bt" || ui.pop === "vol" || ui.pop === "kb") ? ui.menuX : screenW)
     function widthForAnchor(anchorX) {
@@ -101,6 +103,175 @@ PanelWindow {
                 host: win.host
                 panel: ui
                 barPal: win.panelPal
+            }
+        }
+    }
+
+    // Separate surface for Controls Gallery so lerp-blur-v1 uses pure Kawase blur
+    // without colliding with Control Centre's liquid_control BackdropShape variant.
+    DeferredLoader {
+        id: ccGalleryWinLoader
+        wantOpen: win.ccEditing && ui.ccPage === ""
+        unloadMs: 420
+
+        PanelWindow {
+            id: ccGalleryWin
+            screen: win.screenInfo
+            anchors { top: true; left: true; right: true; bottom: true }
+            color: "transparent"
+            readonly property bool opening: win.ccEditing && ui.ccPage === ""
+            property bool mounted: false
+            property real openT: mounted && opening ? 1 : 0
+            Behavior on openT {
+                NumberAnimation {
+                    duration: Theme.reduceMotion ? 0 : (ccGalleryWin.opening ? Theme.slow : Theme.fast)
+                    easing.type: ccGalleryWin.opening ? Easing.OutExpo : Easing.OutCubic
+                }
+            }
+            Component.onCompleted: Qt.callLater(function () { ccGalleryWin.mounted = true; })
+            visible: opening || openT > 0.001
+            exclusionMode: ExclusionMode.Normal
+            exclusiveZone: 0
+            WlrLayershell.namespace: "lerp-bar"
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.margins.top: -win.barH
+            WlrLayershell.keyboardFocus: opening ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+            mask: Region {
+                Region { item: ccGalleryWin.opening ? galleryMaskItem : null }
+            }
+
+            Item {
+                id: galleryMaskItem
+                x: galleryCard.targetX
+                y: galleryCard.targetY
+                width: Math.ceil(galleryCard.width * ccGalleryWin.ps)
+                height: Math.ceil(galleryCard.height * ccGalleryWin.ps)
+            }
+
+            readonly property real ps: win.barPopupScale
+            readonly property real ccW: ui.cc ? ui.cc.width : (win.host.ccStyle === "grouped" ? 312 : 292)
+            readonly property real ccScreenLeftX: win.screenW - 12 - Math.ceil(ccW * ps)
+            readonly property real ccScreenTopY: win.barH + 8
+            readonly property real galW: Math.min(820, Math.max(600, Math.round((ccScreenLeftX - 48) / Math.max(0.5, ps))))
+            readonly property real galH: Math.min(680, Math.max(460, Math.round((win.screenH - ccScreenTopY - 120) / Math.max(0.5, ps))))
+
+            property var dragItem: null
+            property real ghostX: 0
+            property real ghostY: 0
+
+            function ccLocalPoint(sx, sy) {
+                var s = Math.max(0.5, ps);
+                return { x: (sx - ccScreenLeftX) / s, y: (sy - ccScreenTopY) / s };
+            }
+
+            Item {
+                id: ccGalleryCanvas
+                anchors.fill: parent
+                focus: ccGalleryWin.opening
+
+                Keys.onPressed: function (event) {
+                    if (event.key !== Qt.Key_Escape) return;
+                    if (ccGalleryWin.dragItem) {
+                        ccGalleryWin.dragItem = null;
+                        if (ui.cc) ui.cc.clearEditPreview();
+                    } else {
+                        ui.ccEdit = false;
+                    }
+                    event.accepted = true;
+                }
+
+                CCEditGallery {
+                    id: galleryCard
+                    readonly property real targetX: Math.max(16, Math.min(
+                        Math.round((win.screenW - width * ccGalleryWin.ps) * 0.5),
+                        Math.round(ccGalleryWin.ccScreenLeftX - 18 * ccGalleryWin.ps - width * ccGalleryWin.ps)
+                    ))
+                    readonly property real targetY: Math.max(
+                        ccGalleryWin.ccScreenTopY,
+                        Math.round((win.screenH - height * ccGalleryWin.ps) * 0.44)
+                    )
+                    readonly property real animScale: 0.94 + 0.06 * ccGalleryWin.openT
+                    width: ccGalleryWin.galW
+                    height: ccGalleryWin.galH
+                    scale: ccGalleryWin.ps * animScale
+                    transformOrigin: Item.TopLeft
+                    x: targetX + (1 - ccGalleryWin.openT) * (width * ccGalleryWin.ps * 0.03 + 22 * ccGalleryWin.ps)
+                    y: targetY + (1 - ccGalleryWin.openT) * (height * ccGalleryWin.ps * 0.03 + 10 * ccGalleryWin.ps)
+                    opacity: Math.max(0.0, Math.min(1.0, ccGalleryWin.openT))
+                    enabled: ccGalleryWin.opening
+                    catalog: win.host.ccCatalog || []
+                    inPlanMap: ui.cc ? ui.cc.committedPlanMap : ({})
+                    demiFont: Theme.fontForWeight(Font.DemiBold, win.host.boldFontFamily)
+                    dragRoot: ccGalleryCanvas
+                    draggingId: ccGalleryWin.dragItem ? ccGalleryWin.dragItem.id : ""
+
+                    onControlAdded: function (id) {
+                        if (ui.cc) ui.cc.sizeMenuTileId = "";
+                        win.host.ccAdd(id);
+                    }
+                    onDragStarted: function (item, sx, sy) {
+                        ccGalleryWin.dragItem = item;
+                        ccGalleryWin.ghostX = sx;
+                        ccGalleryWin.ghostY = sy;
+                        if (ui.cc) {
+                            var lp = ccGalleryWin.ccLocalPoint(sx, sy);
+                            ui.cc.startExternalAddDrag(item, lp.x, lp.y);
+                        }
+                    }
+                    onDragMoved: function (sx, sy) {
+                        ccGalleryWin.ghostX = sx;
+                        ccGalleryWin.ghostY = sy;
+                        if (ui.cc) {
+                            var lp = ccGalleryWin.ccLocalPoint(sx, sy);
+                            ui.cc.updateAddDrag(lp.x, lp.y);
+                        }
+                    }
+                    onDragEnded: function (id, sx, sy) {
+                        ccGalleryWin.dragItem = null;
+                        if (ui.cc) {
+                            var lp = ccGalleryWin.ccLocalPoint(sx, sy);
+                            ui.cc.endExternalAddDrag(id, lp.x, lp.y);
+                        }
+                    }
+                    onDragCanceled: {
+                        ccGalleryWin.dragItem = null;
+                        if (ui.cc) ui.cc.clearEditPreview();
+                    }
+                    onResetClicked: {
+                        if (ui.cc) ui.cc.clearEditPreview();
+                        win.host.ccReset();
+                    }
+                    onDoneClicked: {
+                        if (ui.cc) ui.cc.clearEditPreview();
+                        ui.ccEdit = false;
+                    }
+                }
+
+                // Floating drag preview rendered with CCPreviewTile (no BackdropShape so gallery Kawase stays intact).
+                CCPreviewTile {
+                    visible: ccGalleryWin.dragItem !== null
+                    z: 50
+                    item: ccGalleryWin.dragItem
+                    demiFont: Theme.fontForWeight(Font.DemiBold, win.host.boldFontFamily)
+                    readonly property int gw: ccGalleryWin.dragItem ? (ccGalleryWin.dragItem.w || 1) : 1
+                    readonly property int gh: ccGalleryWin.dragItem ? (ccGalleryWin.dragItem.h || 1) : 1
+                    cornerRadius: (gw > 1 && gh > 1) ? 28 : ((gw === 4 && gh === 1) ? 26 : 32)
+                    width: gw * 64 + Math.max(0, gw - 1) * 12
+                    height: gh * 64 + Math.max(0, gh - 1) * 12
+                    scale: ccGalleryWin.ps
+                    transformOrigin: Item.Center
+                    x: ccGalleryWin.ghostX - width * 0.5
+                    y: ccGalleryWin.ghostY - height * 0.5
+                    glassTintColor: Theme.dark
+                        ? Qt.rgba(0.24, 0.25, 0.28, 0.80)
+                        : Qt.rgba(0.18, 0.19, 0.22, 0.68)
+                    glassBodyOpacity: Theme.dark ? 0.80 : 0.68
+                    glassRim: 0.72
+                    hoverFactor: 0.5
+                    shadowAlpha: 0.42
+                    shadowSpread: 12
+                    shadowOffsetY: 5
+                }
             }
         }
     }
@@ -628,7 +799,7 @@ PanelWindow {
             width: active ? Math.ceil(ui.width - np.dstX) : 0
             height: active ? Math.ceil(Math.max(np.fullH, np.targetH) * np.ps) : 0
         }
-        PopoverMask { id: ccMask; target: ui.cc }
+        PopoverMask { id: ccMask; target: ui.cc; pad: 12 }
         PopoverMask { id: calMask; target: ui.cal }
         NotificationToasts { id: toastArea; host: win.host; panel: ui; barPal: pal }
         PopoverLoader {
