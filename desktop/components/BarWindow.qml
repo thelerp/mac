@@ -20,11 +20,37 @@ PanelWindow {
     readonly property real barPopupScale: host.barPopupScaleFor(screenInfo)
     readonly property real uiScale: host.uiScaleFor(screenInfo)
 
-    anchors { left: true; right: true; top: true }
-    implicitWidth: screenInfo ? screenInfo.width : 0
-    implicitHeight: Math.min(win.barH + host.popRoom, screenInfo && screenInfo.height > 0 ? screenInfo.height : win.barH + host.popRoom)
+    readonly property real screenW: (screenInfo && screenInfo.width > 0) ? screenInfo.width : 1536
+    readonly property real screenH: (screenInfo && screenInfo.height > 0) ? screenInfo.height : 1080
+    readonly property int fullPopH: Math.min(win.barH + host.popRoom, screenInfo && screenInfo.height > 0 ? screenInfo.height : win.barH + host.popRoom)
+    readonly property int baseRightW: Math.min(Math.round(screenW), Math.ceil(Math.max(440, 412 * barPopupScale) + 32))
+    readonly property real activeAnchorX: ui.pop === "tray" ? ui.trayX
+        : ((ui.pop === "wifi" || ui.pop === "bt" || ui.pop === "vol" || ui.pop === "kb") ? ui.menuX : screenW)
+    function widthForAnchor(anchorX) {
+        if (anchorX > 0 && anchorX < screenW)
+            return Math.min(Math.round(screenW), Math.ceil(screenW - Math.max(0, anchorX - 180 * barPopupScale) + 16));
+        return baseRightW;
+    }
+    readonly property int neededRightW: widthForAnchor(activeAnchorX)
+    // Keep surface width stable while a popover animates, but allow growing (or updating when only toasts are shown) so popovers never clip.
+    property int latchedW: baseRightW
+    function syncLatchedW(nextAnchorX) {
+        var target = Math.max(baseRightW, nextAnchorX !== undefined ? widthForAnchor(nextAnchorX) : neededRightW);
+        var noRightPop = !visible || ui.pop === "" || ui.pop === "spot" || ui.isMenu;
+        if (noRightPop || target > latchedW)
+            latchedW = target;
+    }
+    onVisibleChanged: {
+        if (!visible) latchedW = Math.max(baseRightW, neededRightW);
+    }
+    onNeededRightWChanged: syncLatchedW()
+    onBaseRightWChanged: syncLatchedW()
+
+    anchors { right: true; top: true }
+    implicitWidth: win.visible ? win.latchedW : Math.max(win.baseRightW, win.neededRightW)
+    implicitHeight: win.fullPopH
     color: "transparent"
-    visible: (ui.pop !== "" && ui.pop !== "spot") || (ui.toastsShown && host.notificationsEnabled) || ui.anyVisible
+    visible: (ui.pop !== "" && ui.pop !== "spot" && !ui.isMenu) || (ui.toastsShown && host.notificationsEnabled) || ui.anyVisible
 
     exclusionMode: ExclusionMode.Normal
     exclusiveZone: 0
@@ -32,19 +58,51 @@ PanelWindow {
     WlrLayershell.namespace: "lerp-bar"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.margins.top: -win.barH
-    WlrLayershell.keyboardFocus: ui.pop !== "" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (ui.pop !== "" && ui.pop !== "spot" && !ui.isMenu) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     mask: Region {
-        Region { item: menuPop.visible ? menuPop : null }
         Region { item: ccMask.active ? ccMask : null }
         Region { item: calMask.active ? calMask : null }
-        Region { item: wifiPop.visible ? wifiPop : null }
-        Region { item: btPop.visible ? btPop : null }
-        Region { item: trayPop.visible ? trayPop : null }
+        Region { item: ui.wifiPop && ui.wifiPop.visible ? ui.wifiPop : null }
+        Region { item: ui.btPop && ui.btPop.visible ? ui.btPop : null }
+        Region { item: ui.trayPop && ui.trayPop.visible ? ui.trayPop : null }
         Region { item: notifMask.active ? notifMask : null }
         Region { item: toastMask }
-        Region { item: volPop.visible ? volPop : null }
+        Region { item: ui.volPop && ui.volPop.visible ? ui.volPop : null }
         Region { item: ui.kbPop && ui.kbPop.visible ? ui.kbPop : null }
+    }
+
+    // Separate left-anchored window for System/App menus so the main popover window stays right-aligned and narrow.
+    DeferredLoader {
+        id: leftMenuWinLoader
+        wantOpen: ui.isMenu
+        unloadMs: 30000
+
+        PanelWindow {
+            id: leftMenuWin
+            screen: win.screenInfo
+            anchors { left: true; top: true }
+            implicitWidth: Math.min(Math.round(win.screenW), Math.ceil(440 * win.barPopupScale))
+            implicitHeight: win.fullPopH
+            color: "transparent"
+            visible: ui.isMenu || leftMenuPop.visible
+            exclusionMode: ExclusionMode.Normal
+            exclusiveZone: 0
+            WlrLayershell.namespace: "lerp-bar"
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.margins.top: -win.barH
+            WlrLayershell.keyboardFocus: ui.isMenu ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+            mask: Region {
+                Region { item: leftMenuPop.visible ? leftMenuPop : null }
+            }
+
+            MenuPopover {
+                id: leftMenuPop
+                host: win.host
+                panel: ui
+                barPal: win.panelPal
+            }
+        }
     }
 
     // Loads a visual popover on demand and keeps it mounted long enough for its close transition.
@@ -77,10 +135,15 @@ PanelWindow {
         readonly property int barH: win.barH
         readonly property real barPopupScale: win.barPopupScale
         readonly property real uiScale: win.uiScale
+        readonly property real windowX: Math.max(0, win.screenW - win.width)
         readonly property var cc: ccLoader.item
         readonly property var cal: calLoader.item
         readonly property var notifPop: notifPopLoader.item
         readonly property var kbPop: kbPopLoader.item
+        readonly property var volPop: volPopLoader.item
+        readonly property var trayPop: trayPopLoader.item
+        readonly property var wifiPop: wifiPopLoader.item
+        readonly property var btPop: btPopLoader.item
 
         ScreenBar {
             id: screenBar
@@ -226,7 +289,7 @@ PanelWindow {
                     if (ui.pop === "notif") ui.pop = "";
                     return;
                 }
-                if (open) ui.openPop("notif", ui.width - 60); else if (ui.pop === "notif") ui.pop = "";
+                if (open) ui.openPop("notif", win.screenW - 60); else if (ui.pop === "notif") ui.pop = "";
             }
             function onNotifPopToggleRequested() {
                 if (!ui.toastScreen) {
@@ -234,7 +297,7 @@ PanelWindow {
                     return;
                 }
                 if (ui.pop === "notif") ui.pop = "";
-                else ui.openPop("notif", ui.width - 60);
+                else ui.openPop("notif", win.screenW - 60);
             }
             function onSpotCloseAppsRequested() {
                 if (ui.pop === "spot" && ui.spMode === "apps") ui.pop = "";
@@ -252,6 +315,7 @@ PanelWindow {
             trayStack = [];
             trayItem = item;
             menuX = x; trayX = x;
+            win.syncLatchedW(x);
             host.popoverOpened(screenInfo.name, "tray");
             pop = "tray";
         }
@@ -298,7 +362,7 @@ PanelWindow {
                 ccPage = "wifi";
             } else if (pop !== "wifi") {
                 var wx = ui.stripRef ? ui.stripRef.wifiAnchorX() : -1;
-                ui.openPop("wifi", wx >= 0 ? wx : ui.width - 60);
+                ui.openPop("wifi", wx >= 0 ? wx : win.screenW - 60);
             }
             wifiPrompt = "";
             pendingWifiJoin = s;
@@ -434,11 +498,11 @@ PanelWindow {
             return false;
         }
         readonly property bool isMenu: ["system", "app"].indexOf(pop) >= 0
-        readonly property bool anyVisible: menuPop.visible || (cc && cc.visible) || (cal && cal.visible) || wifiPop.visible || btPop.visible || trayPop.visible || (notifPop && notifPop.visible) || toastArea.visible || volPop.visible || (kbPop && kbPop.visible)
+        readonly property bool anyVisible: (cc && cc.visible) || (cal && cal.visible) || (wifiPop && wifiPop.visible) || (btPop && btPop.visible) || (trayPop && trayPop.visible) || (notifPop && notifPop.visible) || toastArea.visible || (volPop && volPop.visible) || (kbPop && kbPop.visible)
         // Bottom edge of any open popover overlapping the toast column so toasts slide beneath it.
         readonly property real toastPopBottom: {
-            if (pop === "" || pop === "spot") return 0;
-            var items = [menuPop, cc, cal, wifiPop, trayPop, volPop, kbPop], b = 0;
+            if (pop === "" || pop === "spot" || pop === "cc" || isMenu) return 0;
+            var items = [cal, wifiPop, btPop, trayPop, volPop, kbPop], b = 0;
             for (var i = 0; i < items.length; i++) {
                 var it = items[i];
                 if (!it || !it.visible) continue;
@@ -485,6 +549,8 @@ PanelWindow {
                 spDirect = spReqDirect; spReqDirect = false;
             }
             menuX = x;
+            if (["wifi", "bt", "vol", "kb"].indexOf(name) >= 0) win.syncLatchedW(x);
+            else if (["cc", "cal", "notif"].indexOf(name) >= 0) win.syncLatchedW(win.screenW);
             if (["system", "app"].indexOf(name) >= 0) menuDropX = x;
             if (["system", "app"].indexOf(name) >= 0) host.refreshActive();
             if (["system", "app"].indexOf(name) >= 0) menuModel = host.menuModelFor(name);
@@ -516,7 +582,12 @@ PanelWindow {
         }
         readonly property var calData: { host.currentDate; return calLoader.active ? calCells() : []; }
 
-        VolumePopover { id: volPop; host: win.host; panel: ui; barPal: pal }
+        PopoverLoader {
+            id: volPopLoader
+            wantOpen: ui.pop === "vol"
+            unloadMs: 30000
+            sourceComponent: Component { VolumePopover { host: win.host; panel: ui; barPal: pal } }
+        }
         PopoverLoader {
             id: kbPopLoader
             wantOpen: ui.pop === "kb"
@@ -527,12 +598,17 @@ PanelWindow {
         // Target-bound masks avoid updating the Wayland input region mid-animation.
         component PopoverMask: Item {
             property var target: null
+            property int pad: 0
             readonly property bool active: !!(target && target.visible)
             readonly property real ps: win.barPopupScale
-            width: active ? Math.ceil(target.width * ps) : 0
-            height: active ? Math.ceil(target.height * ps) : 0
-            x: active ? Math.round(target.x + target.width - width) : 0
-            y: active ? Math.round(target.y) : 0
+            readonly property real rawW: active ? Math.ceil(target.width * ps) : 0
+            readonly property real rawH: active ? Math.ceil(target.height * ps) : 0
+            readonly property real rawX: active ? Math.round(target.x + target.width - rawW) : 0
+            readonly property real rawY: active ? Math.round(target.y) : 0
+            x: active ? Math.max(0, rawX - pad) : 0
+            y: active ? Math.max(0, rawY - pad) : 0
+            width: active ? Math.min(ui.width - x, rawW + pad * 2) : 0
+            height: active ? Math.min(ui.height - y, rawH + pad * 2) : 0
         }
         Item {
             id: toastMask
@@ -561,10 +637,24 @@ PanelWindow {
             unloadMs: 30000
             sourceComponent: Component { NotificationCenter { host: win.host; panel: ui; barPal: pal } }
         }
-        MenuPopover { id: menuPop; host: win.host; panel: ui; barPal: panelPal }
-        TrayMenuPopover { id: trayPop; host: win.host; panel: ui; barPal: panelPal }
-        WifiPopover { id: wifiPop; host: win.host; panel: ui; barPal: pal }
-        BluetoothPopover { id: btPop; host: win.host; panel: ui; barPal: pal }
+        PopoverLoader {
+            id: trayPopLoader
+            wantOpen: ui.pop === "tray"
+            unloadMs: 30000
+            sourceComponent: Component { TrayMenuPopover { host: win.host; panel: ui; barPal: panelPal } }
+        }
+        PopoverLoader {
+            id: wifiPopLoader
+            wantOpen: ui.pop === "wifi"
+            unloadMs: 30000
+            sourceComponent: Component { WifiPopover { host: win.host; panel: ui; barPal: pal } }
+        }
+        PopoverLoader {
+            id: btPopLoader
+            wantOpen: ui.pop === "bt"
+            unloadMs: 30000
+            sourceComponent: Component { BluetoothPopover { host: win.host; panel: ui; barPal: pal } }
+        }
         PopoverLoader {
             id: calLoader
             wantOpen: ui.pop === "cal"

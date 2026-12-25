@@ -99,10 +99,15 @@ Item {
         opacity: 1 - root._refocus * 0.45
         // Enable GPU blur layer only during active refocus transitions.
         layer.enabled: root._refocus > 0.001
-        layer.effect: MultiEffect {
-            blurEnabled: true
-            blur: root._refocus * 0.5
-            blurMax: 16
+        layer.effect: root._refocus > 0.001 ? refocusBlurFx : null
+
+        Component {
+            id: refocusBlurFx
+            MultiEffect {
+                blurEnabled: true
+                blur: root._refocus * 0.5
+                blurMax: 16
+            }
         }
 
         Text {

@@ -27,7 +27,7 @@ Item {
     z: 10
     width: 250
     height: layoutList.height + 16
-    x: Math.max(6, Math.min(panel.width - width * root.ps - 8, anchorX - width / 2))
+    x: Math.max(6, Math.min(panel.width - width * root.ps - 8, (anchorX - (panel.windowX || 0)) - width / 2))
     y: root.barH + 6
     opacity: mounted && open ? 1 : 0
     visible: opacity > 0

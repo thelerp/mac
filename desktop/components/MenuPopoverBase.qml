@@ -9,6 +9,7 @@ Item {
     required property var panel
     required property bool shown
     required property real anchorX
+    property real windowOffsetX: 0
     property real glassTint: host.glassOpacity
     property int rowCount: 0
     property var rowValidFn: function (i) { return false; }
@@ -26,18 +27,23 @@ Item {
     readonly property real ps: panel.barPopupScale !== undefined ? panel.barPopupScale : host.barPopupScale
     readonly property int barH: panel.barH !== undefined ? panel.barH : host.barH
 
+    property bool mounted: false
+
     z: 10
     width: 260
-    x: Math.max(6, Math.min(panel.width - width * base.ps - 6, anchorX - 4))
+    x: Math.max(6, Math.min((parent ? parent.width : panel.width) - width * base.ps - 6, (anchorX - windowOffsetX) - 4))
     y: base.barH + 3
-    opacity: shown ? 1 : 0
+    opacity: (mounted && shown) ? 1 : 0
     visible: opacity > 0
-    scale: base.ps * (shown ? 1 : 0.97)
+    scale: base.ps * ((mounted && shown) ? 1 : 0.97)
     transformOrigin: Item.TopLeft
     focus: shown
 
     onVisibleChanged: if (visible) forceActiveFocus()
-    Component.onCompleted: if (visible) forceActiveFocus()
+    Component.onCompleted: Qt.callLater(function () {
+        base.mounted = true;
+        if (base.visible) base.forceActiveFocus();
+    })
 
     Behavior on opacity { NumberAnimation { duration: Theme.fast } }
     Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }

@@ -12,8 +12,15 @@ PanelWindow {
     required property var screenInfo
     required property var barPal
 
+    readonly property real screenW: (screenInfo && screenInfo.width > 0) ? screenInfo.width : 1536
+    readonly property real screenH: (screenInfo && screenInfo.height > 0) ? screenInfo.height : 864
+    readonly property int modalW: Math.max(320, Math.min(980, Math.round(screenW - 120)))
+    readonly property int modalH: Math.max(240, Math.min(640, Math.round(screenH - 160)))
+
     screen: screenInfo
-    anchors { top: true; bottom: true; left: true; right: true }
+    anchors {}
+    implicitWidth: Math.min(Math.round(screenW), modalW + 64)
+    implicitHeight: Math.min(Math.round(screenH), modalH + 64)
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     mask: Region { item: (host.wpOpen && panel.toastScreen) ? modal : null }
@@ -79,8 +86,8 @@ PanelWindow {
 
         Item {
             id: modal
-            width: Math.max(0, Math.min(980, root.width - 120))
-            height: Math.max(0, Math.min(640, root.height - 160))
+            width: win.modalW
+            height: win.modalH
             anchors.centerIn: parent
             opacity: (host.wpOpen && panel.toastScreen) ? 1 : 0
             scale: (host.wpOpen && panel.toastScreen) ? 1.0 : 0.96

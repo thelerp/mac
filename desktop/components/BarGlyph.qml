@@ -25,9 +25,14 @@ Canvas {
     readonly property bool knownKind: kinds.indexOf(kind) >= 0
     property var warnedKinds: []
 
-    function paintIfVisible() {
-        if (visible && width > 0 && height > 0)
+    property bool _dirty: true
+
+    function markDirty() {
+        _dirty = true;
+        if (visible && width > 0 && height > 0) {
+            _dirty = false;
             requestPaint();
+        }
     }
 
     onKindChanged: {
@@ -35,17 +40,27 @@ Canvas {
             warnedKinds.push(kind);
             console.warn("[bar-glyph] unknown kind:", kind);
         }
-        if (typeof visible === "undefined" || (visible && width > 0 && height > 0))
+        if (typeof visible === "undefined" || (visible && width > 0 && height > 0)) {
+            if (typeof _dirty !== "undefined") _dirty = false;
             requestPaint();
+        } else if (typeof _dirty !== "undefined") {
+            _dirty = true;
+        }
     }
-    onColorChanged: paintIfVisible()
-    onLevelChanged: paintIfVisible()
-    onFlagChanged: paintIfVisible()
-    onWidthChanged: paintIfVisible()
-    onHeightChanged: paintIfVisible()
-    onVisibleChanged: paintIfVisible()
+    onColorChanged: markDirty()
+    onLevelChanged: markDirty()
+    onFlagChanged: markDirty()
+    onWidthChanged: markDirty()
+    onHeightChanged: markDirty()
+    onVisibleChanged: {
+        if (visible && _dirty && width > 0 && height > 0) {
+            _dirty = false;
+            requestPaint();
+        }
+    }
 
     onPaint: {
+        _dirty = false;
         var ctx = getContext("2d");
         ctx.reset();
 

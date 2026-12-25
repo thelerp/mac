@@ -75,7 +75,7 @@ PanelWindow {
         FeatherMaskShape {
             id: nativeMaskShape
             layer.smooth: true
-            layer.textureSize: Qt.size(Math.max(1, Math.ceil(width / 2)), Math.max(1, Math.ceil(height / 2)))
+            layer.textureSize: Qt.size(Math.max(1, Math.ceil(width / 4)), Math.max(1, Math.ceil(height / 4)))
         }
 
         MultiEffect {
@@ -87,7 +87,7 @@ PanelWindow {
             autoPaddingEnabled: false
             layer.enabled: true
             layer.smooth: true
-            layer.textureSize: Qt.size(Math.max(1, Math.ceil(width / 2)), Math.max(1, Math.ceil(height / 2)))
+            layer.textureSize: Qt.size(Math.max(1, Math.ceil(width / 4)), Math.max(1, Math.ceil(height / 4)))
         }
     }
 

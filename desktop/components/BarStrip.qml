@@ -524,7 +524,11 @@ Rectangle {
                                 fillMode: Image.PreserveAspectFit
                                 smooth: true
                                 layer.enabled: tray.maskable
-                                layer.effect: MultiEffect {
+                                layer.effect: tray.maskable ? trayMaskFx : null
+                            }
+                            Component {
+                                id: trayMaskFx
+                                MultiEffect {
                                     brightness: barPal.dark ? 0.35 : 0
                                     colorization: 1
                                     colorizationColor: barPal.fg

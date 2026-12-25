@@ -36,7 +36,11 @@ Item {
 
     property real fadeT: 0
     Component.onCompleted: {
-        if (shown) { mx = panel.menuX; fadeT = 1; }
+        if (shown) {
+            mx = panel.menuX;
+            if (Theme.reduceMotion) fadeT = 1;
+            else openAnim.restart();
+        }
     }
     onShownChanged: {
         if (shown) mx = panel.menuX;
@@ -56,7 +60,7 @@ Item {
 
     width: fullW
     height: fullH
-    x: Math.max(6, Math.min(panel.width - fullW * ps - 8, mx + anchorOffset - fullW * ps / 2))
+    x: Math.max(6, Math.min(panel.width - fullW * ps - 8, (mx - (panel.windowX || 0)) + anchorOffset - fullW * ps / 2))
     y: pop.barH + 6
     opacity: fadeT
     visible: fadeT > 0.005
