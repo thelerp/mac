@@ -40,7 +40,7 @@ QtObject {
     property url glassShaderUrl: ""
     property real glassLiquid: 1.0
     property real glassDepth: 36
-    property real glassDispersion: 0.09
+    property real glassDispersion: 0.0
     property real glassRim: 0.45
     property real glassSplay: 0.55
     property real glassGrain: 0.03
