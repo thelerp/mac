@@ -1,31 +1,34 @@
-// BarGlyph kinds: the Canvas's `kinds` list is the single source for the
-// string surface. Every literal kind at a BarGlyph call site and every paint
-// branch must exist, and a dynamic kind outside the list must warn once
-// instead of painting a silent blank icon.
+// BarGlyph kinds: BarGlyphItem's C++ `allKinds()` list is the single source
+// for the string surface. Every literal kind at a BarGlyph call site and every
+// paint branch in BarGlyphItem.cpp must exist, and a dynamic kind outside the
+// list must warn once instead of painting a silent blank icon.
 const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
 const glyphPath = path.join(root, 'components/BarGlyph.qml');
 const glyph = fs.readFileSync(glyphPath, 'utf8');
+const coreDir = process.env.LERP_CORE_DIR || path.resolve(root, '../../lerp/core');
+const cppPath = path.join(coreDir, 'settings-core/src/BarGlyphItem.cpp');
+const cpp = fs.readFileSync(cppPath, 'utf8');
 let bad = 0;
 const ok = (cond, msg) => { if (!cond) { console.error(msg); bad++; } };
 
-const listMatch = /readonly property var kinds:\s*\[([\s\S]*?)\]/.exec(glyph);
-ok(listMatch, 'BarGlyph has no kinds list');
-const kinds = listMatch ? [...listMatch[1].matchAll(/"([^"]*)"/g)].map(m => m[1]) : [];
-ok(kinds.length > 0, 'BarGlyph kinds list is empty');
-ok(new Set(kinds).size === kinds.length, 'BarGlyph kinds list has duplicates');
+ok(/\bBarGlyphItem\s*\{/.test(glyph), 'BarGlyph.qml must wrap native C++ BarGlyphItem');
+
+const listMatch = /BarGlyphItem::allKinds\(\)[\s\S]*?const QStringList list\s*=\s*\{([\s\S]*?)\};/.exec(cpp);
+ok(listMatch, 'BarGlyphItem.cpp has no allKinds() list');
+const kinds = listMatch ? [...listMatch[1].matchAll(/QStringLiteral\("([^"]*)"\)/g)].map(m => m[1]) : [];
+ok(kinds.length > 0, 'BarGlyphItem allKinds() list is empty');
+ok(new Set(kinds).size === kinds.length, 'BarGlyphItem allKinds() list has duplicates');
 
 // Source side: every paint branch uses a listed kind, and every listed kind
-// (except the m_ family, drawn under one prefix branch) has a paint branch.
-const drawn = [...glyph.matchAll(/k === "([^"]+)"/g)].map(m => m[1]);
-for (const k of drawn) ok(kinds.includes(k), 'BarGlyph paints "' + k + '" but does not list it');
+// has an explicit paint branch in BarGlyphItem::renderGlyph.
+const drawn = [...cpp.matchAll(/k == QLatin1String\("([^"]+)"\)/g)].map(m => m[1]);
+for (const k of drawn) ok(kinds.includes(k), 'BarGlyphItem paints "' + k + '" but does not list it');
 const covered = new Set(drawn);
-ok(/k\.indexOf\("m_"\) === 0/.test(glyph), 'BarGlyph lost the m_* prefix branch');
 for (const k of kinds) {
-  if (k.indexOf('m_') === 0) continue;
-  ok(covered.has(k), 'BarGlyph lists "' + k + '" but no paint branch draws it');
+  ok(covered.has(k), 'BarGlyphItem lists "' + k + '" but no paint branch draws it');
 }
 
 // Call sites: collect the literal kinds in every BarGlyph { } block. Comparison
