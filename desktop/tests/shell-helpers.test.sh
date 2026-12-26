@@ -41,7 +41,7 @@ fi
 for s in lerp-monitor lerp-workspace; do bash "$BIN_DIR/$s" --help | grep -q 'set -euo\|usage() {' && ck no "$s --help leaks"; done
 mkdir "$t/b"; printf '#!/bin/sh\necho "{}"\n' >"$t/b/hyprctl"; chmod +x "$t/b/hyprctl"
 out=$(PATH=$t/b:$PATH bash "$BIN_DIR/lerp-monitor" internal foo 2>&1); case $out in *"on, off or toggle"*) ;; *) ck no "internal foo not rejected";; esac
-# workspace cycle: dwindle <-> scrolling for next and back, numeric ids only
+# workspace cycle: floating <-> dwindle <-> scrolling for next and back, numeric ids only
 cat >"$t/b/hyprctl" <<'H'
 #!/bin/sh
 case $1 in
@@ -50,11 +50,18 @@ case $1 in
 esac
 H
 chmod +x "$t/b/hyprctl"
-: >"$t/ws.log"
 for d in next back; do
-  for l in dwindle scrolling; do
-    case $l in dwindle) w=scrolling;; *) w=dwindle;; esac
-    out=$(PATH=$t/b:$PATH WS_ID=3 WS_LAYOUT=$l WS_LOG=$t/ws.log bash "$BIN_DIR/lerp-workspace" cycle $d 2>&1)
+  for l in floating dwindle scrolling; do
+    : >"$t/ws.log"
+    case "$d:$l" in
+      next:floating)  w=dwindle ;;
+      next:dwindle)   w=scrolling ;;
+      next:scrolling) w=floating ;;
+      back:floating)  w=scrolling ;;
+      back:scrolling) w=dwindle ;;
+      back:dwindle)   w=floating ;;
+    esac
+    out=$(PATH=$t/b:$PATH WS_ID=3 WS_LAYOUT=$l WS_LOG=$t/ws.log bash "$BIN_DIR/lerp-workspace" cycle "$d" 2>&1)
     [ "$out" = "$w" ] || ck no "cycle $d from $l printed '$out', want $w"
     grep -q "workspace = \"3\", layout = \"$w\"" "$t/ws.log" || ck no "cycle $d from $l did not apply $w"
   done
