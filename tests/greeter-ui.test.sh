@@ -54,8 +54,13 @@ if [ -n "$QMLLINT" ]; then
         [ -d /usr/lib/qt6/qml ] && set -- "$@" -I /usr/lib/qt6/qml
     fi
     set -- "$@" -I "$tmp/qml"
-    [ -d "$GREETER_BACKEND/qml" ] && set -- "$@" -I "$GREETER_BACKEND/qml"
-    find "$SURFACE_KIT" "$GREETER_UI" -maxdepth 1 -name '*.qml' -type f -exec "$@" {} + >"$out" 2>&1 || true
+    if [ -d "$GREETER_BACKEND/qml" ]; then
+        set -- "$@" -I "$GREETER_BACKEND/qml"
+        find "$SURFACE_KIT" "$GREETER_UI" -maxdepth 1 -name '*.qml' -type f -exec "$@" {} + >"$out" 2>&1 || true
+    else
+        # Pure C++23 lerp-greeter no longer ships a QML Lerp.Greeter module; lint SurfaceKit only.
+        find "$SURFACE_KIT" -maxdepth 1 -name '*.qml' -type f -exec "$@" {} + >"$out" 2>&1 || true
+    fi
     if grep -Eq '^Error|error:' "$out"; then
         cat "$out" >&2
         err "qmllint reported errors in surface/ or greeter/ UI"
